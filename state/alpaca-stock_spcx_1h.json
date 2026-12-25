@@ -1,10 +1,22 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_spcx_1h",
-  "updatedAt": "2026-12-25T07:12:47Z",
+  "updatedAt": "2026-12-25T07:13:09Z",
   "drawings": {
     "version": 3,
-    "drawings": []
+    "drawings": [
+      [
+        "斐波那契",
+        [
+          1791569358433,
+          151.72694152296143
+        ],
+        [
+          1792089609412,
+          172.11032494895716
+        ]
+      ]
+    ]
   },
   "indicators": {
     "version": 1,
