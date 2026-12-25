@@ -34,6 +34,7 @@ def load_env_files():
     """Liest APCA_* auch aus lokalen .env-Dateien (falls nicht schon in ENV/Colab-Secrets)."""
     candidates = [
         os.path.join(ROOT, ".env"),
+        "/tmp/opencode/alpaca.env",
         os.path.expanduser("~/.vibe-trading/.env"),
         "/content/prepareTraining/.env",
     ]

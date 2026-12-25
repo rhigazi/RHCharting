@@ -1,0 +1,22 @@
+{
+  "symbols": [
+    "GOOG",
+    "AAPL",
+    "AMZN",
+    "JPM",
+    "SPCX",
+    "NVDA",
+    "MSFT"
+  ],
+  "timeframes": [
+    "5m",
+    "15m",
+    "1h",
+    "4h",
+    "1d",
+    "1w"
+  ],
+  "feed": "iex",
+  "intraday_start": "2025-12-01",
+  "daily_start": "2020-01-01"
+}

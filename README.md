@@ -11,6 +11,29 @@ Interaktive Chart- und Backtest-Arbeitsfläche für US-Aktien: **Lumen 0.10.1** 
 - **Vollflächiges Layout:** Chart nutzt die volle Browserbreite und die sichtbare Viewport-Höhe unter dem Header
 - **Persistenter Workspace-State** pro Datensatz in `state/<dataset-id>.json`, automatisch nach GitHub gepusht
 
+## Daten & Ticker (inkrementeller Abruf, UI-verwaltet)
+
+Button **⬇ Daten** oben öffnet den Daten-Manager:
+
+- **Ticker-Liste verwalten:** konfigurierte Symbole werden als Chips angezeigt (× entfernt), neue Ticker
+  über das Eingabefeld + „Hinzufügen“ (Großbuchstaben/Zahlen/`.`/`-`, z. B. `AAPL`, `BRK.B`, max. 50).
+  Änderungen werden automatisch in `config/data.json` gespeichert und nach GitHub gepusht.
+- **Timeframes:** Checkboxen (`5m, 15m, 1h, 4h, 1d, 1w`) bestimmen, welche Datasets beim Abruf gebaut werden.
+- **⬇ Fehlende Daten abrufen:** startet einen Hintergrundjob (`POST /api/data/fetch`):
+  - liest pro Symbol `cache/<SYM>_5Min_<start>.csv` und `cache/<SYM>_1Day_<start>.csv`
+  - ruft bei Alpaca **nur Bars ab dem letzten gecachten Zeitstempel** ab (bzw. komplett ab Start, wenn
+    die Cache-Datei fehlt) und merged/dedupliziert sie
+  - baut anschließend die Datasets über `batch_stocks.py` (nur konfigurierte Symbole/Timeframes) neu
+  - committet/pusht die Datenpfade (`cache/`, `config/data.json`, `site/datasets/`, `site/data.js`,
+    `data/`, `results/`) automatisch nach GitHub (`chore(data): …`), damit die Rohdaten nicht erneut
+    geladen werden müssen.
+- Fortschritt, Log und Ergebnis werden live im Dialog angezeigt (`GET /api/data/status`); während des
+  Laufs ist der Button gesperrt. Der Pill `Daten: N Ticker` zeigt die konfigurierte Anzahl.
+- **Voraussetzung:** Alpaca-Keys `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` in ENV, `.env`
+  (z. B. `/tmp/opencode/alpaca.env` oder `/content/prepareTraining/.env`; das Daily-Notebook schreibt
+  sie aus Colab-Secrets nach `/tmp/opencode/alpaca.env`).
+- Die Rohdaten-Caches unter `cache/` sind jetzt **im Git getrackt** (nicht mehr in `.gitignore`).
+
 ## Tagesstart – beide Repos
 
 `Daily_Start_Colab.ipynb` (auch als Kopie unter `/content/Daily_Start_Colab.ipynb`) ist das

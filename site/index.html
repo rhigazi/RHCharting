@@ -47,6 +47,25 @@
   .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #aab4c5; margin: 2px 0 0; }
   .sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
   .errbox { display: none; margin-top: 12px; padding: 10px 12px; border: 1px solid #7f1d1d; background: #2a1215; color: #fecaca; border-radius: 10px; font-size: 13px; white-space: pre-wrap; }
+  .data-dialog { background: #10151d; color: #e6e8ee; border: 1px solid #223047; border-radius: 12px; width: min(720px, 94vw); max-height: 90vh; padding: 0; box-shadow: 0 18px 60px rgba(0,0,0,.55); }
+  .data-dialog::backdrop { background: rgba(2, 6, 14, .68); }
+  .data-dialog .dhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #1c2431; }
+  .data-dialog .dhead h2 { margin: 0; font-size: 15px; }
+  .data-dialog .dbody { padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; overflow: auto; max-height: calc(90vh - 52px); }
+  .data-dialog .dl { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: .4px; color: #8b95a7; margin-bottom: 6px; }
+  .data-dialog .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; }
+  .data-dialog .symchip { display: inline-flex; align-items: center; gap: 6px; background: #182131; border: 1px solid #2a3a52; border-radius: 999px; padding: 3px 6px 3px 10px; font-size: 12px; color: #dbeafe; }
+  .data-dialog .symchip button { border: 0; background: transparent; color: #94a3b8; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
+  .data-dialog .symchip button:hover { color: #f87171; }
+  .data-dialog .add-row { display: flex; gap: 8px; margin-top: 8px; }
+  .data-dialog .add-row input { flex: 1; background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
+  .data-dialog .tf-list { display: flex; flex-wrap: wrap; gap: 10px; }
+  .data-dialog .tf-list label { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: #cbd5e1; cursor: pointer; }
+  .data-dialog .data-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .data-dialog .data-status { font-size: 12px; color: #93c5fd; }
+  .data-dialog .data-status.err { color: #fca5a5; }
+  .data-dialog .data-summary { font-size: 12px; color: #8b95a7; }
+  .data-dialog .data-log { margin: 0; max-height: 220px; overflow: auto; background: #0c1118; border: 1px solid #1c2431; border-radius: 8px; padding: 8px 10px; font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #aab4c5; white-space: pre-wrap; }
 </style>
 </head>
 <body>
@@ -61,12 +80,14 @@
       <button type="button" class="btn" id="save-now" title="Workspace jetzt speichern">💾 Speichern</button>
       <button type="button" class="btn" id="vp-tool" aria-pressed="false" title="Range Volume Profile zwischen zwei Zeit-Ankern zeichnen">📊 Volume Profile</button>
       <button type="button" class="btn" id="sync-github" title="Workspace-Zustand sofort nach GitHub pushen">☁ GitHub</button>
+      <button type="button" class="btn" id="data-btn" title="Ticker verwalten und fehlende OHLCV-Daten abrufen">⬇ Daten</button>
       <button type="button" class="btn" id="export-signals" title="Workspace als JSON herunterladen">↗ JSON</button>
       <button type="button" class="btn" id="import-signals" title="Workspace aus JSON laden">↙ JSON</button>
       <input type="file" id="import-file" accept=".json,application/json" hidden>
       <button type="button" class="btn" id="popout" hidden>↗ Eigenes Fenster</button>
       <span class="pill" id="pill-save">Workspace: lade …</span>
       <span class="pill" id="pill-github">GitHub: –</span>
+      <span class="pill" id="pill-data">Daten: –</span>
       <span class="pill" id="pill-lumen">Lumen: lade …</span>
       <span class="pill" id="pill-trades">Trades: –</span>
     </div>
@@ -121,6 +142,33 @@
       <p class="note" id="note-perf"></p>
     </section>
   </div>
+
+  <dialog id="data-dialog" class="data-dialog" aria-label="Daten und Ticker">
+    <div class="dhead">
+      <h2>Daten &amp; Ticker</h2>
+      <button type="button" class="btn" id="data-close">Schließen</button>
+    </div>
+    <div class="dbody">
+      <div>
+        <label class="dl" for="data-symbol-input">Konfigurierte Ticker</label>
+        <div id="data-symbols" class="chips"></div>
+        <div class="add-row">
+          <input id="data-symbol-input" type="text" placeholder="Ticker hinzufügen, z. B. TSLA" maxlength="10" autocomplete="off" spellcheck="false">
+          <button type="button" class="btn" id="data-symbol-add">+ Hinzufügen</button>
+        </div>
+      </div>
+      <div>
+        <label class="dl">Timeframes (für den Aufbau der Datasets)</label>
+        <div id="data-timeframes" class="tf-list"></div>
+      </div>
+      <div class="data-actions">
+        <button type="button" class="btn" id="data-fetch-btn" title="Nur fehlende/new Bars laden und Datasets neu bauen; danach automatisch nach GitHub pushen">⬇ Fehlende Daten abrufen</button>
+        <span class="data-status" id="data-status"></span>
+      </div>
+      <div class="data-summary" id="data-summary"></div>
+      <pre class="data-log" id="data-log" hidden></pre>
+    </div>
+  </dialog>
 
   <div class="errbox" id="errbox"></div>
   <p class="note">Quellcode: <code>site/index.html</code> · Daten: <code>site/data.js</code> (erzeugt von <code>build_data.py</code>) · Laufzeit: <span id="note-generated">–</span></p>
@@ -394,7 +442,7 @@ setInterval(() => {
 setInterval(() => { if (!document.hidden) refreshSyncStatus(); }, 4000);
 
 // Datensatz-Umschalter (aus site/datasets/manifest.json), nach Symbol gruppiert
-(async function initSelector() {
+async function refreshDatasetSelector() {
   try {
     const r = await fetch('./datasets/manifest.json', { cache: 'no-store' });
     const list = await r.json();
@@ -412,9 +460,278 @@ setInterval(() => { if (!document.hidden) refreshSyncStatus(); }, 4000);
       return og;
     }));
     sel.value = list.some(e => e.id === datasetId) ? datasetId : (list.length ? list[list.length - 1].id : '');
-    sel.addEventListener('change', () => { location.search = '?set=' + encodeURIComponent(sel.value); });
-  } catch (e) { console.warn('manifest', e); }
-})();
+    if (!sel.dataset.bound) {
+      sel.dataset.bound = '1';
+      sel.addEventListener('change', () => { location.search = '?set=' + encodeURIComponent(sel.value); });
+    }
+    return list;
+  } catch (e) { console.warn('manifest', e); return []; }
+}
+refreshDatasetSelector();
+
+// ---------------------------------------------------------------- Daten & Ticker (inkrementeller Abruf + Git-Persistenz)
+const DATA_TIMEFRAMES = ['5m', '15m', '1h', '4h', '1d', '1w'];
+let dataConfig = null;
+let dataJobState = null;
+let dataPollTimer = null;
+let dataSaveTimer = null;
+
+function setDataStatus(text, isError = false) {
+  const el = $('data-status');
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('err', !!isError);
+}
+function paintDataPill() {
+  const el = $('pill-data');
+  if (!el) return;
+  if (!dataConfig) { el.textContent = 'Daten: –'; return; }
+  const n = dataConfig.symbols.length;
+  if (dataJobState && dataJobState.state === 'running') {
+    el.textContent = 'Daten: läuft …';
+    el.classList.add('warn');
+    el.title = dataJobState.message || 'Datenabruf läuft';
+    return;
+  }
+  el.classList.remove('warn');
+  el.classList.add('ok');
+  el.textContent = `Daten: ${n} Ticker`;
+  el.title = `Konfiguriert: ${dataConfig.symbols.join(', ')} · Timeframes: ${dataConfig.timeframes.join(', ')}`;
+}
+function renderDataConfig() {
+  if (!dataConfig) return;
+  const wrap = $('data-symbols');
+  if (wrap) {
+    wrap.replaceChildren(...dataConfig.symbols.map((sym) => {
+      const chip = document.createElement('span');
+      chip.className = 'symchip';
+      const label = document.createElement('span');
+      label.textContent = sym;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '×';
+      btn.title = `${sym} entfernen`;
+      btn.setAttribute('aria-label', `${sym} entfernen`);
+      btn.addEventListener('click', () => {
+        if (!dataConfig || dataConfig.symbols.length <= 1) { setDataStatus('Mindestens ein Ticker muss konfiguriert bleiben.', true); return; }
+        dataConfig.symbols = dataConfig.symbols.filter((s) => s !== sym);
+        renderDataConfig();
+        persistDataConfig();
+      });
+      chip.append(label, btn);
+      return chip;
+    }));
+  }
+  const tfWrap = $('data-timeframes');
+  if (tfWrap) {
+    tfWrap.replaceChildren(...DATA_TIMEFRAMES.map((tf) => {
+      const lab = document.createElement('label');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = dataConfig.timeframes.includes(tf);
+      cb.addEventListener('change', () => {
+        if (!dataConfig) return;
+        const set = new Set(dataConfig.timeframes);
+        if (cb.checked) set.add(tf); else set.delete(tf);
+        if (!set.size) { cb.checked = true; setDataStatus('Mindestens ein Timeframe muss aktiv bleiben.', true); return; }
+        dataConfig.timeframes = DATA_TIMEFRAMES.filter((x) => set.has(x));
+        persistDataConfig();
+      });
+      lab.append(cb, document.createTextNode(tf));
+      return lab;
+    }));
+  }
+}
+function renderDataCacheSummary(cache) {
+  const el = $('data-summary');
+  if (!el || !Array.isArray(cache)) return;
+  const ready = cache.filter((c) => c.intraday && c.intraday.exists && c.daily && c.daily.exists).length;
+  if (dataJobState && dataJobState.state === 'running') {
+    if (Array.isArray(dataJobState.progress) && dataJobState.progress.length) {
+      el.textContent = dataJobState.progress.map((p) => `${p.symbol}: ${p.status}${p.detail ? ' – ' + p.detail : ''}`).join('  ·  ');
+    }
+    return;
+  }
+  if (dataJobState && dataJobState.summary) {
+    const s = dataJobState.summary;
+    const gs = s.gitSync;
+    let line = `Letzter Abruf: +${s.addedBars} neue Bars · ${s.symbols.length} Symbole · ${s.timeframes.length} Timeframes`;
+    if (gs) line += gs.ok ? ` · GitHub ✓ ${gs.commit || ''}` : ` · GitHub-Fehler: ${gs.message || ''}`;
+    if (Array.isArray(s.errors) && s.errors.length) line += ` · Fehler: ${s.errors.join(', ')}`;
+    el.textContent = line;
+    return;
+  }
+  el.textContent = `Lokaler Cache: ${ready}/${cache.length} Ticker vollständig (5Min + 1Day)`;
+}
+async function fetchDataConfig() {
+  const r = await fetch('/api/data/config', { cache: 'no-store' });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
+  dataConfig = out.config;
+  renderDataConfig();
+  if (out.status) { dataJobState = out.status; renderDataJob(); }
+  renderDataCacheSummary(out.cache);
+  paintDataPill();
+  return out;
+}
+async function saveDataConfigNow() {
+  if (!dataConfig) return;
+  const r = await fetch('/api/data/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ symbols: dataConfig.symbols, timeframes: dataConfig.timeframes }),
+  });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
+  dataConfig = out.config;
+  renderDataConfig();
+  renderDataCacheSummary(out.cache);
+  paintDataPill();
+  setDataStatus('Konfiguration gespeichert.');
+}
+function persistDataConfig() {
+  if (dataSaveTimer) clearTimeout(dataSaveTimer);
+  dataSaveTimer = setTimeout(() => {
+    dataSaveTimer = null;
+    saveDataConfigNow().catch((e) => setDataStatus('Speichern fehlgeschlagen: ' + e.message, true));
+  }, 350);
+}
+function addDataSymbol() {
+  if (!dataConfig) return;
+  const inp = $('data-symbol-input');
+  const sym = String(inp.value || '').trim().toUpperCase();
+  if (!sym) return;
+  if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(sym)) {
+    setDataStatus('Ungültiger Ticker – erlaubt: Buchstaben/Zahlen/./-, z. B. AAPL, MSFT, BRK.B.', true);
+    return;
+  }
+  if (dataConfig.symbols.includes(sym)) {
+    setDataStatus(`${sym} ist bereits konfiguriert.`);
+    inp.value = '';
+    return;
+  }
+  if (dataConfig.symbols.length >= 50) {
+    setDataStatus('Maximal 50 Ticker.', true);
+    return;
+  }
+  dataConfig.symbols.push(sym);
+  inp.value = '';
+  renderDataConfig();
+  persistDataConfig();
+  setDataStatus(`${sym} hinzugefügt – wird beim nächsten Datenabruf geladen.`);
+}
+function renderDataJob() {
+  const st = dataJobState;
+  const btn = $('data-fetch-btn');
+  const log = $('data-log');
+  const sum = $('data-summary');
+  if (!st) { setDataStatus(''); if (log) log.hidden = true; return; }
+  if (btn) btn.disabled = st.state === 'running';
+  if (st.state === 'running') setDataStatus(st.message || 'Datenabruf läuft …');
+  else if (st.state === 'success') setDataStatus(st.message || 'Fertig.');
+  else if (st.state === 'error') setDataStatus((st.message || 'Fehler') + (st.error ? ': ' + st.error : ''), true);
+  else setDataStatus('Bereit.');
+  if (log) {
+    if (Array.isArray(st.log) && st.log.length) {
+      log.hidden = false;
+      log.textContent = st.log.join('\n');
+      log.scrollTop = log.scrollHeight;
+    } else {
+      log.hidden = true;
+    }
+  }
+  if (sum && st.state === 'running' && Array.isArray(st.progress) && st.progress.length) {
+    sum.textContent = st.progress.map((p) => `${p.symbol}: ${p.status}${p.detail ? ' – ' + p.detail : ''}`).join('  ·  ');
+  }
+  if (sum && st.summary) {
+    const s = st.summary;
+    const gs = s.gitSync;
+    let line = `Letzter Abruf: +${s.addedBars} neue Bars · ${s.symbols.length} Symbole · ${s.timeframes.length} Timeframes`;
+    if (gs) line += gs.ok ? ` · GitHub ✓ ${gs.commit || ''}` : ` · GitHub-Fehler: ${gs.message || ''}`;
+    if (Array.isArray(s.errors) && s.errors.length) line += ` · Fehler: ${s.errors.join(', ')}`;
+    sum.textContent = line;
+  }
+}
+function stopDataPolling() {
+  if (dataPollTimer) { clearInterval(dataPollTimer); dataPollTimer = null; }
+}
+function startDataPolling() {
+  stopDataPolling();
+  dataPollTimer = setInterval(pollDataStatus, 1000);
+}
+async function pollDataStatus() {
+  try {
+    const r = await fetch('/api/data/status', { cache: 'no-store' });
+    if (!r.ok) return;
+    const out = await r.json();
+    if (!out || out.ok === false) return;
+    dataJobState = out;
+    renderDataJob();
+    paintDataPill();
+    if (out.state === 'running') {
+      if (!dataPollTimer) dataPollTimer = setInterval(pollDataStatus, 1000);
+      return;
+    }
+    {
+      stopDataPolling();
+      const btn = $('data-fetch-btn');
+      if (btn) btn.disabled = false;
+      if (out.state === 'success' || out.state === 'error') {
+        fetchDataConfig().catch(() => {});
+        refreshDatasetSelector();
+      }
+    }
+  } catch { /* Server nicht erreichbar */ }
+}
+async function startDataFetchFromUI() {
+  if (!dataConfig) return;
+  if (dataConfig && dataConfig.symbols && dataConfig.timeframes) {
+    const btn = $('data-fetch-btn');
+    if (btn) btn.disabled = true;
+    setDataStatus('Starte Datenabruf …');
+    try {
+      const r = await fetch('/api/data/fetch', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbols: dataConfig.symbols, timeframes: dataConfig.timeframes }),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (r.status === 409 && out.status) {
+        dataJobState = out.status;
+        renderDataJob();
+        startDataPolling();
+        return;
+      }
+      if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
+      dataJobState = out.status;
+      renderDataJob();
+      paintDataPill();
+      startDataPolling();
+    } catch (e) {
+      const b = $('data-fetch-btn');
+      if (b) b.disabled = false;
+      setDataStatus('Datenabruf konnte nicht gestartet werden: ' + e.message, true);
+    }
+  }
+}
+async function openDataDialog() {
+  const dlg = $('data-dialog');
+  if (!dlg) return;
+  if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+  setDataStatus('Lade Konfiguration …');
+  try {
+    await fetchDataConfig();
+    await pollDataStatus();
+  } catch (e) {
+    setDataStatus('Konfiguration konnte nicht geladen werden: ' + e.message, true);
+  }
+}
+$('data-btn').addEventListener('click', openDataDialog);
+$('data-close').addEventListener('click', () => { const d = $('data-dialog'); if (d && typeof d.close === 'function') d.close(); else if (d) d.removeAttribute('open'); });
+$('data-symbol-add').addEventListener('click', addDataSymbol);
+$('data-symbol-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addDataSymbol(); } });
+$('data-fetch-btn').addEventListener('click', startDataFetchFromUI);
+fetchDataConfig().catch((e) => console.warn('[data] config', e));
+pollDataStatus().catch(() => {});
+if (dataJobState && dataJobState.state === 'running') startDataPolling();
 
 // ---------------------------------------------------------------- statische Karten/Tabellen (legacy Pine + generische Bundles)
 function escapeHtml(s) {

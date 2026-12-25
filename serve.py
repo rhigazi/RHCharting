@@ -32,6 +32,7 @@ import time
 from datetime import datetime, timezone
 
 from bundle_io import write_dataset as write_bundle_dataset
+import data_service
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(BASE, "site")
@@ -261,6 +262,8 @@ class GithubSyncer:
         self.run_lock = threading.Lock()
         self.timer_lock = threading.Lock()
         self.timer = None
+        self.paths_timer = None
+        self.paths_timer_lock = threading.Lock()
         self.git_dir = BASE
         self._enabled = None
         self.status = {"enabled": False, "state": "disabled", "lastSync": None,
@@ -392,6 +395,68 @@ class GithubSyncer:
                 self.status.update({"state": "error", "message": str(e)[:300]})
                 return self.info()
 
+    def schedule_paths(self, paths, message, delay=3.0):
+        """Commit/Push bestimmter Pfade (z. B. config/data.json) entprellt im Hintergrund."""
+        if not self.enabled():
+            return
+        with self.paths_timer_lock:
+            if self.paths_timer is not None:
+                self.paths_timer.cancel()
+            self.paths_timer = threading.Timer(delay, lambda: self.sync_paths(paths, message))
+            self.paths_timer.daemon = True
+            self.paths_timer.start()
+
+    def sync_paths(self, paths, message):
+        """Addet/committet nur die angegebenen Pfade und pusht nach origin/main."""
+        if not self.enabled():
+            return {"ok": False, "message": "Git-Sync deaktiviert"}
+        paths = [p for p in paths if os.path.exists(os.path.join(self.git_dir, p))]
+        if not paths:
+            return {"ok": False, "message": "Keine zu synchronisierenden Pfade vorhanden"}
+        with self.run_lock:
+            env = self._git_env()
+            try:
+                self._run(["add", "-A", "--", *paths], env=env)
+                diff = self._run(["diff", "--cached", "--quiet", "--", *paths], env=env)
+                if diff.returncode == 0:
+                    return {"ok": True, "message": "Keine neuen Datenänderungen", "commit": None}
+                commit = self._run(["commit", "-m", message, "--", *paths], env=env)
+                if commit.returncode != 0:
+                    return {"ok": False, "message": (commit.stderr or commit.stdout).strip()[:300]}
+                commit_hash = self._run(["rev-parse", "--short", "HEAD"], env=env).stdout.strip()
+                last_err, pushed = "", False
+                for attempt in range(2):
+                    fetch = self._run(["fetch", "origin", "main"], env=env, timeout=60)
+                    if fetch.returncode != 0:
+                        last_err = (fetch.stderr or fetch.stdout).strip()[:300]
+                        break
+                    origin_ok = self._run(["rev-parse", "--verify", "origin/main"], env=env).returncode == 0
+                    if origin_ok:
+                        anc = self._run(["merge-base", "--is-ancestor", "origin/main", "HEAD"], env=env)
+                        if anc.returncode != 0:
+                            rebase = self._run(["rebase", "--autostash", "origin/main"], env=env, timeout=120)
+                            if rebase.returncode != 0:
+                                self._run(["rebase", "--abort"], env=env)
+                                last_err = (rebase.stderr or rebase.stdout).strip()[:300] or "Rebase fehlgeschlagen"
+                                break
+                    push = self._run(["push", "origin", "HEAD:main"], env=env, timeout=180)
+                    if push.returncode == 0:
+                        pushed = True
+                        break
+                    last_err = (push.stderr or push.stdout).strip()[:300]
+                if not pushed:
+                    return {"ok": False, "message": f"Push fehlgeschlagen (Commit {commit_hash} lokal): {last_err}"}
+                return {"ok": True, "commit": commit_hash,
+                        "message": f"Daten nach GitHub gepusht · {commit_hash} · {message}"}
+            except Exception as e:
+                return {"ok": False, "message": str(e)[:300]}
+
+
+def _data_sync_callback(summary):
+    paths = ["cache", "config/data.json", "site/datasets", "site/data.js", "data", "results"]
+    msg = f"chore(data): fetch OHLCV + rebuild datasets [{len(summary.get('symbols', []))} symbols, {len(summary.get('timeframes', []))} timeframes]"
+    return SYNCER.sync_paths(paths, msg)
+
 
 SYNCER = GithubSyncer()
 
@@ -443,6 +508,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, load_global_lines())
         if path == "/api/rsi-lines":
             return self._json(200, load_rsi_lines())
+        if path == "/api/data/config":
+            try:
+                cfg = data_service.load_config()
+                return self._json(200, {"ok": True, "config": cfg, "cache": data_service.cache_summary(cfg),
+                                        "allowedTimeframes": data_service.ALLOWED_TIMEFRAMES,
+                                        "status": data_service.job_snapshot()})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/data/status":
+            try:
+                snap = data_service.job_snapshot()
+                snap.update({"ok": True, "sync": SYNCER.info()})
+                return self._json(200, snap)
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/sync/status":
             return self._json(200, SYNCER.info())
         if path == "/api/drawings":
@@ -471,6 +551,34 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/data/config":
+            try:
+                data = self._read_json()
+                cfg = data_service.save_config(data)
+                SYNCER.schedule_paths(["config/data.json"], "chore(data): update configured tickers", delay=2.5)
+                return self._json(200, {"ok": True, "config": cfg, "cache": data_service.cache_summary(cfg),
+                                        "status": data_service.job_snapshot()})
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/data/fetch":
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    data = {}
+                symbols = data.get("symbols")
+                timeframes = data.get("timeframes")
+                force = bool(data.get("force", False))
+                started, snap = data_service.start_fetch(symbols=symbols, timeframes=timeframes, force=force,
+                                                         on_complete=_data_sync_callback)
+                if not started:
+                    return self._json(409, {"ok": False, "error": "Datenabruf läuft bereits.", "status": snap})
+                return self._json(202, {"ok": True, "status": snap})
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/rsi-lines":
             try:
                 data = self._read_json()

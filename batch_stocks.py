@@ -126,6 +126,7 @@ def main():
 
     os.makedirs(CACHE, exist_ok=True)
     default_intra = None
+    default_symbol = None
     for symbol in SYMBOLS:
         print(f"== {symbol} ==", flush=True)
         ci = os.path.join(CACHE, f"{symbol}_5Min_{INTRADAY_START}.csv")
@@ -146,14 +147,15 @@ def main():
         frames = {tf: resample_intraday(intra, tf).tail(CAPS[tf]).reset_index(drop=True) for tf in BUCKET_MIN}
         frames["1d"] = daily.tail(CAPS["1d"]).reset_index(drop=True)
         frames["1w"] = resample_weekly(daily).tail(CAPS["1w"]).reset_index(drop=True)
-        if symbol == "AAPL":
+        if default_intra is None:
             default_intra = intra
+            default_symbol = symbol
         for tf in TIMEFRAMES:
             build_dataset(frames[tf], symbol, tf, info_i["pages"] if tf in BUCKET_MIN else info_d["pages"])
     if default_intra is not None:
-        # Standardansicht beim Öffnen der Seite: AAPL 5m
+        # Standardansicht beim Öffnen der Seite: erstes konfiguriertes Symbol · 5m
         build_dataset(resample_intraday(default_intra, "5m").tail(CAPS["5m"]).reset_index(drop=True),
-                      "AAPL", "5m", 0)
+                      default_symbol, "5m", 0)
     print(f"FERTIG: {len(SYMBOLS) * len(TIMEFRAMES)} Datensätze in site/datasets/", flush=True)
 
 
