@@ -5,7 +5,7 @@
 // Die Original-Zeichnung inklusive ihrer Level-Labels bleibt unverändert editierbar; Anker/Level
 // werden live aus chart.drawings.export() gelesen. Es werden KEINE zusätzlichen Labels gezeichnet.
 
-const DEFAULT_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+const DEFAULT_LEVELS = [0, 0.382, 0.5, 0.618, 1, 1.382, 1.5, 1.618, 2];
 const PALETTE = {
   accent: '#9ec5ff',
   up: '#4ade80',

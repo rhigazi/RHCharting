@@ -108,6 +108,13 @@ ihre High-Low-Spanne verteilt, Bar-Level-Schätzung analog zu Lumens VPVR):
 
 ## Fibonacci-Retracement
 
+**Standard-Level:** `0, 0.382, 0.5, 0.618, 1, 1.382, 1.5, 1.618, 2` — voreingestellt in der
+Lumen-Zeichnungs-Einstellung (Dialog „Fibonacci levels“) und im Overlay. Die Level können pro
+Zeichnung im Dialog weiterhin frei angepasst werden. Die Lumen-Bundles unter `site/dist/`
+(`direct-chunk-NGREFIZB.mjs`, `direct-chunk-BRZQ6UJD.mjs`) sind dafür entsprechend gepatcht
+(bei einem Lumen-Update erneut setzen: Default-Array in `fibLevels`/Dialog-Fallback und
+`DEFAULT_LEVELS` in `site/fib-enhance.mjs`).
+
 Lumens Standard-Fib-Linien sind 1 px dünn und farblich zurückhaltend. Das Plugin `site/fib-enhance.mjs`
 zeichnet über jedes Fibonacci-Retracement (`斐波那契`) klar sichtbare horizontale Linien (1,75 px,
 dunkler Halo + helle Linie). Die Level-Labels kommen weiterhin ausschließlich von Lumen (links),
