@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_spcx_1h",
-  "updatedAt": "2026-12-25T07:06:14Z",
+  "updatedAt": "2026-12-25T07:06:42Z",
   "drawings": {
     "version": 3,
     "drawings": []
@@ -9,14 +9,6 @@
   "indicators": {
     "version": 1,
     "rows": [
-      {
-        "key": "indicator-1",
-        "id": "EMA",
-        "params": {
-          "period": 20,
-          "source": "close"
-        }
-      },
       {
         "key": "indicator-2",
         "id": "PINE_SMA",
@@ -26,38 +18,6 @@
         "key": "indicator-3",
         "id": "PINE_RSI21",
         "params": {}
-      },
-      {
-        "key": "indicator-4",
-        "id": "EMA",
-        "params": {
-          "period": 20,
-          "source": "close"
-        }
-      },
-      {
-        "key": "indicator-5",
-        "id": "EMA",
-        "params": {
-          "period": 20,
-          "source": "close"
-        }
-      },
-      {
-        "key": "indicator-6",
-        "id": "EMA",
-        "params": {
-          "period": 20,
-          "source": "close"
-        }
-      },
-      {
-        "key": "indicator-7",
-        "id": "EMA",
-        "params": {
-          "period": 20,
-          "source": "close"
-        }
       }
     ]
   },
