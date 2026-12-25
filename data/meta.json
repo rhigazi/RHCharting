@@ -1,0 +1,18 @@
+{
+  "provider": "alpaca-stock",
+  "symbol": "AAPL",
+  "timeframe": "5m",
+  "intervalMs": 300000,
+  "feed": "iex",
+  "source": "Alpaca IEX · AAPL · 5m · reguläre Handelszeit",
+  "display": "AAPL · 5m · Alpaca IEX",
+  "bars": 4000,
+  "from": "2026-10-12T18:50:00Z",
+  "to": "2026-12-24T18:05:00Z",
+  "lastClose": 345.42,
+  "pages": 0,
+  "fast": 38,
+  "slow": 80,
+  "rsi": 21,
+  "generatedAt": "2026-12-25 06:20 UTC"
+}

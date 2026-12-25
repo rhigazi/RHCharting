@@ -1,0 +1,16 @@
+{
+  "initial_capital": 1000000,
+  "net_profit": 0,
+  "net_profit_percent": 0,
+  "gross_profit": 0,
+  "gross_loss": 0,
+  "total_closed_trades": 0,
+  "winning_trades": 0,
+  "losing_trades": 0,
+  "win_rate": 0,
+  "avg_win": 0,
+  "avg_loss": 0,
+  "profit_factor": 0,
+  "max_drawdown": 0,
+  "max_drawdown_percent": 0
+}

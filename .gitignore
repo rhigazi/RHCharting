@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Node
+node_modules/
+
+# Lokale Caches / Secrets
+.cache/
+cache/*.csv
+.env
+.env.*
+
+# Temporäre Dateien
+*.tmp
+*.log

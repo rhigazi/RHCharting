@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen × OpenPineScript — Chart & Pine-Backtest</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0e13; color: #e6e8ee; font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  a { color: #7dd3fc; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 18px 18px 40px; }
+  header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 16px; margin-bottom: 12px; }
+  header.top h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #141a24; border: 1px solid #222c3c; color: #aab4c5; white-space: nowrap; }
+  .pill.ok { color: #86efac; border-color: #1f3b2b; }
+  .pill.warn { color: #fcd34d; border-color: #46391a; }
+  .pill.err { color: #fca5a5; border-color: #4c1f1f; }
+  .btn { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #103044; border: 1px solid #1d5878; color: #7dd3fc; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: #143e57; color: #bae6fd; }
+  .btn[hidden] { display: none; }
+  .sub { color: #8b95a7; font-size: 12.5px; margin: 0 0 12px; }
+  #chart-shell { position: relative; border: 1px solid #1c2431; border-radius: 12px; overflow: hidden; background: #0d1117; min-height: 500px; }
+  #chart { width: 100%; height: clamp(500px, calc(100vh - 270px), 1000px); }
+  #status { position: absolute; left: 12px; bottom: 10px; z-index: 5; font-size: 12px; color: #9aa6b8; background: rgba(11,14,19,.82); padding: 3px 8px; border-radius: 6px; pointer-events: none; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0 4px; }
+  .card { background: #10151d; border: 1px solid #1c2431; border-radius: 10px; padding: 10px 12px; }
+  .card .k { font-size: 11.5px; color: #8b95a7; text-transform: uppercase; letter-spacing: .4px; }
+  .card .v { font-size: 20px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .card .s { font-size: 11.5px; color: #8b95a7; margin-top: 1px; }
+  .up { color: #4ade80; } .down { color: #f87171; } .muted { color: #8b95a7; }
+  .grid2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; margin-top: 14px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .panel { background: #10151d; border: 1px solid #1c2431; border-radius: 12px; padding: 12px 14px; min-width: 0; }
+  .panel h2 { font-size: 13px; margin: 0 0 8px; color: #c7d0de; text-transform: uppercase; letter-spacing: .5px; font-weight: 600; }
+  .tablewrap { max-height: 330px; overflow: auto; border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid #18202c; white-space: nowrap; }
+  th { position: sticky; top: 0; background: #10151d; color: #8b95a7; font-weight: 600; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  tr.exit td { color: #b9c2d0; }
+  .note { color: #8b95a7; font-size: 12px; margin-top: 10px; }
+  .note code { color: #b8c4d6; background: #0c1118; padding: 1px 5px; border-radius: 4px; border: 1px solid #1a2230; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #aab4c5; margin: 2px 0 0; }
+  .sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+  .errbox { display: none; margin-top: 12px; padding: 10px 12px; border: 1px solid #7f1d1d; background: #2a1215; color: #fecaca; border-radius: 10px; font-size: 13px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Lumen × OpenPineScript</h1>
+    <span class="pill" id="pill-symbol">BTC/USD · 1D</span>
+    <span class="pill" id="pill-bars">– Bars</span>
+    <span class="pill">Pine v5 → OpenPineScript → Lumen</span>
+    <div class="pills">
+      <select id="dataset" class="btn" title="Geladenen Datensatz wechseln" aria-label="Datensatz"></select>
+      <button type="button" class="btn" id="save-now" title="Zeichnungen/Signale jetzt speichern">💾 Speichern</button>
+      <button type="button" class="btn" id="export-signals" title="Signale als JSON herunterladen">↗ JSON</button>
+      <button type="button" class="btn" id="import-signals" title="Signale aus JSON laden">↙ JSON</button>
+      <input type="file" id="import-file" accept=".json,application/json" hidden>
+      <button type="button" class="btn" id="popout" hidden>↗ Eigenes Fenster</button>
+      <span class="pill" id="pill-save">Signale: lade …</span>
+      <span class="pill" id="pill-lumen">Lumen: lade …</span>
+      <span class="pill" id="pill-trades">Pine-Trades: –</span>
+    </div>
+  </header>
+  <p class="sub" id="sub">Lade Daten …</p>
+
+  <div id="chart-shell">
+    <div id="chart"></div>
+    <div id="status">Lumen wird geladen …</div>
+  </div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="grid2">
+    <section class="panel">
+      <h2 id="trade-heading">OpenPineScript-Trades (Pine-Strategie)</h2>
+      <div class="tablewrap">
+        <table id="trades-table">
+          <thead><tr><th>#</th><th>Datum (UTC)</th><th>Typ</th><th>Preis</th><th>Menge</th><th>Gewinn</th><th>Gewinn %</th><th>Kumuliert</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="note">Die Tabelle kommt 1:1 aus <code>trades.csv</code> des Pine-Backtests. Die Marker auf dem Chart werden über <code>chart.setTrades()</code> als Buy/Sell-Fills eingespielt.</p>
+    </section>
+    <section class="panel">
+      <h2>Was hier zusammenspielt</h2>
+      <p class="note" style="margin-top:0">
+        <b>Chart:</b> Lumen 0.10.1 (MIT) – direkter Mount über <code>dist/direct.mjs</code>, Kerzen per <code>setData()</code>.
+      </p>
+      <p class="note">
+        <b>Pine-Berechnung:</b> Die Strategie <code>sma_cross.pine</code> (SMA 38/80) und der Indikator <code>rsi21.pine</code>
+        laufen <i>nicht</i> in Lumen, sondern in <b>OpenPineScript</b> (Python, <code>pip install openpinescript</code>).
+        Dessen Ausgabereihen (<code>SMA 38</code>, <code>SMA 80</code>, <code>RSI 21</code>) werden als genau drei
+        eigene Lumen-Indikatoren registriert – <code>PINE_SMA</code> (Overlay) und <code>PINE_RSI21</code> (eigenes Pane).
+      </p>
+      <div class="legend" id="legend"></div>
+      <p class="note">
+        <b>Daten:</b> <span id="note-source">–</span>. Alle Zeiten UTC. Weitere Symbole/Timeframes kommen aus der Colab-Konfigurationszelle und erscheinen dann im Umschalter oben.
+      </p>
+      <p class="note">
+        <b>Grenzen:</b> Lumen-Bordmittel (Zeichnen, Toolbar, Alerts, Replay) sind nutzbar; Orderausführung/Paper-Trading bleibt Simulation.
+        OpenPineScript ist GPL-3.0-or-later, Lumen MIT – bei Weitergabe des Kombi-Produkts GPL-Pflichten beachten.
+      </p>
+      <p class="note">
+        <b>Deine Signale/Zeichnungen:</b> Alles, was du mit den Zeichentools in den Chart malst, wird automatisch
+        als JSON pro Datensatz auf dem Colab-Server gespeichert – bei gemountetem Google Drive direkt in
+        <code>/content/drive/MyDrive/lumen_pine/annotations/</code>, sonst lokal bis zum Runtime-Reset.
+        Zusätzlich kannst du über <b>↗ JSON</b> / <b>↙ JSON</b> jederzeit eine eigene Sicherungskopie exportieren/importieren.
+      </p>
+      <p class="note" id="note-perf"></p>
+    </section>
+  </div>
+
+  <div class="errbox" id="errbox"></div>
+  <p class="note">Quellcode: <code>site/index.html</code> · Daten: <code>site/data.js</code> (erzeugt von <code>build_data.py</code>) · Laufzeit: <span id="note-generated">–</span></p>
+</div>
+
+<script type="module">
+const params = new URLSearchParams(location.search);
+const setId = (params.get('set') || '').replace(/[^a-zA-Z0-9_-]/g, '');
+async function loadScript(src) {
+  await new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = () => rej(new Error('Datensatz nicht gefunden: ' + src));
+    document.head.append(s);
+  });
+}
+try {
+  await loadScript(setId ? `./datasets/${setId}.js` : './data.js');
+} catch (e) {
+  document.getElementById('status').textContent = 'Fehler: ' + e.message;
+  throw e;
+}
+const D = window.LUMEN_PINE;
+const $ = (id) => document.getElementById(id);
+const fmt = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+const fmtUsd = (v) => (v == null || Number.isNaN(v)) ? '–' : '$' + new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(v);
+const fmtPct = (v) => (v == null || Number.isNaN(v)) ? '–' : (v > 0 ? '+' : '') + fmt.format(v) + ' %';
+const day = (ms) => new Date(ms).toLocaleDateString('de-DE', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' });
+const toMs = (iso) => Date.parse(iso.endsWith('Z') ? iso : iso + 'Z');
+const errbox = $('errbox');
+// Nur sichtbar in eingebetteter Ansicht (Colab-iframe): oeffnet dieselbe Seite in einem eigenen Tab/Fenster.
+if (window.self !== window.top) {
+  const pop = $('popout');
+  pop.hidden = false;
+  pop.addEventListener('click', () => window.open(location.href, '_blank', 'noopener,noreferrer'));
+}
+function fail(e) { errbox.style.display = 'block'; errbox.textContent += (errbox.textContent ? '\n' : '') + (e && e.stack ? e.stack : String(e)); $('status').textContent = 'Fehler: ' + (e && e.message ? e.message : e); }
+
+// ---------------------------------------------------------------- Persistenz: eigene Zeichnungen / Signale
+const datasetId = setId || `${D.meta.provider}_${D.meta.short}_${D.meta.timeframe}`.toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+const drawingScope = 'lumen-pine-' + datasetId;
+// Lumen speichert Zeichnungen selbst in localStorage unter genau diesem Key.
+const drawingKey = 'lumen.drawings.v3.' + JSON.stringify(['symbol', drawingScope]);
+const API = '/api/drawings/' + encodeURIComponent(datasetId);
+let lastSaved = '', saveTimer = null, storageOk = true;
+try { localStorage.getItem(drawingKey); } catch { storageOk = false; }
+
+function paintSave(text, ok = true) {
+  const el = $('pill-save');
+  el.textContent = text;
+  el.classList.toggle('ok', ok);
+  el.classList.toggle('err', !ok);
+}
+function currentDrawings() {
+  if (!storageOk) return null;
+  try { return JSON.parse(localStorage.getItem(drawingKey) || 'null'); } catch { return null; }
+}
+async function saveDrawings() {
+  const raw = storageOk ? localStorage.getItem(drawingKey) : null;
+  if (!raw || raw === lastSaved) return;
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: raw });
+    const out = await r.json();
+    if (!r.ok || !out.ok) throw new Error(out.error || 'HTTP ' + r.status);
+    lastSaved = raw;
+    const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    paintSave(`Signale: ${out.count} gespeichert (${t})`, true);
+    console.log('[signale] gespeichert', { dataset: datasetId, count: out.count, dir: out.dir });
+  } catch (e) {
+    paintSave('Signale: Speichern fehlgeschlagen', false);
+    console.warn('[signale] save', e);
+  }
+}
+function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveDrawings, 600); }
+async function restoreDrawings() {
+  try {
+    const r = await fetch(API, { cache: 'no-store' });
+    const data = await r.json();
+    if (storageOk && Array.isArray(data.drawings) && data.drawings.length) {
+      const raw = JSON.stringify(data);
+      localStorage.setItem(drawingKey, raw);
+      lastSaved = raw;
+      paintSave(`Signale: ${data.drawings.length} geladen`, true);
+    } else {
+      lastSaved = storageOk ? (localStorage.getItem(drawingKey) || '') : '';
+      paintSave(`Signale: ${currentDrawings()?.drawings?.length || 0} Objekte`, true);
+    }
+  } catch (e) {
+    paintSave('Signale: Server nicht erreichbar', false);
+    console.warn('[signale] restore', e);
+  }
+}
+await restoreDrawings();
+
+$('save-now').addEventListener('click', () => saveDrawings());
+$('export-signals').addEventListener('click', () => {
+  const data = currentDrawings() || { version: 3, drawings: [] };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = datasetId + '.signale.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+$('import-signals').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', async (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!Array.isArray(data.drawings)) throw new Error('Kein drawings-Array in der Datei');
+    const raw = JSON.stringify({ version: 3, drawings: data.drawings });
+    if (storageOk) localStorage.setItem(drawingKey, raw);
+    await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: raw });
+    location.reload();
+  } catch (err) { alert('Import fehlgeschlagen: ' + err.message); }
+});
+setInterval(() => {
+  if (!storageOk) return;
+  const raw = localStorage.getItem(drawingKey);
+  if (raw && raw !== lastSaved) scheduleSave();
+}, 700);
+
+// Datensatz-Umschalter (aus site/datasets/manifest.json), nach Symbol gruppiert
+(async function initSelector() {
+  try {
+    const r = await fetch('./datasets/manifest.json', { cache: 'no-store' });
+    const list = await r.json();
+    const sel = $('dataset');
+    const groups = new Map();
+    for (const e of list) {
+      const g = e.symbol || e.label || 'Datensätze';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(e);
+    }
+    sel.replaceChildren(...[...groups].map(([sym, rows]) => {
+      const og = document.createElement('optgroup');
+      og.label = sym;
+      for (const e of rows) og.append(new Option(e.timeframe + (e.provider && e.provider !== 'alpaca-stock' ? ' · ' + e.provider : ''), e.id));
+      return og;
+    }));
+    sel.value = list.some(e => e.id === datasetId) ? datasetId : (list.length ? list[list.length - 1].id : '');
+    sel.addEventListener('change', () => { location.search = '?set=' + encodeURIComponent(sel.value); });
+  } catch (e) { console.warn('manifest', e); }
+})();
+
+// ---------------------------------------------------------------- statische Karten/Tabellen
+(function paintStatic() {
+  const m = D.meta, p = D.performance;
+  $('legend').innerHTML = [
+    `<span><i class="sw" style="background:#2dd4bf"></i>${(m.smaLabels || [])[0] || 'SMA 38'} (Pine)</span>`,
+    `<span><i class="sw" style="background:#fb923c"></i>${(m.smaLabels || [])[1] || 'SMA 80'} (Pine)</span>`,
+    `<span><i class="sw" style="background:#a78bfa"></i>${m.rsiLabel || 'RSI 21'} (Pine, eigenes Pane)</span>`,
+  ].join('');
+  $('trade-heading').textContent = `OpenPineScript-Trades (${m.strategy})`;
+  $('pill-symbol').textContent = m.symbol;
+  $('pill-bars').textContent = m.bars + ' Bars · ' + day(m.from) + ' – ' + day(m.to);
+  $('sub').textContent = `${m.strategy} · Indikatoren: ${(m.smaLabels || []).join(', ')}, ${m.rsiLabel || 'RSI 21'} · Daten: ${m.source}`;
+  $('note-source').textContent = m.source;
+  $('note-generated').textContent = m.generatedAt;
+  $('note-perf').textContent = `Performance aus summary.json: ${p.total_closed_trades} Trades, Win-Rate ${fmt.format(p.win_rate)} %, Profit-Faktor ${fmt.format(p.profit_factor)}; Buy & Hold über denselben Zeitraum: ${fmtPct(p.buyAndHoldPercent)}.`;
+
+  const win = p.net_profit >= 0;
+  const cards = [
+    ['Netto-Gewinn', fmtUsd(p.net_profit), fmtPct(p.net_profit_percent), win ? 'up' : 'down'],
+    ['Buy & Hold', '–', fmtPct(p.buyAndHoldPercent), p.buyAndHoldPercent >= 0 ? 'up' : 'down'],
+    ['Trades', String(p.total_closed_trades), `${p.winning_trades} Gew. / ${p.losing_trades} Verl.`, ''],
+    ['Win-Rate', fmt.format(p.win_rate) + ' %', `Ø Gewinn ${fmtUsd(p.avg_win)} · Ø Verlust ${fmtUsd(p.avg_loss)}`, ''],
+    ['Profit-Faktor', fmt.format(p.profit_factor), `Brutto ${fmtUsd(p.gross_profit)} / ${fmtUsd(p.gross_loss)}`, ''],
+    ['Max Drawdown', fmt.format(p.max_drawdown_percent) + ' %', fmtUsd(p.max_drawdown), 'down'],
+  ];
+  $('cards').innerHTML = cards.map(([k, v, s, cls]) => `<div class="card"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${s}</div></div>`).join('');
+  $('pill-trades').textContent = `Pine-Trades: ${D.trades.filter(t => t.kind === 'exit').length} geschlossen`;
+
+  const rows = D.trades.map(t => `<tr class="${t.kind}">
+    <td>${t.no}</td><td>${t.timeLabel}</td><td>${t.kind === 'entry' ? 'Entry' : 'Exit'} (${t.type})</td>
+    <td>${fmt.format(t.price)}</td><td>${t.qty.toFixed(5)}</td>
+    <td class="${t.profit > 0 ? 'up' : t.profit < 0 ? 'down' : 'muted'}">${t.profit === 0 ? '–' : fmt.format(t.profit)}</td>
+    <td class="${t.profitPct > 0 ? 'up' : t.profitPct < 0 ? 'down' : 'muted'}">${t.profitPct === 0 ? '–' : fmt.format(t.profitPct) + ' %'}</td>
+    <td>${fmt.format(t.cumProfit)}</td></tr>`).join('');
+  document.querySelector('#trades-table tbody').innerHTML = rows;
+})();
+
+// ---------------------------------------------------------------- Lumen + OpenPineScript-Ergebnisse
+try {
+  const { mountChart, registerIndicator, unregisterIndicator } = await import('./dist/direct.mjs');
+  // Lumen speichert registrierte Indikatoren in localStorage -> alte IDs entfernen
+  for (const id of ['PINE_EMA', 'PINE_RSI', 'PINE_SMA', 'PINE_RSI21']) unregisterIndicator(id);
+  const nn = (arr) => arr.map(v => (v == null ? NaN : v));
+  const bars = D.bars;
+
+  // Die Reihen wurden in Python von OpenPineScript berechnet (chart.csv) und liegen index-aligned zu den Bars vor.
+  registerIndicator({
+    id: 'PINE_SMA', name: `Pine ${(D.meta.smaLabels || []).join(' / ')} (OpenPineScript)`,
+    shortName: 'PINE SMA', category: 'OpenPineScript',
+    description: `Von OpenPineScript berechnete plot()-Reihen aus sma_cross.pine (${(D.meta.smaLabels || []).join(', ')}).`,
+    pane: 'overlay',
+    inputs: [],
+    outputs: [
+      { key: 'fast', label: (D.meta.smaLabels ? D.meta.smaLabels[0] : 'SMA 38') + ' (Pine)', style: 'line', color: '#2dd4bf' },
+      { key: 'slow', label: (D.meta.smaLabels ? D.meta.smaLabels[1] : 'SMA 80') + ' (Pine)', style: 'line', color: '#fb923c' },
+    ],
+    precision: 2,
+    compute(ctx) {
+      const n = ctx.length;
+      return { fast: nn(D.pineSma.fast).slice(0, n), slow: nn(D.pineSma.slow).slice(0, n) };
+    },
+  });
+
+  registerIndicator({
+    id: 'PINE_RSI21', name: `Pine ${D.meta.rsiLabel || 'RSI 21'} (OpenPineScript)`,
+    shortName: 'PINE RSI21', category: 'OpenPineScript',
+    description: `Von OpenPineScript berechneter ${D.meta.rsiLabel || 'RSI(21)'} aus rsi21.pine (overlay=false).`,
+    pane: 'separate',
+    inputs: [],
+    outputs: [{ key: 'rsi', label: (D.meta.rsiLabel || 'RSI 21') + ' (Pine)', style: 'line', color: '#a78bfa' }],
+    precision: 2,
+    levels: D.meta.levels || [{ value: 70, label: '70' }, { value: 30, label: '30' }],
+    range: { min: 0, max: 100 },
+    compute(ctx) {
+      return { rsi: nn(D.pineRsi.rsi).slice(0, ctx.length) };
+    },
+  });
+
+  const chart = mountChart($('chart'), {
+    label: D.meta.symbol, height: 'clamp(500px, calc(100vh - 270px), 1000px)',
+    theme: 'dark', intervalMs: D.meta.intervalMs,
+    initialPanes: [], drawingScope,
+  });
+  window.chart = chart;
+  chart.setData(bars, D.meta.symbol);
+  chart.setTrades(D.walletTrades.map(t => ({ ...t })));
+  chart.indicators.add('PINE_SMA', {}, { persist: false });
+  chart.indicators.add('PINE_RSI21', {}, { persist: false });
+  chart.setVisibleRange({ bars: Math.min(260, bars.length) });
+
+  await chart.ready;
+  await chart.indicators.ready();
+  $('status').textContent = `Lumen bereit · ${bars.length} Kerzen · ${chart.indicators.list().map(i => i.id).join(', ')}`;
+  $('pill-lumen').textContent = 'Lumen: bereit';
+  $('pill-lumen').classList.add('ok');
+  console.log('[lumen-pine] ready', { bars: bars.length, indicators: chart.indicators.list().map(i => i.id) });
+  window.demoReady = true;
+  document.body.dataset.ready = 'true';
+} catch (e) {
+  $('pill-lumen').textContent = 'Lumen: Fehler';
+  $('pill-lumen').classList.add('err');
+  fail(e);
+  window.demoReady = false;
+}
+</script>
+</body>
+</html>

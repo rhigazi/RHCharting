@@ -1,0 +1,1 @@
+function u(r){let e=Number(r);if(r==null||!Number.isFinite(e))return"—";let t=Math.abs(e);if(t>=1e3){let n=t>=1e9?1e9:t>=1e6?1e6:1e3,i=n===1e9?"B":n===1e6?"M":"K";return(e/n).toFixed(2).replace(/\.?0+$/,"")+i}return t>=1?e.toFixed(2):t===0?"0":Number(e.toPrecision(4)).toString()}export{u as a};

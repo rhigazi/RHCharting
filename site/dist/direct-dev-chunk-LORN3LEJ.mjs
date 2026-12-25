@@ -1,0 +1,13 @@
+/* Readable contributor build; production uses direct.mjs. */
+import {
+  __name
+} from "./direct-dev-chunk-XDJNM3OZ.mjs";
+
+// src/design-tokens.mjs
+var DESIGN = Object.freeze({ axis: 11, legend: 12, toolbar: 13, title: 14, rhythm: 4, radius: 4, panelRadius: 6, icon: 18, iconStroke: 1.5, sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif', mono: 'ui-monospace, "SFMono-Regular", Menlo, monospace', up: "#089981", down: "#f23645", bg: "#0f0f0f", panel: "#0d111a", chrome: "#141a26", raised: "#202938", chip: "#303c50", line: "#ffffff12", grid: "#ffffff0d", ink: "#e6ecf5", muted: "#9aa9bf", accent: "#8bb5ff", accentBg: "#203657", shadow: "0 4px 16px #0003" });
+var designCSS = /* @__PURE__ */ __name(() => `:root{${Object.entries({ "type-axis": DESIGN.axis + "px", "type-legend": DESIGN.legend + "px", "type-toolbar": DESIGN.toolbar + "px", "type-title": DESIGN.title + "px", sans: DESIGN.sans, numeric: "var(--sans)", mono: DESIGN.mono, small: "var(--type-legend)", "body-size": "var(--type-toolbar)", heading: "var(--type-title)", "quote-size": "var(--type-title)", "brand-size": "var(--type-title)", "radius-small": "4px", radius: "4px", "radius-card": "6px", "icon-size": "18px", bg: DESIGN.bg, panel: DESIGN.panel, chrome: DESIGN.chrome, raised: DESIGN.raised, chip: DESIGN.chip, line: DESIGN.line, "line-strong": "#ffffff57", grid: DESIGN.grid, ink: DESIGN.ink, muted: DESIGN.muted, axis: DESIGN.muted, up: DESIGN.up, down: DESIGN.down, accent: DESIGN.accent, "accent-bg": DESIGN.accentBg, shadow: DESIGN.shadow, ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => ["space-" + (i + 1), (i + 1) * 4 + "px"])) }).map(([k, v]) => "--" + k + ":" + v).join(";")}}`, "designCSS");
+
+export {
+  DESIGN,
+  designCSS
+};
