@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "datasetId": "alpaca-stock_spcx_15m",
+  "updatedAt": "2026-12-25T07:39:00Z",
+  "drawings": {
+    "version": 3,
+    "drawings": []
+  },
+  "indicators": {
+    "version": 1,
+    "rows": [
+      {
+        "key": "indicator-1",
+        "id": "PINE_SMA",
+        "params": {}
+      },
+      {
+        "key": "indicator-2",
+        "id": "PINE_RSI21",
+        "params": {}
+      }
+    ]
+  },
+  "appearance": {
+    "version": 2,
+    "appearance": {
+      "symbol": {
+        "style": "candles",
+        "upBody": null,
+        "downBody": null,
+        "upBorder": null,
+        "downBorder": null,
+        "upWick": null,
+        "downWick": null,
+        "body": true,
+        "border": false,
+        "wick": true
+      },
+      "status": {
+        "symbol": true,
+        "ohlc": true,
+        "change": true,
+        "indicators": true,
+        "volume": true
+      },
+      "scales": {
+        "mode": "auto",
+        "invert": false,
+        "lastPrice": "value-countdown",
+        "indicatorChips": true,
+        "timeFormat": "24h",
+        "timezone": "UTC"
+      },
+      "canvas": {
+        "background": "solid",
+        "color": null,
+        "gradientColor": null,
+        "horizontalGrid": true,
+        "verticalGrid": false,
+        "gridColor": null,
+        "crosshairStyle": "dashed",
+        "crosshairColor": null,
+        "watermark": false,
+        "fontSize": 11
+      },
+      "wallet": {
+        "avatarSize": "M",
+        "amounts": true,
+        "whaleUsd": null
+      }
+    }
+  },
+  "effects": "on",
+  "volumeProfiles": []
+}
