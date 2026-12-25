@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_amzn_15m",
-  "updatedAt": "2026-12-25T09:27:31Z",
+  "updatedAt": "2026-12-25T09:27:51Z",
   "drawings": {
     "version": 3,
     "drawings": [
@@ -434,8 +434,8 @@
   "volumeProfiles": [
     {
       "id": "vp-my2rfxu2lse5",
-      "t1": 1795539600000.0,
-      "t2": 1796054400000.0,
+      "t1": 1794929400000.0,
+      "t2": 1795099500000.0,
       "bins": 24
     }
   ]
