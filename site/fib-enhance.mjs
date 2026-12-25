@@ -49,20 +49,29 @@ function computeMaxRetracement(a, b, bars, scale = 1) {
   const t1 = Math.min(a[0], b[0]), t2 = Math.max(a[0], b[0]);
   const diff = (b[1] - a[1]) / (Number.isFinite(scale) && scale > 0 ? scale : 1);
   if (!Number.isFinite(diff) || Math.abs(diff) < 1e-12) return null;
-  let maxRatio = -Infinity;
+  let maxRatio = -Infinity, extremeTime = null;
   for (const bar of bars) {
     if (!bar || !(bar.time >= t1 && bar.time <= t2)) continue;
     let ratio;
     if (diff < 0) ratio = (a[1] - Number(bar.low)) / (-diff);
     else ratio = (Number(bar.high) - a[1]) / diff;
-    if (Number.isFinite(ratio) && ratio > maxRatio) maxRatio = ratio;
+    if (Number.isFinite(ratio) && ratio > maxRatio) {
+      maxRatio = ratio;
+      extremeTime = Number(bar.time);
+    }
   }
   if (!Number.isFinite(maxRatio)) return null;
-  return { ratio: maxRatio, price: a[1] + maxRatio * diff };
+  return { ratio: maxRatio, price: a[1] + maxRatio * diff, time: extremeTime };
 }
 
-export function installFibEnhance({ chart, bars }) {
+function fmtMaxPercent(ratio) {
+  return (Number(ratio) * 100).toFixed(1).replace(/\.0$/, '');
+}
+
+export function installFibEnhance({ chart, bars, container }) {
   let disposed = false;
+  const labelHits = [];
+  let lastCanvas = null;
   const retrCache = new Map();
   const maxRetracementFor = (a, b, scale = 1) => {
     const key = `${a[0]}|${a[1]}|${b[0]}|${b[1]}|${scale}`;
@@ -78,6 +87,8 @@ export function installFibEnhance({ chart, bars }) {
       api.addOverlay({
         draw(ctx, view) {
           if (disposed) return [];
+          labelHits.length = 0;
+          lastCanvas = ctx.canvas;
           let rows = [];
           try {
             const exp = chart.drawings.export();
@@ -193,6 +204,12 @@ export function installFibEnhance({ chart, bars }) {
                 ctx.globalAlpha = 1;
                 ctx.fillStyle = '#fde68a';
                 ctx.fillText(label, lx + 5, ly, Math.max(1, bw - 8));
+                if (Number.isFinite(mr.time)) {
+                  labelHits.push({
+                    left: lx - 2, top: ly - 14, right: lx + bw + 2, bottom: ly + 6,
+                    time: mr.time, price: mr.price, text: fmtMaxPercent(mr.ratio),
+                  });
+                }
                 ctx.restore();
               }
             }
@@ -213,12 +230,62 @@ export function installFibEnhance({ chart, bars }) {
     },
   });
 
+  // Klick/Doppelklick auf das gelbe „Max …“-Label: Prozentzahl als Lumen-Textzeichnung
+  // am Extrempunkt (Bar-Zeit des Maximums, Preis des Maximums) anlegen.
+  function addMaxText(hit) {
+    let exp = null;
+    try { exp = chart.drawings.export(); } catch { return; }
+    const rows = exp && Array.isArray(exp.drawings) ? exp.drawings.slice() : [];
+    const t = Math.round(Number(hit.time));
+    const p = Number(hit.price);
+    const text = String(hit.text);
+    if (!Number.isFinite(t) || !Number.isFinite(p) || !text) return;
+    const tolP = Math.max(1e-9, Math.abs(p) * 1e-6);
+    const exists = rows.some((r) => Array.isArray(r) && r[0] === '文字' && typeof r[3] === 'string' && r[3] === text
+      && r[1] && Math.abs(Number(r[1][0]) - t) < 1000 && Math.abs(Number(r[1][1]) - p) <= tolP);
+    if (exists) return; // Doppelklick / erneuter Klick legt kein Duplikat an
+    rows.push(['文字', [t, p], [t, p], text]);
+    try { chart.drawings.import({ version: 3, drawings: rows }); } catch (e) { console.warn('[fib-enhance] text import', e); }
+  }
+  function hitLabelAt(e) {
+    const canvas = lastCanvas;
+    if (!canvas || !labelHits.length) return null;
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    for (let i = labelHits.length - 1; i >= 0; i--) {
+      const h = labelHits[i];
+      if (x >= h.left && x <= h.right && y >= h.top && y <= h.bottom) return h;
+    }
+    return null;
+  }
+  const onPointerDown = (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const hit = hitLabelAt(e);
+    if (!hit) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    addMaxText(hit);
+  };
+  const onDblClick = (e) => {
+    // Doppelklick auf das Max-Label soll nur den Text setzen (kein Chart-Doppelklick-Reset/Zoom)
+    const hit = hitLabelAt(e);
+    if (!hit) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+  };
+  if (container) {
+    container.addEventListener('pointerdown', onPointerDown, true);
+    container.addEventListener('dblclick', onDblClick, true);
+  }
+
   // einmaliges Neuzeichnen anstoßen, damit bestehende Fib-Zeichnungen sofort profitieren
   try { chart.applyOptions({ appearance: {} }).catch(() => {}); } catch { /* ignore */ }
 
   return {
     dispose() {
       disposed = true;
+      if (container) {
+        container.removeEventListener('pointerdown', onPointerDown, true);
+        container.removeEventListener('dblclick', onDblClick, true);
+      }
       try { install.dispose(); } catch { /* ignore */ }
     },
     requestRedraw() {

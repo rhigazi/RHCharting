@@ -177,6 +177,11 @@ wird `100 % = A + (B − A) / 0,382` berechnet; 0.5, 0.618, 1, 1.382, 1.5, 1.618
 mitprojiziert. So kann man z. B. vom Swing-Low bis zum 38,2-%-Retracement ziehen und erhält die
 100-%-Marke und Extensions ohne zweiten großen Drag. Die Level bleiben im Dialog editierbar.
 
+**Klick auf das Max-Label:** Ein Klick (oder Doppelklick) auf das gelbe Label `Max … % · Preis`
+legt automatisch eine Lumen-**Textzeichnung** mit der Prozentzahl (z. B. `130` für 130,0 %) am
+Extrempunkt an — also an der Bar-Zeit und dem Preis des erreichten Maximums. Mehrfaches Klicken
+erzeugt kein Duplikat; die Textzeichnung ist normal editierbar/verschiebbar/löschbar.
+
 **Max-Retracement-Linie:** Zusätzlich berechnet das Overlay im Zeitbereich zwischen den beiden Ankern
 den maximal erreichten Retracement-Grad (High/Low der Bars) und zeichnet dort eine gestrichelte
 gelbe Linie mit Label, z. B. `Max 95.0 % · 454,71` (links bei den Level-Beschriftungen, mit vertikaler Kollisionsvermeidung) — so ist direkt ablesbar, wie weit der Markt
