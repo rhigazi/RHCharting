@@ -1,0 +1,81 @@
+# RHCharting — Lumen × OpenPineScript
+
+Interaktive Chart- und Backtest-Arbeitsfläche für US-Aktien: **Lumen 0.10.1** als Chart-UI,
+**OpenPineScript** für Pine-v5-Strategie/Indikator-Berechnung, **Alpaca IEX** als Datenquelle.
+
+- **42 Datensätze:** GOOG, AAPL, AMZN, JPM, SPCX, NVDA, MSFT × 5m, 15m, 1h, 4h, 1d, 1w
+- **Indikatoren:** SMA 38, SMA 80 (Overlay) + RSI 21 (eigenes Pane)
+- **Pine-Strategie:** SMA-38/80-Crossover (`pine/sma_cross.pine`), Backtest via `openpinescript`
+- **Range Volume Profile:** eigenes Lumen-Plugin (`site/volume-profile.mjs`)
+- **Persistenter Workspace-State** pro Datensatz in `state/<dataset-id>.json`, automatisch nach GitHub gepusht
+
+## Schnellstart
+
+In Colab: `Lumen_x_OpenPineScript_Colab.ipynb` von oben nach unten ausführen (schreibt die Dateien,
+baut die 42 Datensätze und startet `serve.py`). Voraussetzungen: `pip install openpinescript pandas`,
+`npm install` (für `lumen-ohlcv`).
+
+Lokal / in einer bestehenden Runtime:
+
+```bash
+cd /content/lumen_pine
+python3 batch_stocks.py          # Daten cachen + 42 Datasets + Backtests bauen (ohne --refresh aus cache/)
+python3 serve.py                 # http://127.0.0.1:8765  (Port via LUMEN_PINE_PORT)
+```
+
+`serve.py` serviert `site/` und stellt die State-API bereit.
+
+## Workspace-State & GitHub-Sync
+
+Beim Öffnen eines Datensatzes wird der Zustand vom Server geladen und nach jeder Änderung
+(Zeichnung, Indikator hinzufügen/entfernen/Parametern, Chart-Einstellungen, Volume-Profile)
+entprellt gespeichert:
+
+```
+state/<dataset-id>.json
+{
+  "version": 1,
+  "datasetId": "alpaca-stock_spcx_4h",
+  "updatedAt": "2026-12-25T06:59:17Z",
+  "drawings": { "version": 3, "drawings": [...] },
+  "indicators": { "version": 1, "rows": [...] },
+  "appearance": { "version": 2, "appearance": {...} },
+  "effects": "on",
+  "volumeProfiles": [ { "id": "vp-...", "t1": 1797957900000, "t2": 1798048500000, "bins": 24 } ]
+}
+```
+
+- `serve.py` schreibt die Datei atomar und committet/pusht `state/` nach einigen Sekunden automatisch
+  nach `origin/main` (`LUMEN_SYNC_DEBOUNCE`, Default 6 s).
+- Voraussetzung für den Push ist ein eingerichteter Git-Zugang, z. B. `gh auth setup-git`, oder ein Token in
+  `GITHUB_TOKEN`/`GH_TOKEN` bzw. `/tmp/opencode/github_token`.
+  In Colab kann das Token aus den Colab-Secrets in eine Datei geschrieben werden:
+  `from google.colab import userdata; open('/tmp/opencode/github_token','w').write(userdata.get('GITHUB_TOKEN'))`.
+- Deaktivieren: `LUMEN_AUTO_GITHUB_SYNC=0 python3 serve.py`; anderer State-Ordner: `STATE_DIR=...`.
+- Buttons im Header: **💾 Speichern** (sofort), **☁ GitHub** (sofortiger Sync), **↗ JSON / ↙ JSON**
+  (kompletter Workspace als Sicherung exportieren/importieren).
+- Hinweis: Das Repo ist öffentlich — die State-Dateien mit Zeichnungen/Profilen sind damit ebenfalls sichtbar.
+- Alte `annotations/<id>.json`-Dateien werden beim ersten Laden automatisch nach `state/` migriert.
+
+## Volume Profile
+
+Button **📊 Volume Profile** aktivieren, dann zwei Zeit-Anker im Chart anklicken. Das Profil zeigt
+die Volumenverteilung nach Preis-Buckets zwischen den Ankern (Volumen jeder Kerze gleichmäßig über
+ihre High-Low-Spanne verteilt, Bar-Level-Schätzung analog zu Lumens VPVR):
+
+- **POC** (Point of Control, höchstes Volumen-Bucket) heller hervorgehoben + gestrichelte Linie
+- **Value Area (70 %)** um das POC hervorgehoben, VAH/VAL als dezente Linien
+- Ankerlinien lassen sich per Drag verschieben; ausgewähltes Profil mit **Entf/Backspace** löschen,
+  **Esc** bricht das Setzen ab; mehrere Profile pro Chart möglich
+- Metrik: Anzahl Bars im Zeitraum + POC-Preis im Label
+
+## Daten & Pipeline
+
+- `fetch_data.py`: Alpaca Market Data (IEX), Keys aus ENV / `.env` / Colab-Secrets (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`)
+- `batch_stocks.py`: Resampling (Intraday session-relativ ab 09:30 ET, 1d/1w aus Tagesdaten), OpenPineScript-Runs, Aufruf von `build_data.py`; Konfiguration über `STOCKS_SYMBOLS`, `STOCKS_TIMEFRAMES`, `SMA_FAST`, `SMA_SLOW`, `RSI_PERIOD`
+- `build_data.py`: erzeugt `site/data.js`, `site/datasets/<id>.js` und `manifest.json`
+- `pine/`: `sma_cross.pine`, `rsi21.pine`
+- `results/`: `sma_cross/` (`chart.csv`, `trades.csv`, `summary.json`), `rsi21/chart.csv`
+
+Bekannte Limitation: Tages-/Wochendaten von Alpaca IEX sind nicht split-adjustiert; Backtests über
+Splits (z. B. NVDA 2021, AAPL 2020, AMZN/GOOG 2022) können dadurch verzerrt sein.

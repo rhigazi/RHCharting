@@ -20,6 +20,8 @@
   .btn { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #103044; border: 1px solid #1d5878; color: #7dd3fc; cursor: pointer; white-space: nowrap; }
   .btn:hover { background: #143e57; color: #bae6fd; }
   .btn[hidden] { display: none; }
+  .btn.active { background: #1d4ed8; border-color: #3b82f6; color: #eff6ff; }
+  .btn:disabled { opacity: .55; cursor: default; }
   .sub { color: #8b95a7; font-size: 12.5px; margin: 0 0 12px; }
   #chart-shell { position: relative; border: 1px solid #1c2431; border-radius: 12px; overflow: hidden; background: #0d1117; min-height: 500px; }
   #chart { width: 100%; height: clamp(500px, calc(100vh - 270px), 1000px); }
@@ -56,12 +58,15 @@
     <span class="pill">Pine v5 → OpenPineScript → Lumen</span>
     <div class="pills">
       <select id="dataset" class="btn" title="Geladenen Datensatz wechseln" aria-label="Datensatz"></select>
-      <button type="button" class="btn" id="save-now" title="Zeichnungen/Signale jetzt speichern">💾 Speichern</button>
-      <button type="button" class="btn" id="export-signals" title="Signale als JSON herunterladen">↗ JSON</button>
-      <button type="button" class="btn" id="import-signals" title="Signale aus JSON laden">↙ JSON</button>
+      <button type="button" class="btn" id="save-now" title="Workspace jetzt speichern">💾 Speichern</button>
+      <button type="button" class="btn" id="vp-tool" aria-pressed="false" title="Range Volume Profile zwischen zwei Zeit-Ankern zeichnen">📊 Volume Profile</button>
+      <button type="button" class="btn" id="sync-github" title="Workspace-Zustand sofort nach GitHub pushen">☁ GitHub</button>
+      <button type="button" class="btn" id="export-signals" title="Workspace als JSON herunterladen">↗ JSON</button>
+      <button type="button" class="btn" id="import-signals" title="Workspace aus JSON laden">↙ JSON</button>
       <input type="file" id="import-file" accept=".json,application/json" hidden>
       <button type="button" class="btn" id="popout" hidden>↗ Eigenes Fenster</button>
-      <span class="pill" id="pill-save">Signale: lade …</span>
+      <span class="pill" id="pill-save">Workspace: lade …</span>
+      <span class="pill" id="pill-github">GitHub: –</span>
       <span class="pill" id="pill-lumen">Lumen: lade …</span>
       <span class="pill" id="pill-trades">Pine-Trades: –</span>
     </div>
@@ -106,10 +111,12 @@
         OpenPineScript ist GPL-3.0-or-later, Lumen MIT – bei Weitergabe des Kombi-Produkts GPL-Pflichten beachten.
       </p>
       <p class="note">
-        <b>Deine Signale/Zeichnungen:</b> Alles, was du mit den Zeichentools in den Chart malst, wird automatisch
-        als JSON pro Datensatz auf dem Colab-Server gespeichert – bei gemountetem Google Drive direkt in
-        <code>/content/drive/MyDrive/lumen_pine/annotations/</code>, sonst lokal bis zum Runtime-Reset.
-        Zusätzlich kannst du über <b>↗ JSON</b> / <b>↙ JSON</b> jederzeit eine eigene Sicherungskopie exportieren/importieren.
+        <b>Dein Workspace:</b> Zeichnungen/Signale, Indikatoren (inkl. Parameter und hinzugefügter Indikatoren),
+        Chart-Einstellungen (Appearance) und Volume-Profile werden pro Datensatz automatisch als
+        <code>state/&lt;dataset-id&gt;.json</code> im Repo gespeichert und entprellt nach GitHub gepusht
+        (vorausgesetzt, Git-Zugang ist eingerichtet). So überleben deine Analysen Browser-Refresh,
+        Runtime-Neustarts und Gerätewechsel. Über <b>↗ JSON</b> / <b>↙ JSON</b> kannst du den kompletten
+        Workspace zusätzlich sichern oder wieder einlesen.
       </p>
       <p class="note" id="note-perf"></p>
     </section>
@@ -151,69 +158,208 @@ if (window.self !== window.top) {
 }
 function fail(e) { errbox.style.display = 'block'; errbox.textContent += (errbox.textContent ? '\n' : '') + (e && e.stack ? e.stack : String(e)); $('status').textContent = 'Fehler: ' + (e && e.message ? e.message : e); }
 
-// ---------------------------------------------------------------- Persistenz: eigene Zeichnungen / Signale
+// ---------------------------------------------------------------- Persistenz: Workspace-State pro Datensatz
 const datasetId = setId || `${D.meta.provider}_${D.meta.short}_${D.meta.timeframe}`.toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
 const drawingScope = 'lumen-pine-' + datasetId;
-// Lumen speichert Zeichnungen selbst in localStorage unter genau diesem Key.
+// Lumen speichert Zeichnungen unter diesem localStorage-Key (Schema v3; der Scope wird auf ['symbol', scope] gekürzt).
 const drawingKey = 'lumen.drawings.v3.' + JSON.stringify(['symbol', drawingScope]);
-const API = '/api/drawings/' + encodeURIComponent(datasetId);
-let lastSaved = '', saveTimer = null, storageOk = true;
+const indicatorKey = 'lumen.indicators.v1:' + location.pathname + ':' + drawingScope;
+const appearanceKey = 'lumen.chart-appearance.v2:' + drawingScope;
+const effectsKey = 'lumen.effects.v1:' + drawingScope;
+const STATE_API = '/api/state/' + encodeURIComponent(datasetId);
+const workspaceCacheKey = 'lumen.pine.workspace.' + datasetId;
+let storageOk = true;
 try { localStorage.getItem(drawingKey); } catch { storageOk = false; }
 
+let workspace = emptyWorkspace();
+let serverHadState = false;
+let chartReadyForSave = false;
+let vp = null;
+let saveTimer = null, saveInFlight = false, pendingSave = false;
+let lastSavedPayload = '', lastSeenPayload = '';
+
+function emptyWorkspace() {
+  return {
+    version: 1, datasetId, updatedAt: null,
+    drawings: { version: 3, drawings: [] },
+    indicators: null, appearance: null, effects: null, volumeProfiles: [],
+  };
+}
+function normalizeWorkspace(raw) {
+  const out = emptyWorkspace();
+  if (!raw || typeof raw !== 'object') return out;
+  if (raw.updatedAt) out.updatedAt = String(raw.updatedAt);
+  const d = raw.drawings;
+  if (d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.drawings)) out.drawings = { version: 3, drawings: d.drawings };
+  else if (Array.isArray(d)) out.drawings = { version: 3, drawings: d };
+  if (raw.indicators && typeof raw.indicators === 'object') out.indicators = raw.indicators;
+  if (raw.appearance && typeof raw.appearance === 'object') out.appearance = raw.appearance;
+  if (typeof raw.effects === 'string') out.effects = raw.effects;
+  if (Array.isArray(raw.volumeProfiles)) {
+    out.volumeProfiles = raw.volumeProfiles
+      .filter(p => p && Number.isFinite(Number(p.t1)) && Number.isFinite(Number(p.t2)))
+      .map(p => ({
+        id: String(p.id || '').slice(0, 64) || ('vp-' + Math.random().toString(36).slice(2, 10)),
+        t1: Math.min(Number(p.t1), Number(p.t2)), t2: Math.max(Number(p.t1), Number(p.t2)),
+        bins: Number.isInteger(p.bins) ? p.bins : 24,
+      }));
+  }
+  return out;
+}
+function readJsonKey(key) {
+  if (!storageOk) return null;
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+function writeKey(key, value) {
+  if (!storageOk) return;
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+  } catch { /* Speicher voll / blockiert */ }
+}
 function paintSave(text, ok = true) {
   const el = $('pill-save');
   el.textContent = text;
   el.classList.toggle('ok', ok);
   el.classList.toggle('err', !ok);
 }
-function currentDrawings() {
+function paintGithub(sync) {
+  const el = $('pill-github'); if (!el) return;
+  const s = sync || {};
+  el.classList.remove('ok', 'warn', 'err');
+  el.title = s.message || '';
+  if (!s.enabled || s.state === 'disabled') { el.textContent = 'GitHub: aus'; return; }
+  if (s.state === 'error') { el.textContent = 'GitHub: Fehler'; el.classList.add('err'); return; }
+  if (s.state === 'pending') { el.textContent = 'GitHub: ausstehend'; el.classList.add('warn'); return; }
+  if (s.state === 'syncing') { el.textContent = 'GitHub: synchronisiere …'; el.classList.add('warn'); return; }
+  const t = s.lastSync ? new Date(s.lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+  el.textContent = t ? `GitHub: ✓ ${t}` : 'GitHub: bereit';
+  el.classList.add('ok');
+}
+function cachedWorkspace() {
   if (!storageOk) return null;
-  try { return JSON.parse(localStorage.getItem(drawingKey) || 'null'); } catch { return null; }
+  try { return JSON.parse(localStorage.getItem(workspaceCacheKey) || 'null'); } catch { return null; }
 }
-async function saveDrawings() {
-  const raw = storageOk ? localStorage.getItem(drawingKey) : null;
-  if (!raw || raw === lastSaved) return;
+function captureLumenWorkspace() {
+  const d = readJsonKey(drawingKey);
+  const drawings = d && Array.isArray(d.drawings) ? { version: 3, drawings: d.drawings } : (workspace.drawings || { version: 3, drawings: [] });
+  return {
+    version: 1, datasetId,
+    drawings,
+    indicators: readJsonKey(indicatorKey),
+    appearance: readJsonKey(appearanceKey),
+    effects: storageOk ? localStorage.getItem(effectsKey) : null,
+    volumeProfiles: vp ? vp.getProfiles() : (workspace.volumeProfiles || []),
+  };
+}
+function captureScopedKeys() {
+  const d = readJsonKey(drawingKey);
+  const cached = cachedWorkspace();
+  return {
+    drawings: d && Array.isArray(d.drawings) ? { version: 3, drawings: d.drawings } : (cached && cached.drawings) || null,
+    indicators: readJsonKey(indicatorKey) || (cached && cached.indicators) || null,
+    appearance: readJsonKey(appearanceKey) || (cached && cached.appearance) || null,
+    effects: (storageOk ? localStorage.getItem(effectsKey) : null) || (cached && cached.effects) || null,
+    volumeProfiles: (cached && Array.isArray(cached.volumeProfiles)) ? cached.volumeProfiles : [],
+  };
+}
+async function loadInitialWorkspace() {
+  let server = null;
   try {
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: raw });
-    const out = await r.json();
-    if (!r.ok || !out.ok) throw new Error(out.error || 'HTTP ' + r.status);
-    lastSaved = raw;
+    const r = await fetch(STATE_API, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    server = normalizeWorkspace(await r.json());
+    serverHadState = !!server.updatedAt;
+  } catch (e) {
+    console.warn('[state] server load', e);
+    paintSave('Workspace: Server nicht erreichbar', false);
+  }
+  if (serverHadState) {
+    workspace = server;
+    // Server-State ist die Quelle der Wahrheit: Lumen-Speicher vor dem Mount passend setzen/leeren.
+    writeKey(drawingKey, workspace.drawings);
+    if (workspace.indicators) writeKey(indicatorKey, workspace.indicators); else writeKey(indicatorKey, null);
+    if (workspace.appearance) writeKey(appearanceKey, workspace.appearance); else writeKey(appearanceKey, null);
+    writeKey(effectsKey, workspace.effects);
+    paintSave(`Workspace: geladen (${workspace.drawings.drawings.length} Zeichnungen)`, true);
+    return workspace;
+  }
+  // Kein Server-State: vorhandene lokale Lumen-Daten (alte Session) übernehmen, statt sie zu verlieren.
+  const local = captureScopedKeys();
+  workspace = normalizeWorkspace({
+    drawings: local.drawings,
+    indicators: local.indicators,
+    appearance: local.appearance,
+    effects: local.effects,
+    volumeProfiles: local.volumeProfiles,
+  });
+  paintSave('Workspace: lokal', true);
+  return workspace;
+}
+async function saveWorkspace(reason = 'auto') {
+  if (!chartReadyForSave) return;
+  const snap = captureLumenWorkspace();
+  const payload = JSON.stringify(snap);
+  if (payload === lastSavedPayload) {
+    if (reason === 'manual') paintSave(`Workspace: unverändert (${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })})`, true);
+    return;
+  }
+  if (saveInFlight) { pendingSave = true; return; }
+  saveInFlight = true;
+  try {
+    const r = await fetch(STATE_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
+    lastSavedPayload = payload;
+    lastSeenPayload = payload;
+    workspace = normalizeWorkspace({ ...snap, updatedAt: out.updatedAt });
+    try { localStorage.setItem(workspaceCacheKey, JSON.stringify(workspace)); } catch {}
     const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-    paintSave(`Signale: ${out.count} gespeichert (${t})`, true);
-    console.log('[signale] gespeichert', { dataset: datasetId, count: out.count, dir: out.dir });
+    paintSave(`Workspace: gespeichert (${t})`, true);
+    if (out.sync) paintGithub(out.sync);
+    console.log('[state] saved', { dataset: datasetId, drawings: out.count, profiles: out.volumeProfiles, reason });
   } catch (e) {
-    paintSave('Signale: Speichern fehlgeschlagen', false);
-    console.warn('[signale] save', e);
+    lastSeenPayload = '';
+    paintSave('Workspace: Speichern fehlgeschlagen', false);
+    console.warn('[state] save', e);
+  } finally {
+    saveInFlight = false;
+    if (pendingSave) { pendingSave = false; scheduleSave(); }
   }
 }
-function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveDrawings, 600); }
-async function restoreDrawings() {
+function scheduleSave() {
+  if (!chartReadyForSave) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => saveWorkspace('auto'), 700);
+}
+async function refreshSyncStatus() {
   try {
-    const r = await fetch(API, { cache: 'no-store' });
-    const data = await r.json();
-    if (storageOk && Array.isArray(data.drawings) && data.drawings.length) {
-      const raw = JSON.stringify(data);
-      localStorage.setItem(drawingKey, raw);
-      lastSaved = raw;
-      paintSave(`Signale: ${data.drawings.length} geladen`, true);
-    } else {
-      lastSaved = storageOk ? (localStorage.getItem(drawingKey) || '') : '';
-      paintSave(`Signale: ${currentDrawings()?.drawings?.length || 0} Objekte`, true);
-    }
+    const r = await fetch('/api/sync/status', { cache: 'no-store' });
+    if (r.ok) paintGithub(await r.json());
+  } catch { /* Server nicht erreichbar */ }
+}
+async function syncGithubNow() {
+  paintGithub({ enabled: true, state: 'syncing' });
+  try {
+    const r = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const out = await r.json();
+    paintGithub(out.sync || { enabled: true, state: out.ok ? 'ok' : 'error', message: out.error || '' });
   } catch (e) {
-    paintSave('Signale: Server nicht erreichbar', false);
-    console.warn('[signale] restore', e);
+    paintGithub({ enabled: true, state: 'error', message: String(e) });
   }
 }
-await restoreDrawings();
 
-$('save-now').addEventListener('click', () => saveDrawings());
+await loadInitialWorkspace();
+refreshSyncStatus();
+
+$('save-now').addEventListener('click', async () => { await saveWorkspace('manual'); refreshSyncStatus(); });
+$('sync-github').addEventListener('click', syncGithubNow);
 $('export-signals').addEventListener('click', () => {
-  const data = currentDrawings() || { version: 3, drawings: [] };
+  const data = { ...captureLumenWorkspace(), exportedAt: new Date().toISOString() };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = datasetId + '.signale.json';
+  a.download = datasetId + '.workspace.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
@@ -223,18 +369,29 @@ $('import-file').addEventListener('change', async (e) => {
   if (!f) return;
   try {
     const data = JSON.parse(await f.text());
-    if (!Array.isArray(data.drawings)) throw new Error('Kein drawings-Array in der Datei');
-    const raw = JSON.stringify({ version: 3, drawings: data.drawings });
-    if (storageOk) localStorage.setItem(drawingKey, raw);
-    await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: raw });
+    let ws;
+    if (data && !Array.isArray(data.drawings) && data.drawings && typeof data.drawings === 'object') ws = normalizeWorkspace(data);
+    else if (data && Array.isArray(data.drawings)) ws = normalizeWorkspace(data);
+    else throw new Error('Kein gültiges Workspace- oder drawings-Format');
+    writeKey(drawingKey, ws.drawings);
+    if (ws.indicators) writeKey(indicatorKey, ws.indicators); else writeKey(indicatorKey, null);
+    if (ws.appearance) writeKey(appearanceKey, ws.appearance); else writeKey(appearanceKey, null);
+    writeKey(effectsKey, ws.effects);
+    const r = await fetch(STATE_API, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ drawings: ws.drawings, indicators: ws.indicators, appearance: ws.appearance, effects: ws.effects, volumeProfiles: ws.volumeProfiles }),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
     location.reload();
   } catch (err) { alert('Import fehlgeschlagen: ' + err.message); }
 });
 setInterval(() => {
-  if (!storageOk) return;
-  const raw = localStorage.getItem(drawingKey);
-  if (raw && raw !== lastSaved) scheduleSave();
-}, 700);
+  if (!chartReadyForSave || saveInFlight) return;
+  const payload = JSON.stringify(captureLumenWorkspace());
+  if (payload !== lastSeenPayload) { lastSeenPayload = payload; scheduleSave(); }
+}, 500);
+setInterval(() => { if (!document.hidden) refreshSyncStatus(); }, 4000);
 
 // Datensatz-Umschalter (aus site/datasets/manifest.json), nach Symbol gruppiert
 (async function initSelector() {
@@ -345,16 +502,56 @@ try {
   window.chart = chart;
   chart.setData(bars, D.meta.symbol);
   chart.setTrades(D.walletTrades.map(t => ({ ...t })));
-  chart.indicators.add('PINE_SMA', {}, { persist: false });
-  chart.indicators.add('PINE_RSI21', {}, { persist: false });
+  // Indikatoren kommen aus dem Workspace-State (localStorage wurde vor dem Mount geseedet).
+  // Nur bei einem frischen Workspace die Pine-Standardindikatoren anlegen.
+  const hadSavedIndicators = !!(workspace.indicators && Array.isArray(workspace.indicators.rows));
+  if (!hadSavedIndicators) {
+    chart.indicators.add('PINE_SMA', {});
+    chart.indicators.add('PINE_RSI21', {});
+  }
   chart.setVisibleRange({ bars: Math.min(260, bars.length) });
 
   await chart.ready;
   await chart.indicators.ready();
+
+  // Falls der Server-Zustand von Lumen nicht vollständig aus localStorage geladen wurde, explizit importieren.
+  if (serverHadState && workspace.drawings) {
+    const exp = chart.drawings.export();
+    if (!exp || !Array.isArray(exp.drawings) || exp.drawings.length !== workspace.drawings.drawings.length) {
+      try { chart.drawings.import(workspace.drawings); } catch (e) { console.warn('[state] drawings import', e); }
+    }
+  }
+
+  // Range Volume Profile (eigenes Lumen-Plugin mit Canvas-Overlay + Interaktion)
+  try {
+    const vpMod = await import('./volume-profile.mjs');
+    vp = vpMod.installVolumeProfile({
+      chart, container: $('chart'), bars,
+      profiles: workspace.volumeProfiles || [],
+      button: $('vp-tool'),
+      onChange(list) {
+        workspace.volumeProfiles = list;
+        if (chartReadyForSave) scheduleSave();
+      },
+    });
+  } catch (e) {
+    console.warn('[volume-profile] init', e);
+  }
+
+  chartReadyForSave = true;
+  const baseline = JSON.stringify(captureLumenWorkspace());
+  lastSeenPayload = baseline;
+  if (serverHadState) {
+    lastSavedPayload = baseline;
+  } else {
+    lastSavedPayload = '';
+    scheduleSave(); // frischen/alten lokalen Workspace direkt auf dem Server sichern
+  }
+
   $('status').textContent = `Lumen bereit · ${bars.length} Kerzen · ${chart.indicators.list().map(i => i.id).join(', ')}`;
   $('pill-lumen').textContent = 'Lumen: bereit';
   $('pill-lumen').classList.add('ok');
-  console.log('[lumen-pine] ready', { bars: bars.length, indicators: chart.indicators.list().map(i => i.id) });
+  console.log('[lumen-pine] ready', { bars: bars.length, indicators: chart.indicators.list().map(i => i.id), workspaceRestored: serverHadState });
   window.demoReady = true;
   document.body.dataset.ready = 'true';
 } catch (e) {

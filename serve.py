@@ -1,10 +1,23 @@
 #!/usr/bin/env python3
-"""Statischer Server für Lumen × OpenPineScript + Persistenz der Chart-Zeichnungen/Signale.
+"""Statischer Server für Lumen × OpenPineScript + persistenter Workspace-State.
 
-Zeichnungen werden unter /api/drawings/<dataset-id> als JSON gespeichert:
-  ANNOTATIONS_DIR (Env)  -> wenn gesetzt
-  /content/drive/MyDrive/lumen_pine/annotations -> wenn Drive gemountet ist
-  /content/lumen_pine/annotations               -> sonst (nur bis Runtime-Reset)
+Der komplette Chart-Zustand pro Datensatz (Zeichnungen, Indikatoren, Chart-Settings,
+Volume-Profile) wird unter state/<dataset-id>.json im Repo gespeichert. Änderungen
+werden entprellt automatisch nach GitHub gepusht (git commit + push), damit
+Chart-Einstellungen und Analysen Browser-Refresh, Colab-Runtime-Neustarts und
+Gerätewechsel überleben.
+
+Endpoints:
+  GET  /api/state/<id>      Workspace-State lesen (fällt auf alte annotations/ zurück)
+  POST /api/state/<id>      Workspace-State schreiben
+  GET  /api/drawings/<id>   Legacy: nur drawings lesen
+  POST /api/drawings/<id>   Legacy: nur drawings schreiben (Rest bleibt erhalten)
+  GET  /api/sync/status     GitHub-Sync-Status
+  POST /api/sync            GitHub-Sync sofort ausführen
+
+Der GitHub-Sync nutzt vorhandene git-Credentials (z. B. `gh auth setup-git`)
+oder ein Token aus GITHUB_TOKEN/GH_TOKEN bzw. /tmp/opencode/github_token.
+Mit LUMEN_AUTO_GITHUB_SYNC=0 lässt er sich deaktivieren.
 """
 import functools
 import http.server
@@ -12,19 +25,277 @@ import json
 import os
 import re
 import socketserver
+import subprocess
+import threading
+import time
 from datetime import datetime, timezone
 
+BASE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(BASE, "site")
+STATE_DIR = os.environ.get("STATE_DIR") or os.path.join(BASE, "state")
 PORT = int(os.environ.get("LUMEN_PINE_PORT", "8765"))
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")
+MAX_BODY = 8 * 1024 * 1024
+AUTO_SYNC = os.environ.get("LUMEN_AUTO_GITHUB_SYNC", "1").strip().lower() not in ("0", "false", "no", "off")
+SYNC_DEBOUNCE = float(os.environ.get("LUMEN_SYNC_DEBOUNCE", "6"))
+STATE_LOCK = threading.RLock()
+
+
+def now_iso():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def state_file(ident):
+    return os.path.join(STATE_DIR, ident + ".json")
 
 
 def annotations_dir():
+    """Legacy-Ablage (alte /api/drawings-Dateien), wird nur noch zur Migration gelesen."""
     if os.environ.get("ANNOTATIONS_DIR"):
         return os.environ["ANNOTATIONS_DIR"]
     drive = "/content/drive/MyDrive/lumen_pine/annotations"
     if os.path.isdir("/content/drive/MyDrive"):
         return drive
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "annotations")
+    return os.path.join(BASE, "annotations")
+
+
+def blank_state(ident):
+    return {
+        "version": 1,
+        "datasetId": ident,
+        "updatedAt": None,
+        "drawings": {"version": 3, "drawings": []},
+        "indicators": None,
+        "appearance": None,
+        "effects": None,
+        "volumeProfiles": [],
+    }
+
+
+def _clean_profiles(items):
+    out = []
+    if not isinstance(items, list):
+        return out
+    for p in items[:200]:
+        if not isinstance(p, dict):
+            continue
+        try:
+            t1, t2 = float(p["t1"]), float(p["t2"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (t1 > 0 and t2 > 0):
+            continue
+        q = {"id": str(p.get("id") or f"vp-{len(out) + 1}")[:64], "t1": min(t1, t2), "t2": max(t1, t2)}
+        bins = p.get("bins")
+        if isinstance(bins, int) and 4 <= bins <= 100:
+            q["bins"] = bins
+        out.append(q)
+    return out
+
+
+def sanitize_state(data, ident):
+    if not isinstance(data, dict):
+        raise ValueError("expected a JSON object")
+    out = blank_state(ident)
+    out["updatedAt"] = now_iso()
+    d = data.get("drawings")
+    if isinstance(d, dict) and isinstance(d.get("drawings"), list):
+        out["drawings"] = {"version": 3, "drawings": d["drawings"][:5000]}
+    elif isinstance(d, list):
+        out["drawings"] = {"version": 3, "drawings": d[:5000]}
+    ind = data.get("indicators")
+    out["indicators"] = ind if isinstance(ind, dict) else None
+    app = data.get("appearance")
+    out["appearance"] = app if isinstance(app, dict) else None
+    eff = data.get("effects")
+    out["effects"] = eff if isinstance(eff, str) else None
+    out["volumeProfiles"] = _clean_profiles(data.get("volumeProfiles"))
+    return out
+
+
+def _atomic_write(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def load_state(ident):
+    with STATE_LOCK:
+        path = state_file(ident)
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    base = blank_state(ident)
+                    base.update(data)
+                    base["datasetId"] = ident
+                    return base
+            except Exception:
+                pass
+        legacy = os.path.join(annotations_dir(), ident + ".json")
+        if os.path.exists(legacy):
+            try:
+                with open(legacy, encoding="utf-8") as f:
+                    data = json.load(f)
+                drawings = data.get("drawings") if isinstance(data, dict) else None
+                if isinstance(drawings, list) and drawings:
+                    s = blank_state(ident)
+                    s["drawings"] = {"version": 3, "drawings": drawings}
+                    s["updatedAt"] = now_iso()
+                    try:
+                        _atomic_write(state_file(ident), s)
+                        SYNCER.schedule(ident)
+                    except Exception:
+                        pass
+                    return s
+            except Exception:
+                pass
+    return blank_state(ident)
+
+
+class GithubSyncer:
+    """Committe `state/` und pushe den Commit nach origin/main (entprellt)."""
+
+    def __init__(self):
+        self.run_lock = threading.Lock()
+        self.timer_lock = threading.Lock()
+        self.timer = None
+        self.git_dir = BASE
+        self._enabled = None
+        self.status = {"enabled": False, "state": "disabled", "lastSync": None,
+                       "message": "Git-Sync nicht konfiguriert", "commit": None}
+
+    def _run(self, args, env=None, timeout=60):
+        return subprocess.run(["git", "-C", self.git_dir, *args], capture_output=True,
+                              text=True, env=env, timeout=timeout)
+
+    def _git_env(self):
+        env = os.environ.copy()
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        token = env.get("GITHUB_TOKEN") or env.get("GH_TOKEN")
+        if not token:
+            for p in ("/tmp/opencode/github_token", os.path.join(BASE, ".github_token")):
+                try:
+                    if os.path.isfile(p):
+                        token = open(p, encoding="utf-8").read().strip()
+                        if token:
+                            break
+                except Exception:
+                    pass
+        if token:
+            ask = "/tmp/opencode/lumen_git_askpass.sh"
+            try:
+                os.makedirs(os.path.dirname(ask), exist_ok=True)
+                with open(ask, "w", encoding="utf-8") as f:
+                    f.write('#!/bin/sh\ncase "$1" in\n  Username*) printf "%s\\n" "x-access-token" ;;\n'
+                            '  Password*) printf "%s\\n" "$LUMEN_GITHUB_TOKEN" ;;\nesac\n')
+                os.chmod(ask, 0o700)
+                env["GIT_ASKPASS"] = ask
+                env["LUMEN_GITHUB_TOKEN"] = token
+            except Exception:
+                pass
+        return env
+
+    def enabled(self, refresh=False):
+        if not AUTO_SYNC:
+            return False
+        if self._enabled is not None and not refresh:
+            return self._enabled
+        ok = False
+        try:
+            if os.path.isdir(os.path.join(BASE, ".git")):
+                r = self._run(["remote", "get-url", "origin"], timeout=10)
+                ok = r.returncode == 0 and bool(r.stdout.strip())
+        except Exception:
+            ok = False
+        self._enabled = ok
+        return ok
+
+    def info(self):
+        if self.enabled():
+            if self.status.get("state") == "disabled":
+                self.status.update({"enabled": True, "state": "idle", "message": "bereit"})
+        else:
+            self.status.update({"enabled": False, "state": "disabled", "message": "Git-Sync deaktiviert"})
+        st = dict(self.status)
+        st["debounceSec"] = SYNC_DEBOUNCE
+        return st
+
+    def schedule(self, ident=None):
+        if not self.enabled():
+            self.status.update({"enabled": False, "state": "disabled", "message": "Git-Sync deaktiviert"})
+            return
+        with self.timer_lock:
+            self.status.update({"enabled": True, "state": "pending",
+                                "message": f"Änderung {ident or ''} – Sync in {SYNC_DEBOUNCE:g}s".strip()})
+            if self.timer is not None:
+                self.timer.cancel()
+            self.timer = threading.Timer(SYNC_DEBOUNCE, self.sync_now)
+            self.timer.daemon = True
+            self.timer.start()
+
+    def sync_now(self, *_args):
+        if not self.enabled():
+            return self.info()
+        with self.run_lock:
+            env = self._git_env()
+            self.status.update({"enabled": True, "state": "syncing", "message": "Synchronisiere mit GitHub …"})
+            try:
+                self._run(["add", "-A", "--", "state"], env=env)
+                diff = self._run(["diff", "--cached", "--quiet", "--", "state"], env=env)
+                if diff.returncode == 0:
+                    self.status.update({"state": "ok", "message": "Keine neuen State-Änderungen"})
+                    return self.info()
+
+                names = self._run(["diff", "--cached", "--name-only", "--", "state"], env=env).stdout.split()
+                ids = ", ".join(os.path.splitext(os.path.basename(n))[0] for n in names[:4])
+                if len(names) > 4:
+                    ids += f" +{len(names) - 4}"
+                stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                msg = f"chore(state): chart workspace {stamp}" + (f" [{ids}]" if ids else "")
+                commit = self._run(["commit", "-m", msg, "--", "state"], env=env)
+                if commit.returncode != 0:
+                    raise RuntimeError((commit.stderr or commit.stdout).strip()[:300])
+                commit_hash = self._run(["rev-parse", "--short", "HEAD"], env=env).stdout.strip()
+
+                last_err = ""
+                pushed = False
+                for attempt in range(2):
+                    fetch = self._run(["fetch", "origin", "main"], env=env, timeout=45)
+                    if fetch.returncode != 0:
+                        last_err = (fetch.stderr or fetch.stdout).strip()[:300]
+                        break
+                    origin_ok = self._run(["rev-parse", "--verify", "origin/main"], env=env).returncode == 0
+                    if origin_ok:
+                        anc = self._run(["merge-base", "--is-ancestor", "origin/main", "HEAD"], env=env)
+                        if anc.returncode != 0:
+                            rebase = self._run(["rebase", "--autostash", "origin/main"], env=env, timeout=60)
+                            if rebase.returncode != 0:
+                                self._run(["rebase", "--abort"], env=env)
+                                last_err = (rebase.stderr or rebase.stdout).strip()[:300] or "Rebase fehlgeschlagen"
+                                break
+                    push = self._run(["push", "origin", "HEAD:main"], env=env, timeout=60)
+                    if push.returncode == 0:
+                        pushed = True
+                        break
+                    last_err = (push.stderr or push.stdout).strip()[:300]
+                if not pushed:
+                    self.status.update({"state": "error", "message": f"Push fehlgeschlagen: {last_err}"})
+                    return self.info()
+                self.status.update({
+                    "state": "ok", "lastSync": now_iso(), "commit": commit_hash,
+                    "message": f"{len(names)} State-Datei(en) nach GitHub gepusht · {commit_hash}",
+                })
+                return self.info()
+            except Exception as e:
+                self.status.update({"state": "error", "message": str(e)[:300]})
+                return self.info()
+
+
+SYNCER = GithubSyncer()
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -51,73 +322,112 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _id(self, path):
-        m = re.fullmatch(r"/api/drawings/([a-zA-Z0-9_-]{1,120})", path)
+    def _id(self, path, prefix):
+        m = re.fullmatch(prefix + r"/([a-zA-Z0-9_-]{1,120})", path)
         return m.group(1) if m else None
 
-    def _file(self, ident):
-        d = annotations_dir()
-        os.makedirs(d, exist_ok=True)
-        return os.path.join(d, ident + ".json")
+    def _read_json(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ValueError("bad Content-Length")
+        if length <= 0 or length > MAX_BODY:
+            raise OverflowError(f"body empty or too large (>{MAX_BODY // (1024 * 1024)} MB)")
+        raw = self.rfile.read(length)
+        try:
+            return json.loads(raw)
+        except Exception as e:
+            raise ValueError(f"invalid JSON: {e}")
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/sync/status":
+            return self._json(200, SYNCER.info())
         if path == "/api/drawings":
-            d = annotations_dir()
             items = []
-            if os.path.isdir(d):
-                for f in sorted(os.listdir(d)):
+            if os.path.isdir(STATE_DIR):
+                for f in sorted(os.listdir(STATE_DIR)):
                     if not f.endswith(".json"):
                         continue
-                    p = os.path.join(d, f)
+                    p = os.path.join(STATE_DIR, f)
                     try:
                         data = json.load(open(p, encoding="utf-8"))
-                        items.append({"id": f[:-5], "count": len(data.get("drawings", [])),
-                                      "savedAt": datetime.fromtimestamp(os.path.getmtime(p), tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                                      "dir": d})
+                        items.append({"id": f[:-5], "count": len(data.get("drawings", {}).get("drawings", [])),
+                                      "savedAt": data.get("updatedAt") or datetime.fromtimestamp(
+                                          os.path.getmtime(p), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                      "dir": STATE_DIR})
                     except Exception:
                         pass
-            return self._json(200, {"dir": d, "items": items})
-        ident = self._id(path)
+            return self._json(200, {"dir": STATE_DIR, "items": items})
+        ident = self._id(path, "/api/state")
         if ident:
-            p = self._file(ident)
-            if not os.path.exists(p):
-                return self._json(200, {"version": 3, "drawings": []})
-            try:
-                return self._json(200, json.load(open(p, encoding="utf-8")))
-            except Exception as e:
-                return self._json(500, {"ok": False, "error": str(e)})
+            return self._json(200, load_state(ident))
+        ident = self._id(path, "/api/drawings")
+        if ident:
+            return self._json(200, load_state(ident).get("drawings") or {"version": 3, "drawings": []})
         return super().do_GET()
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
-        ident = self._id(path)
-        if not ident:
-            return self._json(404, {"ok": False, "error": "unknown endpoint"})
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            return self._json(400, {"ok": False, "error": "bad Content-Length"})
-        if length <= 0 or length > 2 * 1024 * 1024:
-            return self._json(413, {"ok": False, "error": "empty or too large (>2 MB)"})
-        try:
-            data = json.loads(self.rfile.read(length))
-            if not isinstance(data, dict) or not isinstance(data.get("drawings"), list):
-                return self._json(400, {"ok": False, "error": "expected {version:3, drawings:[...]}"})
-            data.setdefault("version", 3)
-            p = self._file(ident)
-            tmp = p + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False)
-            os.replace(tmp, p)
-            return self._json(200, {"ok": True, "count": len(data["drawings"]),
-                                    "dataset": ident, "dir": annotations_dir()})
-        except Exception as e:
-            return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/sync":
+            try:
+                try:
+                    self._read_json()
+                except Exception:
+                    pass
+                res = SYNCER.sync_now()
+                return self._json(200, {"ok": res.get("state") != "error", "sync": res})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        ident = self._id(path, "/api/state")
+        if ident:
+            try:
+                data = self._read_json()
+                out = sanitize_state(data, ident)
+                with STATE_LOCK:
+                    _atomic_write(state_file(ident), out)
+                SYNCER.schedule(ident)
+                return self._json(200, {
+                    "ok": True, "dataset": ident, "updatedAt": out["updatedAt"],
+                    "count": len(out["drawings"]["drawings"]),
+                    "volumeProfiles": len(out["volumeProfiles"]),
+                    "sync": SYNCER.info(),
+                })
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        ident = self._id(path, "/api/drawings")
+        if ident:
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict) or not isinstance(data.get("drawings"), list):
+                    return self._json(400, {"ok": False, "error": "expected {version:3, drawings:[...]}"})
+                with STATE_LOCK:
+                    cur = load_state(ident)
+                    cur["version"] = 1
+                    cur["datasetId"] = ident
+                    cur["updatedAt"] = now_iso()
+                    cur["drawings"] = {"version": 3, "drawings": data["drawings"][:5000]}
+                    _atomic_write(state_file(ident), cur)
+                SYNCER.schedule(ident)
+                return self._json(200, {"ok": True, "count": len(cur["drawings"]["drawings"]),
+                                        "dataset": ident, "dir": STATE_DIR, "sync": SYNCER.info()})
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        return self._json(404, {"ok": False, "error": "unknown endpoint"})
 
 
 if __name__ == "__main__":
     socketserver.ThreadingTCPServer.allow_reuse_address = True
+    os.makedirs(STATE_DIR, exist_ok=True)
+    print(f"serving {ROOT} on 0.0.0.0:{PORT} | state -> {STATE_DIR} | "
+          f"github-sync={'on' if SYNCER.enabled() else 'off'}", flush=True)
     with socketserver.ThreadingTCPServer(("0.0.0.0", PORT), functools.partial(Handler, directory=ROOT)) as httpd:
-        print(f"serving {ROOT} on 0.0.0.0:{PORT} | annotations -> {annotations_dir()}", flush=True)
         httpd.serve_forever()
