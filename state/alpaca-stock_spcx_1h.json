@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_spcx_1h",
-  "updatedAt": "2026-12-25T07:36:46Z",
+  "updatedAt": "2026-12-25T07:37:05Z",
   "drawings": {
     "version": 3,
     "drawings": [
@@ -32,6 +32,17 @@
           "style": "solid",
           "width": 1
         }
+      ],
+      [
+        "水平线",
+        [
+          1785353161423,
+          124.64573730440966
+        ],
+        [
+          1785353161423,
+          124.64573730440966
+        ]
       ]
     ]
   },
