@@ -1,40 +1,10 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_spcx_1h",
-  "updatedAt": "2026-12-25T07:28:09Z",
+  "updatedAt": "2026-12-25T07:28:41Z",
   "drawings": {
     "version": 3,
-    "drawings": [
-      [
-        "斐波那契",
-        [
-          1796144440935,
-          113.67627521973812
-        ],
-        [
-          1796102815043,
-          165.84410300350496
-        ],
-        null,
-        {
-          "color": "accent",
-          "levels": [
-            0,
-            0.382,
-            0.5,
-            0.618,
-            1,
-            1.382,
-            2,
-            2.382,
-            2.5,
-            2.618
-          ],
-          "style": "solid",
-          "width": 1
-        }
-      ]
-    ]
+    "drawings": []
   },
   "indicators": {
     "version": 1,
