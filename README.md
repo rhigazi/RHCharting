@@ -121,6 +121,13 @@ dunkler Halo + helle Linie). Die Level-Labels kommen weiterhin ausschließlich v
 damit nichts doppelt beschriftet wird. Die Original-Zeichnung bleibt voll editierbar; Anker/Level
 werden live gelesen, eigene `levels` im Stil werden berücksichtigt.
 
+**Zusatz-Tool „FiboRH“:** Im Zeichenmenü (Gruppe Fibonacci & Kanäle) steht neben „Fibonacci retracement“
+ein eigener Eintrag **FiboRH** bereit. Er nutzt dieselbe Fib-Darstellung, aber der zweite Anfasser
+sitzt auf dem **38,2 %-Level** statt auf 100 %: `0 % = Anker A`, `38,2 % = Anker B` (Handle), daraus
+wird `100 % = A + (B − A) / 0,382` berechnet; 0.5, 0.618, 1, 1.382, 1.5, 1.618 und 2 werden automatisch
+mitprojiziert. So kann man z. B. vom Swing-Low bis zum 38,2-%-Retracement ziehen und erhält die
+100-%-Marke und Extensions ohne zweiten großen Drag. Die Level bleiben im Dialog editierbar.
+
 **Max-Retracement-Linie:** Zusätzlich berechnet das Overlay im Zeitbereich zwischen den beiden Ankern
 den maximal erreichten Retracement-Grad (High/Low der Bars) und zeichnet dort eine gestrichelte
 gelbe Linie mit Label, z. B. `Max 95.0 % · 454,71` (links bei den Level-Beschriftungen, mit vertikaler Kollisionsvermeidung) — so ist direkt ablesbar, wie weit der Markt

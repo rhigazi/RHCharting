@@ -44,10 +44,10 @@ function fmtPrice(v) {
 
 // Maximal erreichter Retracement-Grad im Zeitbereich zwischen den beiden Ankern (High/Low der Bars).
 // 0 = Anker A, 1 = Anker B; Werte > 1 bedeuten ein Überschießen über B hinaus.
-function computeMaxRetracement(a, b, bars) {
+function computeMaxRetracement(a, b, bars, scale = 1) {
   if (!Array.isArray(bars) || !bars.length) return null;
   const t1 = Math.min(a[0], b[0]), t2 = Math.max(a[0], b[0]);
-  const diff = b[1] - a[1];
+  const diff = (b[1] - a[1]) / (Number.isFinite(scale) && scale > 0 ? scale : 1);
   if (!Number.isFinite(diff) || Math.abs(diff) < 1e-12) return null;
   let maxRatio = -Infinity;
   for (const bar of bars) {
@@ -64,10 +64,10 @@ function computeMaxRetracement(a, b, bars) {
 export function installFibEnhance({ chart, bars }) {
   let disposed = false;
   const retrCache = new Map();
-  const maxRetracementFor = (a, b) => {
-    const key = `${a[0]}|${a[1]}|${b[0]}|${b[1]}`;
+  const maxRetracementFor = (a, b, scale = 1) => {
+    const key = `${a[0]}|${a[1]}|${b[0]}|${b[1]}|${scale}`;
     if (retrCache.has(key)) return retrCache.get(key);
-    const val = computeMaxRetracement(a, b, bars);
+    const val = computeMaxRetracement(a, b, bars, scale);
     if (retrCache.size > 120) retrCache.clear();
     retrCache.set(key, val);
     return val;
@@ -85,11 +85,13 @@ export function installFibEnhance({ chart, bars }) {
           } catch { return []; }
           const rects = [];
           for (const row of rows) {
-            if (!Array.isArray(row) || row[0] !== '斐波那契') continue;
+            if (!Array.isArray(row) || (row[0] !== '斐波那契' && row[0] !== 'FiboRH')) continue;
             const style = row[4] && typeof row[4] === 'object' ? row[4] : {};
             if (style.hidden) continue;
             const a = row[1], b = row[2];
             if (!a || !b || !Number.isFinite(a[0]) || !Number.isFinite(a[1]) || !Number.isFinite(b[0]) || !Number.isFinite(b[1])) continue;
+            // FiboRH: Anker B sitzt auf dem 38,2%-Level (0 % = A, 38,2 % = B, 100 % = A + (B-A)/0.382)
+            const scale = row[0] === 'FiboRH' ? 0.382 : 1;
             const levels = Array.isArray(style.levels) && style.levels.length ? style.levels : DEFAULT_LEVELS;
             const ax = view.project([a[0], a[1]]).x;
             const bx = view.project([b[0], b[1]]).x;
@@ -110,7 +112,7 @@ export function installFibEnhance({ chart, bars }) {
             for (const rawF of levels) {
               const f = Number(rawF);
               if (!Number.isFinite(f)) continue;
-              const price = a[1] + f * (b[1] - a[1]);
+              const price = a[1] + (f / scale) * (b[1] - a[1]);
               const yy = view.project([a[0], price]).y;
               if (yy >= view.top && yy <= view.bottom) {
                 // Bereich, in dem Lumen das originale Level-Label links zeichnet (Baseline ~ yy-3)
@@ -135,7 +137,7 @@ export function installFibEnhance({ chart, bars }) {
 
             // Maximal erreichter Retracement-Grad im Zeitbereich zwischen den Ankern:
             // gestrichelte Linie + Label mit Prozentwert und Preis.
-            const mr = maxRetracementFor(a, b);
+            const mr = maxRetracementFor(a, b, scale);
             if (mr && Number.isFinite(mr.ratio) && mr.ratio > 0.0005) {
               const yMax = view.project([a[0], mr.price]).y;
               if (yMax >= view.top - 1 && yMax <= view.bottom + 1) {
