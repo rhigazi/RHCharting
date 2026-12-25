@@ -55,7 +55,7 @@
     <h1>Lumen × OpenPineScript</h1>
     <span class="pill" id="pill-symbol">BTC/USD · 1D</span>
     <span class="pill" id="pill-bars">– Bars</span>
-    <span class="pill">Pine v5 → OpenPineScript → Lumen</span>
+    <span class="pill" id="pill-engine">Pine v5 → OpenPineScript → Lumen</span>
     <div class="pills">
       <select id="dataset" class="btn" title="Geladenen Datensatz wechseln" aria-label="Datensatz"></select>
       <button type="button" class="btn" id="save-now" title="Workspace jetzt speichern">💾 Speichern</button>
@@ -68,7 +68,7 @@
       <span class="pill" id="pill-save">Workspace: lade …</span>
       <span class="pill" id="pill-github">GitHub: –</span>
       <span class="pill" id="pill-lumen">Lumen: lade …</span>
-      <span class="pill" id="pill-trades">Pine-Trades: –</span>
+      <span class="pill" id="pill-trades">Trades: –</span>
     </div>
   </header>
   <p class="sub" id="sub">Lade Daten …</p>
@@ -89,14 +89,14 @@
           <tbody></tbody>
         </table>
       </div>
-      <p class="note">Die Tabelle kommt 1:1 aus <code>trades.csv</code> des Pine-Backtests. Die Marker auf dem Chart werden über <code>chart.setTrades()</code> als Buy/Sell-Fills eingespielt.</p>
+      <p class="note pine-only" id="trades-note">Die Tabelle kommt 1:1 aus <code>trades.csv</code> des Pine-Backtests. Die Marker auf dem Chart werden über <code>chart.setTrades()</code> als Buy/Sell-Fills eingespielt.</p>
     </section>
     <section class="panel">
       <h2>Was hier zusammenspielt</h2>
       <p class="note" style="margin-top:0">
         <b>Chart:</b> Lumen 0.10.1 (MIT) – direkter Mount über <code>dist/direct.mjs</code>, Kerzen per <code>setData()</code>.
       </p>
-      <p class="note">
+      <p class="note pine-only">
         <b>Pine-Berechnung:</b> Die Strategie <code>sma_cross.pine</code> (SMA 38/80) und der Indikator <code>rsi21.pine</code>
         laufen <i>nicht</i> in Lumen, sondern in <b>OpenPineScript</b> (Python, <code>pip install openpinescript</code>).
         Dessen Ausgabereihen (<code>SMA 38</code>, <code>SMA 80</code>, <code>RSI 21</code>) werden als genau drei
@@ -416,22 +416,141 @@ setInterval(() => { if (!document.hidden) refreshSyncStatus(); }, 4000);
   } catch (e) { console.warn('manifest', e); }
 })();
 
-// ---------------------------------------------------------------- statische Karten/Tabellen
-(function paintStatic() {
-  const m = D.meta, p = D.performance;
-  $('legend').innerHTML = [
-    `<span><i class="sw" style="background:#2dd4bf"></i>${(m.smaLabels || [])[0] || 'SMA 38'} (Pine)</span>`,
-    `<span><i class="sw" style="background:#fb923c"></i>${(m.smaLabels || [])[1] || 'SMA 80'} (Pine)</span>`,
-    `<span><i class="sw" style="background:#a78bfa"></i>${m.rsiLabel || 'RSI 21'} (Pine, eigenes Pane)</span>`,
-  ].join('');
-  $('trade-heading').textContent = `OpenPineScript-Trades (${m.strategy})`;
-  $('pill-symbol').textContent = m.symbol;
-  $('pill-bars').textContent = m.bars + ' Bars · ' + day(m.from) + ' – ' + day(m.to);
-  $('sub').textContent = `${m.strategy} · Indikatoren: ${(m.smaLabels || []).join(', ')}, ${m.rsiLabel || 'RSI 21'} · Daten: ${m.source}`;
-  $('note-source').textContent = m.source;
-  $('note-generated').textContent = m.generatedAt;
-  $('note-perf').textContent = `Performance aus summary.json: ${p.total_closed_trades} Trades, Win-Rate ${fmt.format(p.win_rate)} %, Profit-Faktor ${fmt.format(p.profit_factor)}; Buy & Hold über denselben Zeitraum: ${fmtPct(p.buyAndHoldPercent)}.`;
+// ---------------------------------------------------------------- statische Karten/Tabellen (legacy Pine + generische Bundles)
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function safeColor(c) {
+  const s = String(c == null ? '' : c).trim();
+  return /^[#a-zA-Z0-9(),.%\s-]{1,60}$/.test(s) && !/[;"<>]/.test(s) ? s : '#93c5fd';
+}
+function fmtMetricValue(c) {
+  if (c.display != null && c.display !== '') return escapeHtml(c.display);
+  const v = c.value;
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (c.format === 'usd' || c.unit === '$') return fmtUsd(v);
+    if (c.format === 'pct' || c.unit === '%') return fmtPct(v);
+    return fmt.format(v);
+  }
+  return v == null || v === '' ? '–' : escapeHtml(v);
+}
+function fmtTimeUtc(ms) {
+  if (ms == null || !Number.isFinite(Number(ms))) return '–';
+  const d = new Date(Number(ms));
+  const pad = (n) => String(n).padStart(2, '0');
+  const date = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  if (Number(D.meta.intervalMs) < 86400000) return `${date} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  return date;
+}
+function fmtQty(q) {
+  return q == null || !Number.isFinite(Number(q)) ? '–' : Number(q).toLocaleString('de-DE', { maximumFractionDigits: 5 });
+}
+function buildGenericTradeRows(list) {
+  const rows = [];
+  let cum = 0;
+  (list || []).forEach((t, idx) => {
+    if (!t || typeof t !== 'object') return;
+    const no = t.no != null ? t.no : (idx + 1);
+    const side = t.side === 'short' ? 'short' : 'long';
+    const sideLabel = side === 'short' ? 'Short' : 'Long';
+    const pnl = Number.isFinite(Number(t.pnl)) ? Number(t.pnl) : 0;
+    const pct = Number.isFinite(Number(t.pnlPct)) ? Number(t.pnlPct) : 0;
+    rows.push({ no, kind: 'entry', timeLabel: fmtTimeUtc(t.entryTime), type: `${sideLabel} Entry`,
+      price: t.entryPrice, qty: t.qty, profit: 0, profitPct: 0, cumProfit: cum });
+    if (t.exitTime != null && Number.isFinite(Number(t.exitTime)) && t.exitPrice != null && Number.isFinite(Number(t.exitPrice))) {
+      cum += pnl;
+      rows.push({ no, kind: 'exit', timeLabel: fmtTimeUtc(t.exitTime), type: `${sideLabel} Exit`,
+        price: t.exitPrice, qty: t.qty, profit: pnl, profitPct: pct, cumProfit: cum });
+    }
+  });
+  return rows;
+}
+function buildGenericWalletTrades(list) {
+  const out = [];
+  (list || []).forEach((t, idx) => {
+    if (!t || typeof t !== 'object') return;
+    const no = t.no != null ? t.no : (idx + 1);
+    const side = t.side === 'short' ? 'short' : 'long';
+    const qty = Number.isFinite(Number(t.qty)) ? Number(t.qty) : 1;
+    if (t.entryTime == null || t.entryPrice == null) return;
+    out.push({
+      time: Number(t.entryTime), side: side === 'long' ? 'buy' : 'sell',
+      wallet: `#${no} ${side === 'long' ? 'Long' : 'Short'} Entry`, walletId: `bundle-${no}-in`,
+      price: Number(t.entryPrice), amount: qty,
+    });
+    if (t.exitTime != null && Number.isFinite(Number(t.exitTime)) && t.exitPrice != null && Number.isFinite(Number(t.exitPrice))) {
+      out.push({
+        time: Number(t.exitTime), side: side === 'long' ? 'sell' : 'buy',
+        wallet: `#${no} ${side === 'long' ? 'Long' : 'Short'} Exit`, walletId: `bundle-${no}-out`,
+        price: Number(t.exitPrice), amount: qty,
+      });
+    }
+  });
+  return out;
+}
+function renderTradeRows(rows) {
+  return rows.map((t) => {
+    const price = Number.isFinite(Number(t.price)) ? fmt.format(Number(t.price)) : '–';
+    const profit = Number(t.profit);
+    const pct = Number(t.profitPct);
+    const cum = Number.isFinite(Number(t.cumProfit)) ? fmt.format(Number(t.cumProfit)) : '–';
+    return `<tr class="${t.kind}">
+      <td>${escapeHtml(t.no)}</td><td>${escapeHtml(t.timeLabel)}</td><td>${t.kind === 'entry' ? 'Entry' : 'Exit'} (${escapeHtml(t.type)})</td>
+      <td>${price}</td><td>${fmtQty(t.qty)}</td>
+      <td class="${profit > 0 ? 'up' : profit < 0 ? 'down' : 'muted'}">${!Number.isFinite(profit) || profit === 0 ? '–' : fmt.format(profit)}</td>
+      <td class="${pct > 0 ? 'up' : pct < 0 ? 'down' : 'muted'}">${!Number.isFinite(pct) || pct === 0 ? '–' : fmt.format(pct) + ' %'}</td>
+      <td>${cum}</td></tr>`;
+  }).join('');
+}
 
+(function paintStatic() {
+  const m = D.meta || {};
+  const p = D.performance || null;
+  const generic = Array.isArray(D.indicators) || Array.isArray(D.tradeList) || Array.isArray(D.metrics);
+  document.querySelectorAll('.pine-only').forEach((el) => { el.hidden = generic; });
+
+  if ($('pill-engine')) $('pill-engine').textContent = m.engine || (generic ? 'RHCharting Bundle' : 'Pine v5 → OpenPineScript → Lumen');
+
+  let legend = '';
+  if (generic) {
+    const names = [];
+    legend = (D.indicators || []).flatMap((ind) => {
+      const short = ind.shortName || ind.name || ind.id;
+      names.push(short);
+      return (ind.outputs || []).map((o) => `<span><i class="sw" style="background:${escapeHtml(safeColor(o.color))}"></i>${escapeHtml(o.label || o.key)} (${escapeHtml(short)})</span>`);
+    }).join('');
+    $('sub').textContent = `${m.strategy || m.title || 'Bundle'} · Indikatoren: ${names.join(', ') || '–'} · Daten: ${m.source || '–'}`;
+  } else {
+    legend = [
+      `<span><i class="sw" style="background:#2dd4bf"></i>${(m.smaLabels || [])[0] || 'SMA 38'} (Pine)</span>`,
+      `<span><i class="sw" style="background:#fb923c"></i>${(m.smaLabels || [])[1] || 'SMA 80'} (Pine)</span>`,
+      `<span><i class="sw" style="background:#a78bfa"></i>${m.rsiLabel || 'RSI 21'} (Pine, eigenes Pane)</span>`,
+    ].join('');
+    $('sub').textContent = `${m.strategy} · Indikatoren: ${(m.smaLabels || []).join(', ')}, ${m.rsiLabel || 'RSI 21'} · Daten: ${m.source}`;
+  }
+  $('legend').innerHTML = legend;
+  $('trade-heading').textContent = generic ? `Trades (${m.strategy || 'Strategie'})` : `OpenPineScript-Trades (${m.strategy})`;
+  $('pill-symbol').textContent = m.symbol || m.short || '–';
+  $('pill-bars').textContent = m.bars + ' Bars · ' + day(m.from) + ' – ' + day(m.to);
+  $('note-source').textContent = m.source || '–';
+  $('note-generated').textContent = m.generatedAt || '–';
+
+  if (generic) {
+    $('note-perf').textContent = D.notes || '';
+    const cards = (D.metrics || []).map((c) => {
+      const tone = ['up', 'down', 'muted'].includes(c.tone) ? c.tone : '';
+      return `<div class="card"><div class="k">${escapeHtml(c.label)}</div><div class="v ${tone}">${fmtMetricValue(c)}</div><div class="s">${escapeHtml(c.sub || '')}</div></div>`;
+    });
+    $('cards').innerHTML = cards.join('');
+    const list = Array.isArray(D.tradeList) ? D.tradeList : [];
+    const closed = list.filter((t) => t.exitTime != null && Number.isFinite(Number(t.exitTime))).length;
+    $('pill-trades').textContent = `Trades: ${closed} geschlossen`;
+    document.querySelector('#trades-table tbody').innerHTML = renderTradeRows(buildGenericTradeRows(list));
+    return;
+  }
+
+  // Legacy-Pine-Datensatz (SMA/RSI/OpenPineScript)
+  $('note-perf').textContent = `Performance aus summary.json: ${p.total_closed_trades} Trades, Win-Rate ${fmt.format(p.win_rate)} %, Profit-Faktor ${fmt.format(p.profit_factor)}; Buy & Hold über denselben Zeitraum: ${fmtPct(p.buyAndHoldPercent)}.`;
   const win = p.net_profit >= 0;
   const cards = [
     ['Netto-Gewinn', fmtUsd(p.net_profit), fmtPct(p.net_profit_percent), win ? 'up' : 'down'],
@@ -442,15 +561,8 @@ setInterval(() => { if (!document.hidden) refreshSyncStatus(); }, 4000);
     ['Max Drawdown', fmt.format(p.max_drawdown_percent) + ' %', fmtUsd(p.max_drawdown), 'down'],
   ];
   $('cards').innerHTML = cards.map(([k, v, s, cls]) => `<div class="card"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${s}</div></div>`).join('');
-  $('pill-trades').textContent = `Pine-Trades: ${D.trades.filter(t => t.kind === 'exit').length} geschlossen`;
-
-  const rows = D.trades.map(t => `<tr class="${t.kind}">
-    <td>${t.no}</td><td>${t.timeLabel}</td><td>${t.kind === 'entry' ? 'Entry' : 'Exit'} (${t.type})</td>
-    <td>${fmt.format(t.price)}</td><td>${t.qty.toFixed(5)}</td>
-    <td class="${t.profit > 0 ? 'up' : t.profit < 0 ? 'down' : 'muted'}">${t.profit === 0 ? '–' : fmt.format(t.profit)}</td>
-    <td class="${t.profitPct > 0 ? 'up' : t.profitPct < 0 ? 'down' : 'muted'}">${t.profitPct === 0 ? '–' : fmt.format(t.profitPct) + ' %'}</td>
-    <td>${fmt.format(t.cumProfit)}</td></tr>`).join('');
-  document.querySelector('#trades-table tbody').innerHTML = rows;
+  $('pill-trades').textContent = `Pine-Trades: ${D.trades.filter((t) => t.kind === 'exit').length} geschlossen`;
+  document.querySelector('#trades-table tbody').innerHTML = renderTradeRows(D.trades);
 })();
 
 // Chart-Höhe: füllt den sichtbaren Browserbereich unterhalb von Header/Subzeile aus.
@@ -471,46 +583,86 @@ const scheduleChartFit = () => {
 window.addEventListener('resize', scheduleChartFit);
 if (typeof ResizeObserver !== 'undefined') new ResizeObserver(scheduleChartFit).observe(document.querySelector('header.top'));
 
-// ---------------------------------------------------------------- Lumen + OpenPineScript-Ergebnisse
+// ---------------------------------------------------------------- Lumen + OpenPineScript-Ergebnisse / generische Bundles
 try {
   const { mountChart, registerIndicator, unregisterIndicator } = await import('./dist/direct.mjs');
-  // Lumen speichert registrierte Indikatoren in localStorage -> alte IDs entfernen
-  for (const id of ['PINE_EMA', 'PINE_RSI', 'PINE_SMA', 'PINE_RSI21']) unregisterIndicator(id);
   const nn = (arr) => arr.map(v => (v == null ? NaN : v));
   const bars = D.bars;
+  const genericBundle = Array.isArray(D.indicators);
+  const bundleIndicators = genericBundle ? D.indicators : [];
+  // Lumen speichert registrierte Indikatoren in localStorage -> alte IDs entfernen
+  const oldIds = new Set(['PINE_EMA', 'PINE_RSI', 'PINE_SMA', 'PINE_RSI21', ...bundleIndicators.map((i) => i.id)]);
+  for (const id of oldIds) unregisterIndicator(id);
 
-  // Die Reihen wurden in Python von OpenPineScript berechnet (chart.csv) und liegen index-aligned zu den Bars vor.
-  registerIndicator({
-    id: 'PINE_SMA', name: `Pine ${(D.meta.smaLabels || []).join(' / ')} (OpenPineScript)`,
-    shortName: 'PINE SMA', category: 'OpenPineScript',
-    description: `Von OpenPineScript berechnete plot()-Reihen aus sma_cross.pine (${(D.meta.smaLabels || []).join(', ')}).`,
-    pane: 'overlay',
-    inputs: [],
-    outputs: [
-      { key: 'fast', label: (D.meta.smaLabels ? D.meta.smaLabels[0] : 'SMA 38') + ' (Pine)', style: 'line', color: '#2dd4bf' },
-      { key: 'slow', label: (D.meta.smaLabels ? D.meta.smaLabels[1] : 'SMA 80') + ' (Pine)', style: 'line', color: '#fb923c' },
-    ],
-    precision: 2,
-    compute(ctx) {
-      const n = ctx.length;
-      return { fast: nn(D.pineSma.fast).slice(0, n), slow: nn(D.pineSma.slow).slice(0, n) };
-    },
-  });
+  if (genericBundle) {
+    for (const ind of bundleIndicators) {
+      const def = {
+        id: ind.id,
+        name: ind.name || ind.id,
+        shortName: ind.shortName || ind.name || ind.id,
+        category: ind.category || 'Import',
+        description: ind.description || 'Aus RHCharting Bundle importierte Datenreihe.',
+        pane: ind.pane === 'separate' ? 'separate' : 'overlay',
+        inputs: [],
+        outputs: (ind.outputs || []).map((o) => ({
+          key: o.key, label: o.label || o.key, style: o.style || 'line', color: o.color || '#60a5fa',
+        })),
+        precision: Number.isInteger(ind.precision) ? ind.precision : 2,
+        compute(ctx) {
+          const n = ctx.length;
+          const res = {};
+          for (const o of ind.outputs || []) {
+            const vals = o.values || [];
+            const arr = new Array(n);
+            for (let i = 0; i < n; i++) {
+              const v = vals[i];
+              arr[i] = (v == null || !Number.isFinite(Number(v))) ? NaN : Number(v);
+            }
+            res[o.key] = arr;
+          }
+          return res;
+        },
+      };
+      if (Array.isArray(ind.levels) && ind.levels.length) def.levels = ind.levels;
+      if (ind.range && Number.isFinite(Number(ind.range.min)) && Number.isFinite(Number(ind.range.max))) {
+        def.range = { min: Number(ind.range.min), max: Number(ind.range.max) };
+      }
+      registerIndicator(def);
+    }
+  } else {
+    // Die Reihen wurden in Python von OpenPineScript berechnet (chart.csv) und liegen index-aligned zu den Bars vor.
+    registerIndicator({
+      id: 'PINE_SMA', name: `Pine ${(D.meta.smaLabels || []).join(' / ')} (OpenPineScript)`,
+      shortName: 'PINE SMA', category: 'OpenPineScript',
+      description: `Von OpenPineScript berechnete plot()-Reihen aus sma_cross.pine (${(D.meta.smaLabels || []).join(', ')}).`,
+      pane: 'overlay',
+      inputs: [],
+      outputs: [
+        { key: 'fast', label: (D.meta.smaLabels ? D.meta.smaLabels[0] : 'SMA 38') + ' (Pine)', style: 'line', color: '#2dd4bf' },
+        { key: 'slow', label: (D.meta.smaLabels ? D.meta.smaLabels[1] : 'SMA 80') + ' (Pine)', style: 'line', color: '#fb923c' },
+      ],
+      precision: 2,
+      compute(ctx) {
+        const n = ctx.length;
+        return { fast: nn(D.pineSma.fast).slice(0, n), slow: nn(D.pineSma.slow).slice(0, n) };
+      },
+    });
 
-  registerIndicator({
-    id: 'PINE_RSI21', name: `Pine ${D.meta.rsiLabel || 'RSI 21'} (OpenPineScript)`,
-    shortName: 'PINE RSI21', category: 'OpenPineScript',
-    description: `Von OpenPineScript berechneter ${D.meta.rsiLabel || 'RSI(21)'} aus rsi21.pine (overlay=false).`,
-    pane: 'separate',
-    inputs: [],
-    outputs: [{ key: 'rsi', label: (D.meta.rsiLabel || 'RSI 21') + ' (Pine)', style: 'line', color: '#a78bfa' }],
-    precision: 2,
-    levels: D.meta.levels || [{ value: 70, label: '70' }, { value: 30, label: '30' }],
-    range: { min: 0, max: 100 },
-    compute(ctx) {
-      return { rsi: nn(D.pineRsi.rsi).slice(0, ctx.length) };
-    },
-  });
+    registerIndicator({
+      id: 'PINE_RSI21', name: `Pine ${D.meta.rsiLabel || 'RSI 21'} (OpenPineScript)`,
+      shortName: 'PINE RSI21', category: 'OpenPineScript',
+      description: `Von OpenPineScript berechneter ${D.meta.rsiLabel || 'RSI(21)'} aus rsi21.pine (overlay=false).`,
+      pane: 'separate',
+      inputs: [],
+      outputs: [{ key: 'rsi', label: (D.meta.rsiLabel || 'RSI 21') + ' (Pine)', style: 'line', color: '#a78bfa' }],
+      precision: 2,
+      levels: D.meta.levels || [{ value: 70, label: '70' }, { value: 30, label: '30' }],
+      range: { min: 0, max: 100 },
+      compute(ctx) {
+        return { rsi: nn(D.pineRsi.rsi).slice(0, ctx.length) };
+      },
+    });
+  }
 
   const chart = mountChart($('chart'), {
     label: D.meta.symbol, height: `${initialChartHeight}px`,
@@ -519,14 +671,19 @@ try {
   });
   window.chart = chart;
   chart.setData(bars, D.meta.symbol);
-  chart.setTrades(D.walletTrades.map(t => ({ ...t })));
+  // Alte Pine-Datensätze haben walletTrades; generische Bundles leiten die Marker aus tradeList ab.
+  const walletTradesForChart = (Array.isArray(D.walletTrades) && D.walletTrades.length)
+    ? D.walletTrades
+    : (Array.isArray(D.tradeList) ? buildGenericWalletTrades(D.tradeList) : []);
+  chart.setTrades(walletTradesForChart.map(t => ({ ...t })));
   // Indikatoren kommen aus dem Workspace-State (localStorage wurde vor dem Mount geseedet).
-  // Die beiden Pine-Standardindikatoren sind Kernbestandteil des Charts und werden ergänzt,
-  // falls sie fehlen (frischer Workspace oder Migration alter Sessions, die PINE wegen persist:false
-  // nicht im Indicator-Speicher hatten).
+  // Kern-Indikatoren des jeweiligen Datensatzes werden ergänzt, falls sie fehlen (frischer Workspace
+  // oder Migration alter Sessions, die PINE wegen persist:false nicht im Indicator-Speicher hatten).
+  const requiredIndicatorIds = genericBundle ? bundleIndicators.map((i) => i.id) : ['PINE_SMA', 'PINE_RSI21'];
   const savedRows = workspace.indicators && Array.isArray(workspace.indicators.rows) ? workspace.indicators.rows : [];
-  if (!savedRows.some(r => r && r.id === 'PINE_SMA')) chart.indicators.add('PINE_SMA', {});
-  if (!savedRows.some(r => r && r.id === 'PINE_RSI21')) chart.indicators.add('PINE_RSI21', {});
+  for (const reqId of requiredIndicatorIds) {
+    if (!savedRows.some(r => r && r.id === reqId)) chart.indicators.add(reqId, {});
+  }
   chart.setVisibleRange({ bars: Math.min(260, bars.length) });
 
   await chart.ready;
@@ -577,7 +734,7 @@ try {
   $('status').textContent = `Lumen bereit · ${bars.length} Kerzen · ${chart.indicators.list().map(i => i.id).join(', ')}`;
   $('pill-lumen').textContent = 'Lumen: bereit';
   $('pill-lumen').classList.add('ok');
-  console.log('[lumen-pine] ready', { bars: bars.length, indicators: chart.indicators.list().map(i => i.id), workspaceRestored: serverHadState });
+  console.log('[lumen-pine] ready', { bars: bars.length, indicators: chart.indicators.list().map(i => i.id), workspaceRestored: serverHadState, genericBundle });
   window.demoReady = true;
   document.body.dataset.ready = 'true';
 } catch (e) {

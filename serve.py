@@ -30,11 +30,14 @@ import threading
 import time
 from datetime import datetime, timezone
 
+from bundle_io import write_dataset as write_bundle_dataset
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(BASE, "site")
 STATE_DIR = os.environ.get("STATE_DIR") or os.path.join(BASE, "state")
 PORT = int(os.environ.get("LUMEN_PINE_PORT", "8765"))
 MAX_BODY = 8 * 1024 * 1024
+MAX_BUNDLE_BODY = 64 * 1024 * 1024
 AUTO_SYNC = os.environ.get("LUMEN_AUTO_GITHUB_SYNC", "1").strip().lower() not in ("0", "false", "no", "off")
 SYNC_DEBOUNCE = float(os.environ.get("LUMEN_SYNC_DEBOUNCE", "6"))
 STATE_LOCK = threading.RLock()
@@ -326,13 +329,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         m = re.fullmatch(prefix + r"/([a-zA-Z0-9_-]{1,120})", path)
         return m.group(1) if m else None
 
-    def _read_json(self):
+    def _read_json(self, max_bytes=MAX_BODY):
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             raise ValueError("bad Content-Length")
-        if length <= 0 or length > MAX_BODY:
-            raise OverflowError(f"body empty or too large (>{MAX_BODY // (1024 * 1024)} MB)")
+        if length <= 0 or length > max_bytes:
+            raise OverflowError(f"body empty or too large (>{max_bytes // (1024 * 1024)} MB)")
         raw = self.rfile.read(length)
         try:
             return json.loads(raw)
@@ -369,6 +372,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/import/bundle":
+            try:
+                bundle = self._read_json(max_bytes=MAX_BUNDLE_BODY)
+                res = write_bundle_dataset(bundle, site_dir=ROOT)
+                return self._json(200, {"ok": True, **res})
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/sync":
             try:
                 try:

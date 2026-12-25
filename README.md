@@ -27,6 +27,26 @@ python3 serve.py                 # http://127.0.0.1:8765  (Port via LUMEN_PINE_P
 
 `serve.py` serviert `site/` und stellt die State-API bereit.
 
+## externe Bundles (prepareTraining / fremde Strategien)
+
+RHCharting kann beliebige Visualisierungs-Bundles von außen aufnehmen, ohne Code aus anderen Repos
+zu importieren. Vertrag: [`docs/rhcharting-bundle-v1.md`](docs/rhcharting-bundle-v1.md).
+
+```bash
+python3 bundle_io.py validate examples/demo_bundle_v1.json
+python3 bundle_io.py import   examples/demo_bundle_v1.json   # → /?set=demo_preparetraining_rl_policy_1h
+# oder per HTTP, während serve.py läuft:
+curl -X POST http://127.0.0.1:8765/api/import/bundle -H 'Content-Type: application/json' \
+  --data-binary @examples/demo_bundle_v1.json
+```
+
+Ein Bundle enthält OHLCV-Bars und optional `indicators` (z. B. Modell-/Policy-Feeds wie `p_long`,
+`p_short`, `target_position`, Regime, eigene Indikatoren), `trades` (Long/Short-Roundtrips),
+`metrics` (Kennzahlen-Karten) und `notes`. Der Importer validiert das Bundle, erzeugt
+`site/datasets/<id>.js` und ergänzt `site/datasets/manifest.json`; danach ist der Datensatz im
+Umschalter verfügbar und kann wie jeder andere Datensatz mit Zeichnungen, Volume-Profilen und
+Workspace-State analysiert werden.
+
 ## Workspace-State & GitHub-Sync
 
 Beim Öffnen eines Datensatzes wird der Zustand vom Server geladen und nach jeder Änderung
