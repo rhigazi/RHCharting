@@ -11,6 +11,21 @@ Interaktive Chart- und Backtest-Arbeitsfläche für US-Aktien: **Lumen 0.10.1** 
 - **Vollflächiges Layout:** Chart nutzt die volle Browserbreite und die sichtbare Viewport-Höhe unter dem Header
 - **Persistenter Workspace-State** pro Datensatz in `state/<dataset-id>.json`, automatisch nach GitHub gepusht
 
+## Tagesstart – beide Repos
+
+`Daily_Start_Colab.ipynb` (auch als Kopie unter `/content/Daily_Start_Colab.ipynb`) ist das
+Tages-Notebook für die getrennte Zusammenarbeit mit **prepareTraining**:
+
+1. holt/aktualisiert `rhigazi/RHCharting` (`/content/RHCharting`) und `rhigazi/prepareTraining`
+   (`/content/prepareTraining`) per `git pull --rebase --autostash`
+2. zeigt die letzten Commits, vorhandene `state/`-Dateien und die zuletzt geänderten
+   prepareTraining-Experimente
+3. startet den RHCharting-Server (Port 8765, oder nächster freier Port) inkl. Colab-Link
+4. startet die prepareTraining-PM-App über deren `app/start_colab.py`
+
+Optional wird ein Colab-Secret `GITHUB_TOKEN` nach `/tmp/opencode/github_token` geschrieben,
+damit der automatische State-Push aus der frischen Runtime funktioniert.
+
 ## Schnellstart
 
 In Colab: `Lumen_x_OpenPineScript_Colab.ipynb` von oben nach unten ausführen (schreibt die Dateien,
