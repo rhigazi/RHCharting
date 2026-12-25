@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_spcx_1h",
-  "updatedAt": "2026-12-25T07:17:20Z",
+  "updatedAt": "2026-12-25T07:18:24Z",
   "drawings": {
     "version": 3,
     "drawings": [
@@ -17,7 +17,7 @@
         ],
         null,
         {
-          "color": "ink",
+          "color": "study-3",
           "levels": [
             0,
             0.382,
@@ -28,8 +28,7 @@
             2,
             2.382,
             2.5,
-            2.618,
-            161.8
+            2.618
           ],
           "style": "solid",
           "width": 1
