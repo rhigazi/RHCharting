@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_spcx_1h",
-  "updatedAt": "2026-12-25T07:32:11Z",
+  "updatedAt": "2026-12-25T07:32:51Z",
   "drawings": {
     "version": 3,
     "drawings": [
@@ -33,6 +33,11 @@
           "period": 21,
           "source": "close"
         }
+      },
+      {
+        "key": "indicator-1",
+        "id": "PINE_RSI21",
+        "params": {}
       }
     ]
   },
@@ -89,7 +94,7 @@
   "volumeProfiles": [
     {
       "id": "vp-my2n8m76rbz2",
-      "t1": 1790616600000.0,
+      "t1": 1786023000000.0,
       "t2": 1791293400000.0,
       "bins": 24
     }
