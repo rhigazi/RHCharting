@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_amzn_15m",
-  "updatedAt": "2026-12-25T10:09:35Z",
+  "updatedAt": "2026-12-25T10:13:43Z",
   "drawings": {
     "version": 3,
     "drawings": [
@@ -314,7 +314,12 @@
           1796674249863,
           262.12859190219643
         ],
-        "91"
+        "191,91",
+        {
+          "color": "accent",
+          "style": "solid",
+          "width": 1
+        }
       ],
       [
         "文字",
