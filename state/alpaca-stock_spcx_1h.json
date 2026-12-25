@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_spcx_1h",
-  "updatedAt": "2026-12-25T07:06:54Z",
+  "updatedAt": "2026-12-25T07:07:25Z",
   "drawings": {
     "version": 3,
     "drawings": []
@@ -13,6 +13,14 @@
         "key": "indicator-2",
         "id": "PINE_SMA",
         "params": {}
+      },
+      {
+        "key": "indicator-8",
+        "id": "RSI",
+        "params": {
+          "period": 14,
+          "source": "close"
+        }
       }
     ]
   },
