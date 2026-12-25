@@ -121,6 +121,12 @@ dunkler Halo + helle Linie). Die Level-Labels kommen weiterhin ausschließlich v
 damit nichts doppelt beschriftet wird. Die Original-Zeichnung bleibt voll editierbar; Anker/Level
 werden live gelesen, eigene `levels` im Stil werden berücksichtigt.
 
+**Max-Retracement-Linie:** Zusätzlich berechnet das Overlay im Zeitbereich zwischen den beiden Ankern
+den maximal erreichten Retracement-Grad (High/Low der Bars) und zeichnet dort eine gestrichelte
+gelbe Linie mit Label, z. B. `Max 95.0 % · 454,71` — so ist direkt ablesbar, wie weit der Markt
+innerhalb des Fib-Bereichs tatsächlich retraced ist (0 % = Anker A, 100 % = Anker B; Werte > 100 %
+bedeuten ein Überschießen).
+
 ## Daten & Pipeline
 
 - `fetch_data.py`: Alpaca Market Data (IEX), Keys aus ENV / `.env` / Colab-Secrets (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`)

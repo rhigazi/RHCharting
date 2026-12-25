@@ -35,8 +35,43 @@ function resolveColor(view, token) {
   return PALETTE[key] || PALETTE.accent;
 }
 
-export function installFibEnhance({ chart }) {
+function fmtPrice(v) {
+  if (!Number.isFinite(v)) return '–';
+  const abs = Math.abs(v);
+  const digits = abs >= 1000 ? 2 : abs >= 1 ? 2 : 4;
+  return v.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+// Maximal erreichter Retracement-Grad im Zeitbereich zwischen den beiden Ankern (High/Low der Bars).
+// 0 = Anker A, 1 = Anker B; Werte > 1 bedeuten ein Überschießen über B hinaus.
+function computeMaxRetracement(a, b, bars) {
+  if (!Array.isArray(bars) || !bars.length) return null;
+  const t1 = Math.min(a[0], b[0]), t2 = Math.max(a[0], b[0]);
+  const diff = b[1] - a[1];
+  if (!Number.isFinite(diff) || Math.abs(diff) < 1e-12) return null;
+  let maxRatio = -Infinity;
+  for (const bar of bars) {
+    if (!bar || !(bar.time >= t1 && bar.time <= t2)) continue;
+    let ratio;
+    if (diff < 0) ratio = (a[1] - Number(bar.low)) / (-diff);
+    else ratio = (Number(bar.high) - a[1]) / diff;
+    if (Number.isFinite(ratio) && ratio > maxRatio) maxRatio = ratio;
+  }
+  if (!Number.isFinite(maxRatio)) return null;
+  return { ratio: maxRatio, price: a[1] + maxRatio * diff };
+}
+
+export function installFibEnhance({ chart, bars }) {
   let disposed = false;
+  const retrCache = new Map();
+  const maxRetracementFor = (a, b) => {
+    const key = `${a[0]}|${a[1]}|${b[0]}|${b[1]}`;
+    if (retrCache.has(key)) return retrCache.get(key);
+    const val = computeMaxRetracement(a, b, bars);
+    if (retrCache.size > 120) retrCache.clear();
+    retrCache.set(key, val);
+    return val;
+  };
   const install = chart.plugins.use({
     id: 'fib-retracement-clarity',
     setup(api) {
@@ -90,6 +125,49 @@ export function installFibEnhance({ chart }) {
               ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x2, yy); ctx.stroke();
               ctx.restore();
               painted = true;
+            }
+
+            // Maximal erreichter Retracement-Grad im Zeitbereich zwischen den Ankern:
+            // gestrichelte Linie + Label mit Prozentwert und Preis.
+            const mr = maxRetracementFor(a, b);
+            if (mr && Number.isFinite(mr.ratio) && mr.ratio > 0.0005) {
+              const yMax = view.project([a[0], mr.price]).y;
+              if (yMax >= view.top - 1 && yMax <= view.bottom + 1) {
+                ctx.save();
+                // dunkler Halo
+                ctx.setLineDash([]);
+                ctx.strokeStyle = 'rgba(5, 8, 14, 0.65)';
+                ctx.lineWidth = 3.4;
+                ctx.beginPath(); ctx.moveTo(x1, yMax); ctx.lineTo(x2, yMax); ctx.stroke();
+                // gestrichelte Max-Retracement-Linie
+                ctx.setLineDash([6, 4]);
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath(); ctx.moveTo(x1, yMax); ctx.lineTo(x2, yMax); ctx.stroke();
+                ctx.setLineDash([]);
+
+                const label = `Max ${(mr.ratio * 100).toFixed(1)} % · ${fmtPrice(mr.price)}`;
+                ctx.font = '600 11px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+                ctx.textBaseline = 'alphabetic';
+                ctx.textAlign = 'left';
+                const tw = ctx.measureText(label).width;
+                const bw = Math.min(tw + 10, Math.max(40, x2 - x1 - 4));
+                const lx = Math.max(x1 + 2, x2 - bw - 2);
+                const ly = Math.max(view.top + 14, Math.min(view.bottom - 4, yMax - 4));
+                ctx.fillStyle = 'rgba(8, 12, 20, 0.93)';
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(lx, ly - 12, bw, 16, 3);
+                else ctx.rect(lx, ly - 12, bw, 16);
+                ctx.fill();
+                ctx.strokeStyle = '#fbbf24';
+                ctx.globalAlpha = 0.75;
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = '#fde68a';
+                ctx.fillText(label, lx + 5, ly, Math.max(1, bw - 8));
+                ctx.restore();
+              }
             }
             ctx.restore();
 

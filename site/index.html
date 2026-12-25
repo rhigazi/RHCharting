@@ -716,7 +716,7 @@ try {
   // Klarere Fibonacci-Retracement-Linien (eigenes Overlay über den Lumen-Zeichnungen)
   try {
     const fibMod = await import('./fib-enhance.mjs');
-    fibMod.installFibEnhance({ chart });
+    fibMod.installFibEnhance({ chart, bars });
   } catch (e) {
     console.warn('[fib-enhance] init', e);
   }
