@@ -1,14 +1,23 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_spcx_1h",
-  "updatedAt": "2026-12-25T07:03:08Z",
+  "updatedAt": "2026-12-25T07:03:46Z",
   "drawings": {
     "version": 3,
     "drawings": []
   },
   "indicators": {
     "version": 1,
-    "rows": []
+    "rows": [
+      {
+        "key": "indicator-1",
+        "id": "EMA",
+        "params": {
+          "period": 20,
+          "source": "close"
+        }
+      }
+    ]
   },
   "appearance": {
     "version": 2,
