@@ -729,6 +729,14 @@ try {
     console.warn('[global-lines] init', e);
   }
 
+  // Zwei globale, verschiebbare horizontale Linien im RSI-Pane (Werte rechts am Rand)
+  try {
+    const rlMod = await import('./rsi-lines.mjs');
+    rlMod.installRsiLines({ chart, container: $('chart') });
+  } catch (e) {
+    console.warn('[rsi-lines] init', e);
+  }
+
   chartReadyForSave = true;
   const baseline = JSON.stringify(captureLumenWorkspace());
   lastSeenPayload = baseline;

@@ -109,6 +109,53 @@ def save_global_lines(data):
     return out
 
 
+def rsi_lines_file():
+    return os.path.join(STATE_DIR, "_rsi_lines.json")
+
+
+RSI_LINE_DEFAULTS = [{"id": "rsi-high", "value": 56.38}, {"id": "rsi-low", "value": 40.33}]
+
+
+def clean_rsi_lines(data):
+    raw = data.get("lines") if isinstance(data, dict) else None
+    out = []
+    if isinstance(raw, list):
+        for i, item in enumerate(raw[:2]):
+            if not isinstance(item, dict):
+                continue
+            try:
+                v = float(item.get("value"))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(v):
+                out.append({"id": str(item.get("id") or RSI_LINE_DEFAULTS[i]["id"])[:32],
+                            "value": round(max(0.0, min(100.0, v)), 2)})
+    while len(out) < 2:
+        out.append(dict(RSI_LINE_DEFAULTS[len(out)]))
+    return out
+
+
+def load_rsi_lines():
+    with STATE_LOCK:
+        path = rsi_lines_file()
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    data = json.load(f)
+                return {"version": 1, "updatedAt": data.get("updatedAt"), "lines": clean_rsi_lines(data)}
+            except Exception:
+                pass
+    return {"version": 1, "updatedAt": None, "lines": [dict(x) for x in RSI_LINE_DEFAULTS]}
+
+
+def save_rsi_lines(data):
+    out = {"version": 1, "updatedAt": now_iso(), "lines": clean_rsi_lines(data)}
+    with STATE_LOCK:
+        _atomic_write(rsi_lines_file(), out)
+    SYNCER.schedule("_rsi_lines")
+    return out
+
+
 def blank_state(ident):
     return {
         "version": 1,
@@ -394,6 +441,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/global-lines":
             return self._json(200, load_global_lines())
+        if path == "/api/rsi-lines":
+            return self._json(200, load_rsi_lines())
         if path == "/api/sync/status":
             return self._json(200, SYNCER.info())
         if path == "/api/drawings":
@@ -422,6 +471,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/rsi-lines":
+            try:
+                data = self._read_json()
+                out = save_rsi_lines(data)
+                return self._json(200, {"ok": True, **out, "sync": SYNCER.info()})
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/global-lines":
             try:
                 data = self._read_json()

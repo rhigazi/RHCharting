@@ -120,6 +120,18 @@ vertikale Zeitmarkierung, die **in allen Datensätzen/Charts** sichtbar ist:
 - Anzeige: violette Linie mit Halo über die gesamte Preisspanne, UTC-Zeitlabel oben
   (`YYYY-MM-DD HH:mm`, bei Tages-/Wochencharts nur Datum) und Anfasser bei Auswahl.
 
+## RSI-Linien (global, verschiebbar)
+
+Im RSI-Pane (`PINE RSI21`) werden zwei horizontale, frei verschiebbare Linien angezeigt — Standardwerte
+**56.38** und **40.33** (an der rechten Kante als rote Wert-Labels ablesbar):
+
+- Linie im RSI-Bereich mit der Maus anfassen und vertikal ziehen; der Wert aktualisiert sich live
+  (0–100, 2 Nachkommastellen) und die Labels rechts zeigen den aktuellen Stand.
+- Die Werte gelten global über alle Datensätze/Charts und werden zentral in `state/_rsi_lines.json`
+  gespeichert (`GET/POST /api/rsi-lines`), automatisch nach GitHub gepusht und beim Chartwechsel
+  wieder im RSI-Pane angezeigt (inkl. localStorage-Fallback).
+- Overlay liegt als eigenes Canvas über dem Chart und blockiert keine anderen Zeichen-/Chart-Interaktionen.
+
 ## Fibonacci-Retracement
 
 **Standard-Level:** `0, 0.382, 0.5, 0.618, 1, 1.382, 1.5, 1.618, 2` — voreingestellt in der
