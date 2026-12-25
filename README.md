@@ -106,6 +106,20 @@ ihre High-Low-Spanne verteilt, Bar-Level-Schätzung analog zu Lumens VPVR):
   **Esc** bricht das Setzen ab; mehrere Profile pro Chart möglich
 - Metrik: Anzahl Bars im Zeitraum + POC-Preis im Label
 
+## VerticalLineAllChart — globale Zeitmarkierung
+
+Im Zeichenmenü (Gruppe **Lines**) gibt es den Eintrag **VerticalLineAllChart**. Damit setzt man eine
+vertikale Zeitmarkierung, die **in allen Datensätzen/Charts** sichtbar ist:
+
+- Menüpunkt wählen → in den Chart klicken → Linie wird am nächstgelegenen Bar-Zeitpunkt gesetzt.
+- Linie ziehen verschiebt sie; **Entf/Backspace** löscht die ausgewählte Linie, **←/→** verschiebt
+  sie bar-weise. **Esc** bricht das Setzen ab; mehrere Linien möglich.
+- Die Markierungen werden zentral in `state/_global_lines.json` gespeichert (`GET/POST /api/global-lines`),
+  automatisch nach GitHub gepusht und beim Wechsel von Symbol/Timeframe anhand des UTC-Zeitstempels
+  neu projiziert — die Linie steht also in jedem Chart an derselben zeitlichen Stelle.
+- Anzeige: violette Linie mit Halo über die gesamte Preisspanne, UTC-Zeitlabel oben
+  (`YYYY-MM-DD HH:mm`, bei Tages-/Wochencharts nur Datum) und Anfasser bei Auswahl.
+
 ## Fibonacci-Retracement
 
 **Standard-Level:** `0, 0.382, 0.5, 0.618, 1, 1.382, 1.5, 1.618, 2` — voreingestellt in der

@@ -22,6 +22,7 @@ Mit LUMEN_AUTO_GITHUB_SYNC=0 lässt er sich deaktivieren.
 import functools
 import http.server
 import json
+import math
 import os
 import re
 import socketserver
@@ -59,6 +60,53 @@ def annotations_dir():
     if os.path.isdir("/content/drive/MyDrive"):
         return drive
     return os.path.join(BASE, "annotations")
+
+
+def global_lines_file():
+    return os.path.join(STATE_DIR, "_global_lines.json")
+
+
+def clean_global_lines(data):
+    raw = data.get("lines") if isinstance(data, dict) else data
+    out, seen = [], set()
+    if not isinstance(raw, list):
+        return out
+    for item in raw[:200]:
+        if not isinstance(item, dict):
+            continue
+        try:
+            t = float(item.get("time"))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(t) or t <= 0:
+            continue
+        ident = str(item.get("id") or f"gl-{len(out) + 1}")[:64]
+        if ident in seen:
+            ident = f"{ident[:56]}-{len(out) + 1}"
+        seen.add(ident)
+        out.append({"id": ident, "time": int(round(t))})
+    return out
+
+
+def load_global_lines():
+    with STATE_LOCK:
+        path = global_lines_file()
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    data = json.load(f)
+                return {"version": 1, "updatedAt": data.get("updatedAt"), "lines": clean_global_lines(data)}
+            except Exception:
+                pass
+    return {"version": 1, "updatedAt": None, "lines": []}
+
+
+def save_global_lines(data):
+    out = {"version": 1, "updatedAt": now_iso(), "lines": clean_global_lines(data)}
+    with STATE_LOCK:
+        _atomic_write(global_lines_file(), out)
+    SYNCER.schedule("_global_lines")
+    return out
 
 
 def blank_state(ident):
@@ -344,6 +392,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/global-lines":
+            return self._json(200, load_global_lines())
         if path == "/api/sync/status":
             return self._json(200, SYNCER.info())
         if path == "/api/drawings":
@@ -372,6 +422,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/global-lines":
+            try:
+                data = self._read_json()
+                out = save_global_lines(data)
+                return self._json(200, {"ok": True, **out, "sync": SYNCER.info()})
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/import/bundle":
             try:
                 bundle = self._read_json(max_bytes=MAX_BUNDLE_BODY)
