@@ -1,22 +1,10 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_amzn_15m",
-  "updatedAt": "2026-12-25T08:52:10Z",
+  "updatedAt": "2026-12-25T08:52:20Z",
   "drawings": {
     "version": 3,
-    "drawings": [
-      [
-        "斐波那契",
-        [
-          1797345594015,
-          259.31179956064875
-        ],
-        [
-          1797453225263,
-          243.97249086486718
-        ]
-      ]
-    ]
+    "drawings": []
   },
   "indicators": {
     "version": 1,
