@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-25T09:59:25Z",
+  "lines": [
+    {
+      "id": "rsi-high",
+      "value": 64.5
+    },
+    {
+      "id": "rsi-low",
+      "value": 33.75
+    }
+  ]
+}
