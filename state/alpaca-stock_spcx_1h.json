@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_spcx_1h",
-  "updatedAt": "2026-12-25T07:05:19Z",
+  "updatedAt": "2026-12-25T07:06:14Z",
   "drawings": {
     "version": 3,
     "drawings": []
@@ -26,6 +26,38 @@
         "key": "indicator-3",
         "id": "PINE_RSI21",
         "params": {}
+      },
+      {
+        "key": "indicator-4",
+        "id": "EMA",
+        "params": {
+          "period": 20,
+          "source": "close"
+        }
+      },
+      {
+        "key": "indicator-5",
+        "id": "EMA",
+        "params": {
+          "period": 20,
+          "source": "close"
+        }
+      },
+      {
+        "key": "indicator-6",
+        "id": "EMA",
+        "params": {
+          "period": 20,
+          "source": "close"
+        }
+      },
+      {
+        "key": "indicator-7",
+        "id": "EMA",
+        "params": {
+          "period": 20,
+          "source": "close"
+        }
       }
     ]
   },
