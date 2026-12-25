@@ -1054,6 +1054,14 @@ try {
     console.warn('[knockout-label] init', e);
   }
 
+  // Balken zählen – Rechteck per Drag aufziehen, zeigt die Anzahl der Balken
+  try {
+    const bcMod = await import('./bar-count.mjs');
+    bcMod.installBarCount({ chart, container: $('chart') });
+  } catch (e) {
+    console.warn('[bar-count] init', e);
+  }
+
   // Globale vertikale Zeitmarkierungen (VerticalLineAllChart), sichtbar in allen Datensätzen
   try {
     const glMod = await import('./global-lines.mjs');
