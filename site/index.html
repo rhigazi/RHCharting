@@ -1038,6 +1038,22 @@ try {
     console.warn('[fib-enhance] init', e);
   }
 
+  // fifty percent – 50%-Linie zwischen Minimum und Maximum eines gewählten Bereichs
+  try {
+    const fpMod = await import('./fifty-percent.mjs');
+    fpMod.installFiftyPercent({ chart, bars, container: $('chart') });
+  } catch (e) {
+    console.warn('[fifty-percent] init', e);
+  }
+
+  // knock-out Hebel – verschiebbares Label (Standardposition unter der Knock-out-Schwelle)
+  try {
+    const koMod = await import('./knockout-label.mjs');
+    koMod.installKnockoutLabel({ chart, container: $('chart') });
+  } catch (e) {
+    console.warn('[knockout-label] init', e);
+  }
+
   // Globale vertikale Zeitmarkierungen (VerticalLineAllChart), sichtbar in allen Datensätzen
   try {
     const glMod = await import('./global-lines.mjs');
