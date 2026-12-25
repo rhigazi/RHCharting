@@ -123,7 +123,7 @@ werden live gelesen, eigene `levels` im Stil werden berücksichtigt.
 
 **Max-Retracement-Linie:** Zusätzlich berechnet das Overlay im Zeitbereich zwischen den beiden Ankern
 den maximal erreichten Retracement-Grad (High/Low der Bars) und zeichnet dort eine gestrichelte
-gelbe Linie mit Label, z. B. `Max 95.0 % · 454,71` — so ist direkt ablesbar, wie weit der Markt
+gelbe Linie mit Label, z. B. `Max 95.0 % · 454,71` (links bei den Level-Beschriftungen, mit vertikaler Kollisionsvermeidung) — so ist direkt ablesbar, wie weit der Markt
 innerhalb des Fib-Bereichs tatsächlich retraced ist (0 % = Anker A, 100 % = Anker B; Werte > 100 %
 bedeuten ein Überschießen).
 

@@ -105,12 +105,18 @@ export function installFibEnhance({ chart, bars }) {
             ctx.rect(0, view.top, view.width, view.bottom - view.top);
             ctx.clip();
             ctx.lineCap = 'butt';
+            const levelLabelBands = [];
 
             for (const rawF of levels) {
               const f = Number(rawF);
               if (!Number.isFinite(f)) continue;
               const price = a[1] + f * (b[1] - a[1]);
               const yy = view.project([a[0], price]).y;
+              if (yy >= view.top && yy <= view.bottom) {
+                // Bereich, in dem Lumen das originale Level-Label links zeichnet (Baseline ~ yy-3)
+                const lyL = Math.max(view.top + 12, Math.min(view.bottom - 3, yy - 3));
+                levelLabelBands.push([lyL - 13, lyL + 3]);
+              }
 
               // dunkler Halo für Kontrast gegen Kerzen/Grid
               ctx.save();
@@ -151,9 +157,28 @@ export function installFibEnhance({ chart, bars }) {
                 ctx.textBaseline = 'alphabetic';
                 ctx.textAlign = 'left';
                 const tw = ctx.measureText(label).width;
-                const bw = Math.min(tw + 10, Math.max(40, x2 - x1 - 4));
-                const lx = Math.max(x1 + 2, x2 - bw - 2);
-                const ly = Math.max(view.top + 14, Math.min(view.bottom - 4, yMax - 4));
+                const bw = Math.min(tw + 10, Math.max(50, view.width - x1 - 8));
+                // links bei den anderen Beschriftungen; Kollisionen mit Level-Labels vertikal ausweichen
+                const lx = Math.max(4, x1 + 4);
+                const desired = Math.max(view.top + 14, Math.min(view.bottom - 4, yMax - 4));
+                const overlapsLevel = (ly) => levelLabelBands.some(([bs, be]) => (ly - 12) < be && (ly + 4) > bs);
+                let ly = desired;
+                for (const off of [0, 18, -18, 36, -36, 54, -54, 72, -72]) {
+                  const cand = desired + off;
+                  if (cand < view.top + 14 || cand > view.bottom - 4) continue;
+                  if (!overlapsLevel(cand)) { ly = cand; break; }
+                }
+                // Verbindungslinie, falls das Label vertikal ausweichen musste
+                if (Math.abs(ly - desired) > 1.5) {
+                  ctx.strokeStyle = '#fbbf24';
+                  ctx.globalAlpha = 0.7;
+                  ctx.lineWidth = 1;
+                  ctx.beginPath();
+                  ctx.moveTo(x1 + 1, ly - 4);
+                  ctx.lineTo(x1 + 1, yMax);
+                  ctx.stroke();
+                  ctx.globalAlpha = 1;
+                }
                 ctx.fillStyle = 'rgba(8, 12, 20, 0.93)';
                 ctx.beginPath();
                 if (ctx.roundRect) ctx.roundRect(lx, ly - 12, bw, 16, 3);
