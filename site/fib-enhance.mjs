@@ -1,9 +1,9 @@
 // Fibonacci-Retracement-Klarheit – Lumen-Plugin
-// Lumen zeichnet Fib-Retracement-Linien standardmäßig 1px dünn in der Theme-Farbe und die
-// Level-Labels sehr dezent. Dieses Overlay legt über jedes Fibonacci-Retracement klare,
-// kontrastreiche horizontale Linien (mit dunklem Halo) und rechtsbündige, kollisionsfreie
-// Level-Labels. Die Original-Zeichnung bleibt unverändert editierbar; Anker/Level werden
-// live aus chart.drawings.export() gelesen.
+// Lumen zeichnet Fib-Retracement-Linien standardmäßig 1px dünn in der Theme-Farbe.
+// Dieses Overlay legt über jedes Fibonacci-Retracement klare, kontrastreiche horizontale
+// Linien (mit dunklem Halo), damit die Level auch zwischen Kerzen/Grid eindeutig ablesbar sind.
+// Die Original-Zeichnung inklusive ihrer Level-Labels bleibt unverändert editierbar; Anker/Level
+// werden live aus chart.drawings.export() gelesen. Es werden KEINE zusätzlichen Labels gezeichnet.
 
 const DEFAULT_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const PALETTE = {
@@ -35,17 +35,6 @@ function resolveColor(view, token) {
   return PALETTE[key] || PALETTE.accent;
 }
 
-function fmtLevel(f) {
-  return Number(f).toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
-}
-
-function fmtPrice(v) {
-  if (!Number.isFinite(v)) return '–';
-  const abs = Math.abs(v);
-  const digits = abs >= 1000 ? 2 : abs >= 1 ? 2 : 4;
-  return v.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-}
-
 export function installFibEnhance({ chart }) {
   let disposed = false;
   const install = chart.plugins.use({
@@ -75,7 +64,6 @@ export function installFibEnhance({ chart }) {
             const lw = Math.max(Number(style.width) || 1, 1.75);
             const dashed = style.style === 'dashed';
             let painted = false;
-            const labels = [];
 
             ctx.save();
             ctx.beginPath();
@@ -101,54 +89,8 @@ export function installFibEnhance({ chart }) {
               ctx.setLineDash(dashed ? [6, 3] : []);
               ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x2, yy); ctx.stroke();
               ctx.restore();
-
-              if (yy >= view.top && yy <= view.bottom) {
-                labels.push({ text: `${fmtLevel(f)} · ${fmtPrice(price)}`, yy });
-              }
               painted = true;
             }
-
-            // Labels rechtsbündig, mit Kollisionsvermeidung (vertikal gestapelt statt überlappend)
-            ctx.save();
-            ctx.font = '600 11px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-            ctx.textBaseline = 'alphabetic';
-            ctx.textAlign = 'left';
-            labels.sort((p, q) => p.yy - q.yy);
-            let lastBottom = -Infinity;
-            for (const item of labels) {
-              const tw = ctx.measureText(item.text).width;
-              const bw = Math.min(tw + 10, Math.max(24, x2 - x1 - 4));
-              const lx = Math.max(x1 + 4, x2 - bw - 1);
-              let ly = Math.max(view.top + 14, Math.min(view.bottom - 4, item.yy - 4));
-              const boxTop = () => ly - 12;
-              if (boxTop() < lastBottom + 2) ly = lastBottom + 2 + 12;
-              if (ly > view.bottom - 3) continue; // kein Platz mehr
-              // dünne Verbindungslinie, falls das Label verschoben wurde
-              if (Math.abs((ly - 4) - item.yy) > 1.5) {
-                ctx.strokeStyle = color;
-                ctx.globalAlpha = 0.6;
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(x2, item.yy);
-                ctx.lineTo(x2 - 3, ly - 4);
-                ctx.stroke();
-                ctx.globalAlpha = 1;
-              }
-              ctx.fillStyle = 'rgba(8, 12, 20, 0.93)';
-              ctx.beginPath();
-              if (ctx.roundRect) ctx.roundRect(lx, boxTop(), bw, 16, 3);
-              else ctx.rect(lx, boxTop(), bw, 16);
-              ctx.fill();
-              ctx.strokeStyle = color;
-              ctx.globalAlpha = 0.6;
-              ctx.lineWidth = 1;
-              ctx.stroke();
-              ctx.globalAlpha = 1;
-              ctx.fillStyle = color;
-              ctx.fillText(item.text, lx + 5, ly, Math.max(1, bw - 8));
-              lastBottom = boxTop() + 16;
-            }
-            ctx.restore();
             ctx.restore();
 
             if (painted) {

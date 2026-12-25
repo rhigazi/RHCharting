@@ -7,7 +7,7 @@ Interaktive Chart- und Backtest-Arbeitsfläche für US-Aktien: **Lumen 0.10.1** 
 - **Indikatoren:** SMA 38, SMA 80 (Overlay) + RSI 21 (eigenes Pane)
 - **Pine-Strategie:** SMA-38/80-Crossover (`pine/sma_cross.pine`), Backtest via `openpinescript`
 - **Range Volume Profile:** eigenes Lumen-Plugin (`site/volume-profile.mjs`)
-- **Fib-Retracement-Klarheit:** Overlay (`site/fib-enhance.mjs`) mit kräftigen, kontrastreichen Level-Linien und gut lesbaren, kollisionsfreien Labels
+- **Fib-Retracement-Klarheit:** Overlay (`site/fib-enhance.mjs`) mit kräftigen, kontrastreichen Level-Linien (die originalen Lumen-Labels bleiben unverändert)
 - **Vollflächiges Layout:** Chart nutzt die volle Browserbreite und die sichtbare Viewport-Höhe unter dem Header
 - **Persistenter Workspace-State** pro Datensatz in `state/<dataset-id>.json`, automatisch nach GitHub gepusht
 
@@ -75,10 +75,9 @@ ihre High-Low-Spanne verteilt, Bar-Level-Schätzung analog zu Lumens VPVR):
 
 Lumens Standard-Fib-Linien sind 1 px dünn und farblich zurückhaltend. Das Plugin `site/fib-enhance.mjs`
 zeichnet über jedes Fibonacci-Retracement (`斐波那契`) klar sichtbare horizontale Linien (1,75 px,
-dunkler Halo + helle Linie) und rechtsbündige Level-/Preis-Labels mit dunklem Hintergrund. Bei engen
-Levels werden die Labels automatisch vertikal gestapelt (mit Verbindungslinie), statt sich zu überlappen.
-Die Original-Zeichnung bleibt voll editierbar; Anker/Level werden live gelesen, eigene `levels` im Stil
-werden berücksichtigt.
+dunkler Halo + helle Linie). Die Level-Labels kommen weiterhin ausschließlich von Lumen (links),
+damit nichts doppelt beschriftet wird. Die Original-Zeichnung bleibt voll editierbar; Anker/Level
+werden live gelesen, eigene `levels` im Stil werden berücksichtigt.
 
 ## Daten & Pipeline
 
