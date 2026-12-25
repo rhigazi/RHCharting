@@ -503,12 +503,12 @@ try {
   chart.setData(bars, D.meta.symbol);
   chart.setTrades(D.walletTrades.map(t => ({ ...t })));
   // Indikatoren kommen aus dem Workspace-State (localStorage wurde vor dem Mount geseedet).
-  // Nur bei einem frischen Workspace die Pine-Standardindikatoren anlegen.
-  const hadSavedIndicators = !!(workspace.indicators && Array.isArray(workspace.indicators.rows));
-  if (!hadSavedIndicators) {
-    chart.indicators.add('PINE_SMA', {});
-    chart.indicators.add('PINE_RSI21', {});
-  }
+  // Die beiden Pine-Standardindikatoren sind Kernbestandteil des Charts und werden ergänzt,
+  // falls sie fehlen (frischer Workspace oder Migration alter Sessions, die PINE wegen persist:false
+  // nicht im Indicator-Speicher hatten).
+  const savedRows = workspace.indicators && Array.isArray(workspace.indicators.rows) ? workspace.indicators.rows : [];
+  if (!savedRows.some(r => r && r.id === 'PINE_SMA')) chart.indicators.add('PINE_SMA', {});
+  if (!savedRows.some(r => r && r.id === 'PINE_RSI21')) chart.indicators.add('PINE_RSI21', {});
   chart.setVisibleRange({ bars: Math.min(260, bars.length) });
 
   await chart.ready;
