@@ -1,21 +1,10 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_amzn_1h",
-  "updatedAt": "2026-12-25T09:43:22Z",
+  "updatedAt": "2026-12-25T09:44:25Z",
   "drawings": {
     "version": 3,
     "drawings": [
-      [
-        "FiboRH",
-        [
-          1796602993166,
-          261.6338156193341
-        ],
-        [
-          1797610943124,
-          255.27607903955303
-        ]
-      ],
       [
         "文字",
         [
