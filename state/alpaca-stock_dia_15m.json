@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_dia_15m",
-  "updatedAt": "2026-12-26T04:00:30Z",
+  "updatedAt": "2026-12-26T04:06:45Z",
   "drawings": {
     "version": 3,
     "drawings": [
@@ -231,12 +231,5 @@
     }
   },
   "effects": "on",
-  "volumeProfiles": [
-    {
-      "id": "vp-my3183jxlqws",
-      "t1": 1796222700000.0,
-      "t2": 1797433200000.0,
-      "bins": 24
-    }
-  ]
+  "volumeProfiles": []
 }
