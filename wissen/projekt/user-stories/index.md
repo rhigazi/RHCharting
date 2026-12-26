@@ -1,0 +1,13 @@
+# User Stories
+
+Vom Projektmanager aus den Anforderungen abgeleitet. Je Story eine Datei (`type: User Story`), Format siehe [/projekt/phasen.md](/projekt/phasen.md). Aufgaben verweisen über das Feld `user_story` auf ihre Story.
+
+# Offene User Stories
+
+- [US-1: Gemeinsam am Chart arbeiten](/projekt/user-stories/us-1-gemeinsam-am-chart.md) — Priorität hoch
+- [US-2: Strategie im Dialog entwickeln und prüfen](/projekt/user-stories/us-2-strategie-im-dialog.md) — Priorität hoch
+- [US-3: Eingebetteter Dialog im Chart-Tool](/projekt/user-stories/us-3-eingebetteter-dialog.md) — Priorität mittel
+
+# Umgesetzte User Stories
+
+*Noch keine.*

@@ -15,3 +15,11 @@ node_modules/
 # Temporäre Dateien
 *.tmp
 *.log
+config.json
+
+# Session-Laufzeitdateien (verwaltet von setup.sh)
+wissen/sessions/*.json
+wissen/sessions/**/*.lock
+wissen/sessions/postfach/
+wissen/aufgaben/.sperren/
+# Ende Session-Laufzeitdateien

@@ -1,0 +1,53 @@
+---
+type: Task
+title: "A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)"
+description: Chat-Panel im Chart-Tool mit persistenter Agent-Session, Streaming, Kontext und Berechtigungen; Entscheidung SDK vs. acpx.
+task_status: offen
+phase: 1 Konzept
+priority: mittel
+assigned_to: ai
+user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
+feature: /features/agent-chat-dialog.md
+freigabe: false
+---
+
+# Ziel
+
+Der Dialog mit dem Agenten wird direkt im Chart-Tool möglich — optional zusätzlich zum
+OpenCode-Fenster. Der Adapter ist gekapselt, damit SDK- und acpx-Variante austauschbar sind.
+
+# Akzeptanzkriterien
+
+- Chat-Panel im Frontend: Nachricht senden, Antwort/Tool-Calls live streamen, Verlauf anzeigen.
+- Backend-Adapter `/api/chat/*` startet/verbindet eine persistente Session im Repo-Kontext;
+  Chart-State und Screenshot werden als Kontext mitgeschickt.
+- Berechtigungen (lesen/schreiben/ausführen) sind sichtbar und steuerbar; Secrets bleiben
+  serverseitig.
+- Entscheidung OpenCode-Server-SDK vs. `acpx` ist im Entscheidungslog dokumentiert; Wechsel
+  erfordert nur Austausch des Adapters.
+- Tests: Adapter-Vertrag (Mock-Session), Streaming im Frontend (DOM-Harness), Fehlerfälle.
+
+# Testfälle (TDD)
+
+- Unit: Adapter sendet Prompt + Kontext und streamt Events in stabiler Reihenfolge.
+- Unit: abgelehnte Permission führt zu sichtbarer Rückfrage, nicht zum Abbruch der Session.
+- Frontend: Chat-Panel rendert gestreamte Nachrichten und Tool-Status (DOM-Harness).
+- Security: Token/Secrets erscheinen nie in Client-Antworten.
+
+# Kontext
+
+- Voraussetzung: [A1: Live-Chart-Bridge](/aufgaben/a1-live-chart-bridge.md).
+- Diskutierte Optionen: OpenCode-Server-API/SDK direkt oder `acpx` (ACP, Node ≥ 22.13,
+  Sessions/Permissions/Flows; Umgebung erfüllt Voraussetzungen).
+- `acpx` ist Pre-1.0 → Adapter kapseln.
+
+# Betroffene Dateien
+
+- `serve.py` (oder Node-Sidecar)
+- `site/index.html` (+ ggf. `site/agent-chat.mjs`)
+- `tools/` (Adapter)
+- `tests/test_agent_chat.py` (neu)
+
+# Ergebnisse
+
+*Noch keine.*

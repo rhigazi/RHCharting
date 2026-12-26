@@ -1,0 +1,61 @@
+---
+type: Task
+title: "A1: Live-Chart-Bridge und chartctl"
+description: Live-Kanal zwischen OpenCode, serve.py und Browser mit Lumen-Agent-Bridge und CLI für State, Screenshot, Range, Draw und Indicator.
+task_status: offen
+phase: 2 Planung
+priority: hoch
+assigned_to: ai
+user_story: /projekt/user-stories/us-1-gemeinsam-am-chart.md
+feature: /features/agent-live-bridge.md
+freigabe: false
+---
+
+# Ziel
+
+Der Agent kann den laufenden RHCharting-Chart lesen und steuern: Browser hält einen dauerhaften
+Kanal zu `serve.py`, Lumen-`agentBridge` ist aktiv, und ein CLI (`chartctl`) erlaubt State- und
+Screenshot-Abruf sowie Steuerbefehle.
+
+# Akzeptanzkriterien
+
+- `site/index.html` aktiviert Lumen `agentBridge` mit exakter Origin (`location.origin`) und
+  einem Read-only-Schalter; Befehle laufen über den validierten Lumen-Executor.
+- `serve.py` bietet einen Live-Kanal (SSE empfohlen) und Endpunkte für Befehl/Ergebnis/Screenshot;
+  Zugriff ist per Token/local-only geschützt.
+- `chartctl` (unter `tools/` oder `scripts/`) kann mindestens: `state`, `shot`, `range`, `draw`,
+  `indicator`; Ergebnisse kommen als JSON, Screenshots werden als Datei abgelegt und sind für
+  den Agenten lesbar.
+- Befehle wirken live im offenen Browser-Tab; Timeouts/Fehlermeldungen sind sauber.
+- Read-only-Modus lehnt schreibende Befehle ab; Origin-fremde Nachrichten werden ignoriert.
+- Fokussierte Tests für Queue/Validierung/Handler sind grün; README/Betriebsdoku ergänzt.
+
+# Testfälle (TDD)
+
+- Unit: Befehl ohne gültiges Schema wird abgelehnt (`error.code` gesetzt).
+- Unit: Read-only-Modus verweigert `drawLine`, erlaubt `getState`.
+- Unit: Screenshot-Ablage schreibt Datei an vereinbarten Pfad und liefert Pfad zurück.
+- Integration: SSE-Verbindung + `POST /api/agent/command` → Browser führt Befehl aus →
+  `POST /api/agent/result` liefert `ok: true` (mit Testseite/Headless-Harness).
+- Manuell: `chartctl draw horizontal --price ...` erscheint im offenen Chart.
+
+# Kontext
+
+- Lumen 0.10.1 enthält `mountChart(..., { agentBridge: { origin, readOnly, id } })`,
+  Kommando-Schemas und Executor in `site/dist/` (`lumen:agent` / `lumen:agent:result`).
+- `site/index.html` hält `window.chart` bereits global; `mountChart` wird ohne `agentBridge`
+  aufgerufen.
+- `serve.py` ist Python-Stdlib-HTTP-Server; kein WebSocket/SSE vorhanden.
+- Risiken: Colab-Tunnel-Exposition → Token/Origin-Schutz; Browser-Tab muss offen sein.
+
+# Betroffene Dateien
+
+- `serve.py`
+- `site/index.html`
+- `tools/chartctl.py` (neu)
+- `tests/test_agent_bridge.py` (neu)
+- `README.md`
+
+# Ergebnisse
+
+*Noch keine.*
