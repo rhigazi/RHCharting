@@ -133,7 +133,12 @@ def send_command(args, command):
         args,
         "POST",
         "/api/agent/command",
-        {"command": command, "timeout": args.timeout, "dataset": args.dataset or None},
+        {
+            "command": command,
+            "timeout": args.timeout,
+            "dataset": args.dataset or None,
+            "confirm": bool(getattr(args, "confirm", False)),
+        },
     )
     if not isinstance(body, dict):
         return fail("Unerwartete Antwort vom Server", 1), None
@@ -283,6 +288,34 @@ def cmd_plugin(args):
     return rc
 
 
+def cmd_pine(args):
+    source = None
+    if args.source is not None:
+        source = args.source
+    elif args.file is not None:
+        try:
+            if args.file == "-":
+                source = sys.stdin.read()
+            else:
+                source = open(args.file, encoding="utf-8").read()
+        except OSError as exc:
+            raise CliError(f"Pine-Datei nicht lesbar: {args.file} ({exc})") from exc
+    else:
+        raise CliError("Pine-Quelle angeben: --file PATH, --source TEXT oder --file -")
+    payload = {"name": args.name, "source": source}
+    if args.dataset:
+        payload["dataset"] = args.dataset
+    status, body = request_json(args, "POST", "/api/agent/pine", payload)
+    emit(body)
+    return 0 if status == 200 and isinstance(body, dict) and body.get("ok") else 1
+
+
+def cmd_log(args):
+    status, body = request_json(args, "GET", f"/api/agent/log?limit={int(args.limit)}")
+    emit(body)
+    return 0 if status == 200 and body.get("ok") else 1
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="chartctl", description="RHCharting Agent-Bridge CLI")
     parser.add_argument("--url", default=default_url(), help="Server-URL (Default: RH_AGENT_URL oder http://127.0.0.1:$LUMEN_PINE_PORT)")
@@ -290,6 +323,7 @@ def build_parser():
     parser.add_argument("--token-file", help="Pfad zur Token-Datei")
     parser.add_argument("--timeout", type=float, default=15.0, help="Wartezeit auf Browser-Ergebnis in Sekunden (Default 15)")
     parser.add_argument("--dataset", help="Ziel-Dataset (mehrere Tabs; Default: neuester Tab)")
+    parser.add_argument("--confirm", action="store_true", help="Destruktive Befehle ausdrücklich bestätigen")
     parser.add_argument("--no-auth", action="store_true", help=argparse.SUPPRESS)
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -348,6 +382,18 @@ def build_parser():
     p_cmd = sub.add_parser("command", help="Beliebigen Lumen-Befehl als JSON senden")
     p_cmd.add_argument("--json", required=True, help="Befehls-JSON, z. B. '{\"cmd\":\"getState\"}'")
     p_cmd.set_defaults(func=cmd_command)
+
+    p_pine = sub.add_parser("pine", help="Pine-Strategie-Loop (schreiben, backtesten, Chart aktualisieren)")
+    pine_sub = p_pine.add_subparsers(dest="pine_action", required=True)
+    p_pine_run = pine_sub.add_parser("run", help="Pine-Quelle für den aktiven Datensatz ausführen")
+    p_pine_run.add_argument("--name", required=True, help="Strategiename (sluggish: Buchstaben/Zahlen/_/-)")
+    p_pine_run.add_argument("--file", help="Pine-Datei (oder - für stdin)")
+    p_pine_run.add_argument("--source", help="Pine-Quelltext direkt")
+    p_pine_run.set_defaults(func=cmd_pine)
+
+    p_log = sub.add_parser("log", help="Agent-Aktionslog abrufen")
+    p_log.add_argument("--limit", type=int, default=50, help="Maximale Anzahl Einträge (Default 50)")
+    p_log.set_defaults(func=cmd_log)
 
     return parser
 

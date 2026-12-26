@@ -4,6 +4,7 @@
 
 ## 2026-12-26
 
+- **Update** A3 (Pine-Strategie-Loop) und A5 (Agent-Aktionslog/Undo/Bestätigungen) umgesetzt: `pine_loop.py`, `/api/agent/pine`, `chartctl pine`, SSE-Reload + `extraPlots`, JSONL-Aktionslog, Confirm-Gate, Undo-Stack `rh.agent.undo`/`rh.agent.history`; Tests 25 passed; beide Aufgaben `zur Abnahme`.
 - **Update** A1 (Live-Chart-Bridge/chartctl) und A2 (Plugin-Befehle `rh.*`) umgesetzt: Agent-Bridge-Server/SSE, Token/Cookie-Auth, Read-only-Gate, Screenshot-Ablage, CLI, Plugin-APIs + Dispatcher; Tests 13 passed; beide Aufgaben `zur Abnahme`.
 - **Creation** Tagesplan `wissen/sessions/tagesplan.md` mit Schritten 1–8 angelegt (A1, A2, A3, A5, A6, A7, A8, A4; alle offen bis zur Freigabe).
 - **Update** Entwicklungsprozess verschlankt: direkte Umsetzung durch den Projektmanager, Subagenten optional/gezielt, pragmatische Teststrategie statt TDD-Pflicht, schlanke Statuswerte; `AGENTS.md`, `phasen.md` und `docs/agents/aufgaben-lebenszyklus.md` angepasst.

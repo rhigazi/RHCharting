@@ -146,6 +146,61 @@ def test_queue_roundtrip_delivers_result():
     assert response["result"] == {"ok": True, "data": {"datasetId": "ds-1"}}
 
 
+def test_destructive_requires_confirmation(tmp_path):
+    log_path = tmp_path / "agent_log.jsonl"
+    bridge = agent_bridge.AgentBridge(ROOT, screenshot_dir=str(tmp_path), log_path=str(log_path))
+    client = bridge.register_client(dataset="ds-1")
+
+    blocked = bridge.submit_command({"cmd": "removeDrawing", "index": 0})
+    assert blocked["ok"] is False
+    assert blocked["error"]["code"] == "CONFIRMATION_REQUIRED"
+
+    result = {}
+
+    def send():
+        result["response"] = bridge.submit_command(
+            {"cmd": "removeDrawing", "index": 0}, timeout=2.0, confirm=True
+        )
+
+    thread = threading.Thread(target=send)
+    thread.start()
+    msg = client.queue.get(timeout=2.0)
+    bridge.deliver_result(msg["id"], {"ok": True, "data": {"removed": True}})
+    thread.join(timeout=3)
+    response = result["response"]
+    assert response["ok"] is True
+    assert response["result"]["ok"] is True
+
+    # Log persistiert: Zeit, Befehl, Ergebnis, Dataset
+    lines = log_path.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 1
+    entry = json.loads(lines[0])
+    assert entry["event"] == "command"
+    assert entry["dataset"] == "ds-1"
+    assert entry["command"]["cmd"] == "removeDrawing"
+    assert entry["result"]["ok"] is True
+    assert "at" in entry
+    assert bridge.read_log(10)[0]["id"] == entry["id"]
+
+
+def test_allow_destructive_env_bypasses_confirmation(monkeypatch):
+    bridge = agent_bridge.AgentBridge(ROOT, allow_destructive=True)
+    client = bridge.register_client()
+    result = {}
+
+    def send():
+        result["response"] = bridge.submit_command(
+            {"cmd": "rh.globalLines.clear"}, timeout=2.0
+        )
+
+    thread = threading.Thread(target=send)
+    thread.start()
+    msg = client.queue.get(timeout=2.0)
+    bridge.deliver_result(msg["id"], {"ok": True, "data": {"lines": []}})
+    thread.join(timeout=3)
+    assert result["response"]["ok"] is True
+
+
 def test_timeout_returns_error_and_cleans_pending():
     bridge = agent_bridge.AgentBridge(ROOT)
     client = bridge.register_client()
@@ -208,6 +263,31 @@ def test_handler_requires_token_and_sets_cookie(tmp_path):
         assert status == 200 and body["ok"] is True
 
 
+def test_handler_log_endpoint_and_confirm(tmp_path):
+    log_path = tmp_path / "agent_log.jsonl"
+    bridge = agent_bridge.AgentBridge(ROOT, screenshot_dir=str(tmp_path), log_path=str(log_path))
+    with RunningServer(bridge, tmp_path) as srv:
+        # destruktiver Befehl ohne confirm -> 409
+        status, body, _ = http_json(
+            srv.port, "POST", "/api/agent/command",
+            {"command": {"cmd": "removeDrawing", "index": 0}},
+            headers={"X-Agent-Token": TOKEN},
+        )
+        assert status == 409
+        assert body["error"]["code"] == "CONFIRMATION_REQUIRED"
+
+        # Log-Schreiben simulieren und über API lesen
+        bridge.log_entry("command", command={"cmd": "getState"}, dataset="ds", result={"ok": True})
+        status, body, _ = http_json(
+            srv.port, "GET", "/api/agent/log?limit=5", headers={"X-Agent-Token": TOKEN}
+        )
+        assert status == 200
+        assert body["ok"] is True
+        assert body["entries"][0]["command"]["cmd"] == "getState"
+        status, _, _ = http_json(srv.port, "GET", "/api/agent/log")
+        assert status == 401
+
+
 def test_handler_read_only_rejects_command(tmp_path, monkeypatch):
     monkeypatch.setenv("RH_AGENT_READONLY", "1")
     bridge = agent_bridge.AgentBridge(ROOT, screenshot_dir=str(tmp_path))
@@ -219,6 +299,36 @@ def test_handler_read_only_rejects_command(tmp_path, monkeypatch):
         )
         assert status == 403
         assert body["error"]["code"] == "READ_ONLY"
+
+
+def test_handler_pine_endpoint_notifies_dataset(tmp_path, monkeypatch):
+    bridge = agent_bridge.AgentBridge(ROOT, screenshot_dir=str(tmp_path))
+    client = bridge.register_client(dataset="alpaca-stock_aapl_5m")
+
+    def fake_run_pine(base, dataset, name, source):
+        assert dataset == "alpaca-stock_aapl_5m"
+        assert name == "demo"
+        assert "plot" in source
+        return {
+            "ok": True, "name": "demo", "datasetId": dataset,
+            "pinePath": "pine/demo.pine", "resultsDir": "results/demo/alpaca-stock_aapl_5m",
+            "plots": ["P1"], "trades": 0, "bars": 10, "metrics": {},
+        }
+
+    monkeypatch.setattr(serve.pine_loop, "run_pine", fake_run_pine)
+    with RunningServer(bridge, tmp_path) as srv:
+        status, body, _ = http_json(
+            srv.port, "POST", "/api/agent/pine",
+            {"name": "demo", "source": "//@version=5\nplot(close)\n"},
+            headers={"X-Agent-Token": TOKEN},
+        )
+        assert status == 200
+        assert body["ok"] is True
+        assert body["reloaded"] is True
+        assert body["datasetId"] == "alpaca-stock_aapl_5m"
+        event = client.queue.get(timeout=2.0)
+        assert event["type"] == "reload"
+        assert event["datasetId"] == "alpaca-stock_aapl_5m"
 
 
 def test_sse_command_roundtrip(tmp_path):

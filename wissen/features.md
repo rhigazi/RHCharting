@@ -22,11 +22,11 @@ tags: [features, steuerung]
   - Aufgaben: [A1: Live-Chart-Bridge und chartctl](/aufgaben/a1-live-chart-bridge.md)
 - [Plugin-Befehle für Agenten](/features/plugin-commands.md) — einheitliche `rh.*`-Befehle für die RHCharting-Plugins · **in Umsetzung** · Priorität **hoch**
   - Aufgaben: [A2: Plugin-Befehle (rh.*)](/aufgaben/a2-plugin-befehle.md)
-- [Pine-Strategie-Loop](/features/pine-strategie-loop.md) — Pine schreiben, backtesten und Plots/Trades live in den Chart laden · **offen** · Priorität **hoch**
+- [Pine-Strategie-Loop](/features/pine-strategie-loop.md) — Pine schreiben, backtesten und Plots/Trades live in den Chart laden · **in Umsetzung** · Priorität **hoch**
   - Aufgaben: [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md)
 - [Eingebetteter Agent-Dialog](/features/agent-chat-dialog.md) — Chat-Panel mit persistenter Session, Kontext und Berechtigungen · **offen** · Priorität **mittel**
   - Aufgaben: [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md)
-- [Agent-Aktionslog und Undo](/features/agent-aktionslog.md) — sichtbare Historie, Undo und Bestätigungen für Agent-Aktionen · **offen** · Priorität **mittel**
+- [Agent-Aktionslog und Undo](/features/agent-aktionslog.md) — sichtbare Historie, Undo und Bestätigungen für Agent-Aktionen · **in Umsetzung** · Priorität **mittel**
   - Aufgaben: [A5: Agent-Aktionslog, Undo und Bestätigungen](/aufgaben/a5-agent-aktionslog.md)
 - [KI-Kontext & Chart-Analyse](/features/ki-kontext-analyse.md) — kompakter Chart-Kontext als Grundlage für Analyse und Dialog · **offen** · Priorität **hoch**
   - Aufgaben: [A6: KI-Kontext und Chart-Analyse](/aufgaben/a6-ki-kontext-analyse.md)

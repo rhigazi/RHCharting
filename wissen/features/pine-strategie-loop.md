@@ -2,7 +2,7 @@
 type: Feature
 title: Pine-Strategie-Loop
 description: Agent schreibt Pine-Skripte, lässt sie mit openpinescript für den aktiven Datensatz backtesten und spielt Plots/Trades zurück in den laufenden Chart.
-status: offen
+status: in Umsetzung
 priority: hoch
 tags: [feature, agent, pine, backtest]
 ---

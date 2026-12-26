@@ -266,6 +266,7 @@
 </div>
 
 <script type="module">
+import { createUndoController } from './agent-actions.mjs';
 const params = new URLSearchParams(location.search);
 const setId = (params.get('set') || '').replace(/[^a-zA-Z0-9_-]/g, '');
 async function loadScript(src) {
@@ -292,19 +293,31 @@ try {
 function startAgentClient({ chart, datasetId, rhExecutor, readOnly }) {
   let source = null;
   let stopped = false;
-  const execute = async (command) => {
+  const undo = createUndoController({ chart });
+  const execute = async (command, meta = {}) => {
     try {
       if (!command || typeof command !== 'object' || typeof command.cmd !== 'string') {
         return { ok: false, error: { code: 'VALIDATION', message: 'command.cmd fehlt', path: '$.cmd' } };
       }
-      if (command.cmd.startsWith('rh.')) {
+      const cmd = command.cmd;
+      if (cmd === 'rh.agent.undo' || cmd === 'rh.agent.history') {
+        if (readOnly && cmd === 'rh.agent.undo') {
+          return { ok: false, error: { code: 'READ_ONLY', message: 'Undo ist im Read-only-Modus nicht erlaubt', path: '$.cmd' } };
+        }
+        if (cmd === 'rh.agent.history') return { ok: true, data: { entries: undo.history() } };
+        return await undo.undo();
+      }
+      if (cmd.startsWith('rh.')) {
         if (!rhExecutor) return { ok: false, error: { code: 'PLUGIN_UNAVAILABLE', message: 'rh-Befehle nicht verfügbar', path: '$.cmd' } };
         return await rhExecutor(command);
       }
+      const snapshot = undo.shouldCapture(command) ? await undo.capture() : null;
       const result = await chart.exec(command);
-      return result && typeof result === 'object'
+      const normalized = result && typeof result === 'object'
         ? result
         : { ok: false, error: { code: 'OPERATION_FAILED', message: 'Kein Ergebnis vom Chart', path: '$' } };
+      if (snapshot && normalized.ok) undo.record(command, meta.id, snapshot);
+      return normalized;
     } catch (err) {
       return { ok: false, error: { code: 'OPERATION_FAILED', message: err && err.message ? err.message : String(err), path: '$' } };
     }
@@ -322,13 +335,22 @@ function startAgentClient({ chart, datasetId, rhExecutor, readOnly }) {
         let msg = null;
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (!msg || typeof msg.id !== 'string') return;
-        const result = await execute(msg.command);
+        const result = await execute(msg.command, { id: msg.id });
         try {
           await fetch('/api/agent/result', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: msg.id, result }),
           });
         } catch (e) { console.warn('[agent-bridge] result', e); }
+      });
+      source.addEventListener('reload', async (ev) => {
+        let msg = {};
+        try { msg = JSON.parse(ev.data); } catch { /* ignore */ }
+        try { if (typeof saveWorkspace === 'function') await saveWorkspace('agent-reload'); } catch { /* ignore */ }
+        const next = new URLSearchParams(location.search);
+        next.set('set', msg.datasetId || datasetId);
+        next.set('_agentReload', String(Date.now()));
+        location.search = next.toString();
       });
       source.onerror = () => {
         if (!stopped && source && source.readyState === EventSource.CLOSED) {
@@ -339,7 +361,7 @@ function startAgentClient({ chart, datasetId, rhExecutor, readOnly }) {
     } catch (e) { console.warn('[agent-bridge] EventSource', e); }
   };
   connect();
-  window.rhAgent = { execute, readOnly: !!readOnly, get source() { return source; } };
+  window.rhAgent = { execute, readOnly: !!readOnly, undo, get source() { return source; } };
   document.body.dataset.agent = 'ready';
 }
 const fmt = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
@@ -1185,7 +1207,7 @@ try {
   const genericBundle = Array.isArray(D.indicators);
   const bundleIndicators = genericBundle ? D.indicators : [];
   // Lumen speichert registrierte Indikatoren in localStorage -> alte IDs entfernen
-  const oldIds = new Set(['PINE_EMA', 'PINE_RSI', 'PINE_SMA', 'PINE_RSI21', ...bundleIndicators.map((i) => i.id)]);
+  const oldIds = new Set(['PINE_EMA', 'PINE_RSI', 'PINE_SMA', 'PINE_RSI21', 'PINE_EXTRA', ...bundleIndicators.map((i) => i.id)]);
   for (const id of oldIds) unregisterIndicator(id);
 
   if (genericBundle) {
@@ -1256,6 +1278,33 @@ try {
         return { rsi: nn(D.pineRsi.rsi).slice(0, ctx.length) };
       },
     });
+
+    if (Array.isArray(D.extraPlots) && D.extraPlots.length) {
+      const palette = ['#f472b6', '#38bdf8', '#facc15', '#4ade80', '#c084fc'];
+      const extra = D.extraPlots;
+      registerIndicator({
+        id: 'PINE_EXTRA', name: `Pine ${(D.meta.agentStrategy && D.meta.agentStrategy.name) || 'Strategie'} – weitere Plots`,
+        shortName: 'PINE EXTRA', category: 'OpenPineScript',
+        description: 'Weitere plot()-Reihen des Agent-Pine-Loops.',
+        pane: 'overlay',
+        inputs: [],
+        outputs: extra.map((p, i) => ({
+          key: p.key || ('plot' + (i + 3)),
+          label: (p.label || ('Plot ' + (i + 3))) + ' (Pine)',
+          style: 'line', color: palette[i % palette.length],
+        })),
+        precision: 2,
+        compute(ctx) {
+          const n = ctx.length;
+          const res = {};
+          extra.forEach((p, i) => {
+            const key = p.key || ('plot' + (i + 3));
+            res[key] = nn(p.values || []).slice(0, n);
+          });
+          return res;
+        },
+      });
+    }
   }
 
   const chart = mountChart($('chart'), {
@@ -1275,6 +1324,7 @@ try {
   // Kern-Indikatoren des jeweiligen Datensatzes werden ergänzt, falls sie fehlen (frischer Workspace
   // oder Migration alter Sessions, die PINE wegen persist:false nicht im Indicator-Speicher hatten).
   const requiredIndicatorIds = genericBundle ? bundleIndicators.map((i) => i.id) : ['PINE_SMA', 'PINE_RSI21'];
+  if (!genericBundle && Array.isArray(D.extraPlots) && D.extraPlots.length) requiredIndicatorIds.push('PINE_EXTRA');
   const savedRows = workspace.indicators && Array.isArray(workspace.indicators.rows) ? workspace.indicators.rows : [];
   for (const reqId of requiredIndicatorIds) {
     if (!savedRows.some(r => r && r.id === reqId)) chart.indicators.add(reqId, {});

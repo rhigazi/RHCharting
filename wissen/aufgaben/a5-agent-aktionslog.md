@@ -2,8 +2,8 @@
 type: Task
 title: "A5: Agent-Aktionslog, Undo und Bestätigungen"
 description: Sichtbare Historie aller Agent-Aktionen, Undo für Zeichnungen/Indikatoren und Bestätigung destruktiver Schritte.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-1-gemeinsam-am-chart.md
@@ -46,4 +46,4 @@ sinnvoll) und destruktive Schritte brauchen eine Bestätigung.
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-26 (PM):** Umgesetzt: Agent-Aktionslog als JSONL unter `.rhcharting/agent_log.jsonl` (`AgentBridge.log_entry/read_log`, `GET /api/agent/log`, CLI `chartctl log --limit N`), destruktive Befehle benötigen `confirm: true` bzw. CLI `--confirm` (Bypass nur `RH_AGENT_ALLOW_DESTRUCTIVE=1`; Fehler `CONFIRMATION_REQUIRED`, HTTP 409), Undo-Controller `site/agent-actions.mjs` (Snapshots für `drawLine`/`removeDrawing`/`placePosition`/`addIndicator`/`removeIndicator`/`updateIndicator`, max. 20 Einträge) mit `rh.agent.undo`/`rh.agent.history` in `site/index.html`, Read-only- und Fehlerbehandlung. Tests: 25 passed inkl. Log-Persistenz, Bestätigungs-Gate, API-Endpunkt, Undo-Roundtrip und Stack-Limit; Doku in `README.md`. Status: zur Abnahme.

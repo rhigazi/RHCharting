@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 from bundle_io import write_dataset as write_bundle_dataset
 import agent_bridge
 import data_service
+import pine_loop
 import storage
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -450,9 +451,15 @@ AGENT = agent_bridge.AgentBridge(BASE)
 AGENT_ERROR_HTTP = {
     "VALIDATION": 400,
     "READ_ONLY": 403,
+    "CONFIRMATION_REQUIRED": 409,
     "NO_CLIENT": 503,
     "TIMEOUT": 504,
     "INVALID_RESULT": 502,
+    "DATASET_NOT_FOUND": 404,
+    "DATASET_INVALID": 422,
+    "PINE_ERROR": 422,
+    "OPENPINESCRIPT_MISSING": 500,
+    "DATASET_WRITE_ERROR": 500,
 }
 
 
@@ -592,6 +599,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if not self._require_agent_auth():
                 return
             return self._json(200, AGENT.status())
+        if path == "/api/agent/log":
+            if not self._require_agent_auth():
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            try:
+                limit = int((qs.get("limit") or ["50"])[0])
+            except ValueError:
+                limit = 50
+            return self._json(200, {"ok": True, "entries": AGENT.read_log(limit)})
         if path == "/api/agent/events":
             if not self._require_agent_auth():
                 return
@@ -664,8 +680,57 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 dataset = data.get("dataset")
                 if dataset is not None and not isinstance(dataset, str):
                     raise ValueError("dataset must be a string")
-                payload = AGENT.submit_command(data.get("command"), timeout=timeout, dataset=dataset)
+                payload = AGENT.submit_command(
+                    data.get("command"), timeout=timeout, dataset=dataset,
+                    confirm=bool(data.get("confirm", False)),
+                )
                 return self._json(agent_http_status(payload), payload)
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/agent/pine":
+            if not self._require_agent_auth():
+                return
+            if AGENT.is_read_only():
+                return self._json(403, agent_bridge.error_payload(
+                    "READ_ONLY", "Pine-Loop ist im Read-only-Modus nicht erlaubt", "$"
+                ))
+            data = None
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                dataset = data.get("dataset")
+                if dataset is not None and not isinstance(dataset, str):
+                    raise ValueError("dataset must be a string")
+                if not dataset:
+                    dataset = AGENT.active_dataset()
+                if not dataset:
+                    return self._json(503, agent_bridge.error_payload(
+                        "NO_CLIENT", "Kein aktiver Datensatz bekannt (Chart-Seite öffnen oder dataset angeben)", "$.dataset"
+                    ))
+                res = pine_loop.run_pine(BASE, dataset, data.get("name"), data.get("source"))
+                reloaded = AGENT.notify_dataset(dataset, {
+                    "type": "reload", "datasetId": res["datasetId"], "name": res["name"],
+                })
+                res["reloaded"] = reloaded
+                AGENT.log_entry(
+                    "pine",
+                    command={"cmd": "pine.run", "name": res["name"], "datasetId": res["datasetId"]},
+                    result={"ok": True, "resultsDir": res["resultsDir"], "trades": res["trades"],
+                            "reloaded": reloaded},
+                )
+                return self._json(200, res)
+            except pine_loop.PineLoopError as e:
+                AGENT.log_entry(
+                    "pine",
+                    command={"cmd": "pine.run", "name": data.get("name") if isinstance(data, dict) else None},
+                    result={"ok": False, "error": {"code": e.code, "message": e.message}},
+                )
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$.source" if e.code == "PINE_ERROR" else "$"))
             except OverflowError as e:
                 return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
             except ValueError as e:

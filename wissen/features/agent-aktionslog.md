@@ -2,7 +2,7 @@
 type: Feature
 title: Agent-Aktionslog und Undo
 description: Sichtbare Historie aller Agent-Aktionen im Chart, mit Undo für Zeichnungen/Indikatoren und Bestätigung für destruktive Schritte.
-status: offen
+status: in Umsetzung
 priority: mittel
 tags: [feature, agent, safety, ux]
 ---

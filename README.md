@@ -203,7 +203,22 @@ python3 tools/chartctl.py command --json '{"cmd":"getState"}'
   - `rh.globalLines.{get,set,add,remove,clear}`, `rh.rsiLines.{get,set,setLevels,reset}`
   - `rh.fib.{get,setEnabled}`, `rh.fiftyPercent.{get,add,materialize,clear}`
   - `rh.knockoutLabel.{get,reset}`, `rh.barCount.{get,add,remove,clear}`
-- **Tests:** `python3 -m pytest tests/ -q` covers validation, read-only, queue/timeout, screenshot storage, auth/cookie, SSE roundtrip, and all `rh.*` plugin commands (Node dispatcher tests). Requires a browser tab on the chart for live use.
+- **Pine-Strategie-Loop (A3):** `POST /api/agent/pine` (CLI `chartctl pine run`) schreibt die Quelle nach `pine/<name>.pine`, führt `openpinescript` für den aktiven Datensatz aus (Ergebnisse unter `results/<name>/<datasetId>/`, namespaced pro Strategie+Dataset) und aktualisiert `site/datasets/<datasetId>.js` mit Plots/Trades/Performance. Der Browser erhält ein SSE-`reload`-Event, lädt das Dataset neu und behält Zeichnungen/Indikatorzustand (Workspace-State). Fehler kommen als strukturierte Meldung zurück (`PINE_ERROR`, `DATASET_NOT_FOUND`, …).
+
+```bash
+python3 tools/chartctl.py pine run --name my_sma --file pine/my_sma.pine
+python3 tools/chartctl.py pine run --name my_sma --source $'//@version=5\nstrategy("t")\nplot(ta.sma(close, 5), "SMA5")\n'
+```
+
+- **Aktionslog, Bestätigungen & Undo (A5):** Jeder ausgeführte Agent-Befehl wird mit Zeit, Dataset, Befehl und Ergebnis in `.rhcharting/agent_log.jsonl` protokolliert (`GET /api/agent/log`, `chartctl log`). Destruktive Befehle (`removeDrawing`, `removeIndicator`, `remove*`/`clear`/`reset`-Plugin-Befehle, …) benötigen `--confirm` bzw. `confirm: true` (oder `RH_AGENT_ALLOW_DESTRUCTIVE=1`). Der Undo-Stack (`chartctl command --json '{"cmd":"rh.agent.undo"}'`) macht die letzten Zeichnungs-/Indikatoränderungen des Agenten rückgängig; `rh.agent.history` listet den Stack (ohne Snapshots).
+
+```bash
+python3 tools/chartctl.py --confirm command --json '{"cmd":"removeDrawing","index":0}'
+python3 tools/chartctl.py command --json '{"cmd":"rh.agent.undo"}'
+python3 tools/chartctl.py log --limit 20
+```
+
+- **Tests:** `python3 -m pytest tests/ -q` covers validation, read-only, confirmations, action log, undo controller, pine loop (fake + real openpinescript smoke), queue/timeout, screenshot storage, auth/cookie, SSE roundtrip, pine endpoint reload, and all `rh.*` plugin commands (Node dispatcher tests). Requires a browser tab on the chart for live use.
 
 ## Data & Pipeline
 

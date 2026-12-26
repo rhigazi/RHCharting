@@ -2,8 +2,8 @@
 type: Task
 title: "A3: Pine-Strategie-Loop für den aktiven Datensatz"
 description: Pine schreiben, mit openpinescript für den aktiven Datensatz backtesten, Ergebnisse live in den Chart laden.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-2-strategie-im-dialog.md
@@ -55,4 +55,4 @@ anzeigen, ohne Zeichnungen zu verlieren.
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-26 (PM):** Umgesetzt: `pine_loop.py` (validierter Name/Dataset, Pine-Datei nach `pine/<name>.pine`, `openpinescript`-Lauf in temporären Ordner, Ergebnisse namespaced unter `results/<name>/<datasetId>/`, Dataset-Update mit Plots/Trades/Performance inkl. `extraPlots`, Rollback bei Fehlern), Server-Endpunkt `POST /api/agent/pine` (Auth, Read-only-Schutz, Dataset-Auflösung über aktiven Tab, SSE-`reload`-Event an passenden Tab), CLI `chartctl pine run --name … --file/--source`, Browser: `extraPlots`-Indikator `PINE_EXTRA`, Reload-Listener mit Workspace-Save vor Navigation. Tests: `python3 -m pytest tests/ -q` → 25 passed, inkl. Fake-Runner-Tests (Update, Namespacing, Validierung, Fehlerpfad, Misalignment) und echtem `openpinescript`-Smoke-Test; Handler-Test prüft `POST /api/agent/pine` + `reload`-Event. Status: zur Abnahme.

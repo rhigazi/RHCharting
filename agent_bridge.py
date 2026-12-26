@@ -26,6 +26,8 @@ from datetime import datetime, timezone
 TOKEN_ENV = "RH_AGENT_TOKEN"
 READONLY_ENV = "RH_AGENT_READONLY"
 SCREENSHOT_DIR_ENV = "RH_AGENT_SCREENSHOT_DIR"
+LOG_ENV = "RH_AGENT_LOG_FILE"
+ALLOW_DESTRUCTIVE_ENV = "RH_AGENT_ALLOW_DESTRUCTIVE"
 DEFAULT_TIMEOUT = 15.0
 MAX_TIMEOUT = 120.0
 MAX_COMMAND_BYTES = 64 * 1024
@@ -56,7 +58,33 @@ RH_READ_ONLY_COMMANDS = frozenset({
     "rh.fiftyPercent.get",
     "rh.knockoutLabel.get",
     "rh.barCount.get",
+    "rh.agent.history",
 })
+
+# Destruktive Befehle benötigen `confirm: true` (oder RH_AGENT_ALLOW_DESTRUCTIVE=1).
+DESTRUCTIVE_COMMANDS = frozenset({
+    "removeDrawing",
+    "removeIndicator",
+    "removeAlert",
+    "alerts.import",
+    "layout.import",
+    "watchlist.import",
+    "paper.reset",
+    "paper.cancel",
+    "rh.volumeProfile.remove",
+    "rh.volumeProfile.clear",
+    "rh.globalLines.remove",
+    "rh.globalLines.clear",
+    "rh.rsiLines.reset",
+    "rh.fiftyPercent.clear",
+    "rh.knockoutLabel.reset",
+    "rh.barCount.remove",
+    "rh.barCount.clear",
+})
+
+
+def is_destructive_command(command):
+    return isinstance(command, dict) and command.get("cmd") in DESTRUCTIVE_COMMANDS
 
 
 def _now_iso():
@@ -139,6 +167,22 @@ def read_only_from_env(override=None):
     return os.environ.get(READONLY_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def allow_destructive_from_env(override=None):
+    if override is not None:
+        return bool(override)
+    return os.environ.get(ALLOW_DESTRUCTIVE_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _brief(value, limit=600):
+    try:
+        text = json.dumps(value, ensure_ascii=False)
+    except Exception:
+        text = str(value)
+    if len(text) > limit:
+        text = text[:limit] + " …"
+    return text
+
+
 class AgentClient:
     """Ein verbundener Browser-Tab (SSE-Stream)."""
 
@@ -156,12 +200,15 @@ class AgentBridge:
     """Verbindungs-Registry, Befehlswarteschlange und Screenshot-Ablage."""
 
     def __init__(self, base_dir=".", read_only=None, timeout=DEFAULT_TIMEOUT,
-                 screenshot_dir=None):
+                 screenshot_dir=None, log_path=None, allow_destructive=None):
         self.base_dir = base_dir
         self._read_only_override = read_only
+        self._allow_destructive_override = allow_destructive
         self.default_timeout = float(timeout)
         self.screenshot_dir = screenshot_dir
+        self.log_path = log_path
         self._lock = threading.RLock()
+        self._log_lock = threading.Lock()
         self._clients = {}
         self._pending = {}
 
@@ -180,6 +227,53 @@ class AgentBridge:
 
     def is_read_only(self):
         return read_only_from_env(self._read_only_override)
+
+    def allow_destructive(self):
+        return allow_destructive_from_env(self._allow_destructive_override)
+
+    def _log_file(self):
+        return (
+            self.log_path
+            or os.environ.get(LOG_ENV, "").strip()
+            or os.path.join(self.base_dir, ".rhcharting", "agent_log.jsonl")
+        )
+
+    def log_entry(self, event, **fields):
+        """Hängt einen Eintrag an das Agent-Aktionslog (JSONL) an."""
+        entry = {"at": _now_iso(), "event": event, **fields}
+        path = self._log_file()
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            line = json.dumps(entry, ensure_ascii=False, default=str)
+            with self._log_lock:
+                with open(path, "a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+        except OSError:
+            pass
+        return entry
+
+    def read_log(self, limit=50):
+        try:
+            limit = max(1, min(int(limit), 500))
+        except (TypeError, ValueError):
+            limit = 50
+        path = self._log_file()
+        entries = []
+        try:
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        item = json.loads(line)
+                    except Exception:
+                        continue
+                    if isinstance(item, dict):
+                        entries.append(item)
+        except OSError:
+            return []
+        return list(reversed(entries[-limit:]))
 
     # -- Clients (SSE) --------------------------------------------------------
 
@@ -225,6 +319,26 @@ class AgentBridge:
         client.last_seen = time.time()
         return msg
 
+    def pick_client(self, dataset=None):
+        with self._lock:
+            return self._pick_client_locked(dataset)
+
+    def active_dataset(self):
+        client = self.pick_client()
+        return client.dataset if client and client.dataset else None
+
+    def notify_dataset(self, dataset, payload):
+        """Sendet ein Ereignis (z. B. reload) an den Tab des passenden Datasets."""
+        with self._lock:
+            client = self._pick_client_locked(dataset) if dataset else self._pick_client_locked()
+        if client is None:
+            return False
+        try:
+            client.queue.put(dict(payload))
+            return True
+        except Exception:
+            return False
+
     # -- Befehle --------------------------------------------------------------
 
     def _pick_client_locked(self, dataset=None):
@@ -237,7 +351,7 @@ class AgentBridge:
             return None
         return max(items, key=lambda c: c.connected_at)
 
-    def submit_command(self, command, timeout=None, dataset=None):
+    def submit_command(self, command, timeout=None, dataset=None, confirm=False):
         bad = validate_command_envelope(command)
         if bad is not None:
             return bad
@@ -245,6 +359,12 @@ class AgentBridge:
             return error_payload(
                 "READ_ONLY",
                 f"Befehl '{command.get('cmd')}' ist im Read-only-Modus nicht erlaubt",
+                "$.command.cmd",
+            )
+        if is_destructive_command(command) and not confirm and not self.allow_destructive():
+            return error_payload(
+                "CONFIRMATION_REQUIRED",
+                f"Destruktiver Befehl '{command.get('cmd')}' benötigt Bestätigung (confirm: true / --confirm)",
                 "$.command.cmd",
             )
         if timeout is None:
@@ -286,6 +406,10 @@ class AgentBridge:
         if not pending["event"].wait(wait_sec):
             with self._lock:
                 self._pending.pop(cmd_id, None)
+            self.log_entry(
+                "command", id=cmd_id, command=command, client=client.id,
+                dataset=client.dataset, result={"ok": False, "error": {"code": "TIMEOUT"}},
+            )
             return error_payload(
                 "TIMEOUT",
                 f"Zeitüberschreitung nach {wait_sec:g}s – kein Ergebnis vom Browser",
@@ -301,6 +425,19 @@ class AgentBridge:
             saved = self._persist_screenshot(result.get("data"))
             if saved is not None:
                 response["result"] = {"ok": True, "data": saved}
+        final_result = response["result"]
+        result_summary = {"ok": final_result.get("ok")}
+        if final_result.get("ok"):
+            if command.get("cmd") == "screenshot":
+                result_summary["data"] = final_result.get("data")
+            else:
+                result_summary["dataBrief"] = _brief(final_result.get("data"))
+        else:
+            result_summary["error"] = final_result.get("error")
+        self.log_entry(
+            "command", id=cmd_id, command=command, client=client.id,
+            dataset=client.dataset, result=result_summary,
+        )
         return response
 
     def deliver_result(self, cmd_id, result):
