@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_dia_15m",
-  "updatedAt": "2026-12-26T04:18:06Z",
+  "updatedAt": "2026-12-26T04:18:12Z",
   "drawings": {
     "version": 3,
     "drawings": [
@@ -117,63 +117,6 @@
           525.9961338106616
         ],
         "Zh1"
-      ],
-      [
-        "knock-out Hebel",
-        [
-          1797370620640,
-          482.26590485394684
-        ],
-        [
-          1797530698277,
-          475.0943797321043
-        ],
-        null,
-        {
-          "color": "accent",
-          "labelDx": -229,
-          "labelDy": -66,
-          "style": "solid",
-          "width": 1
-        }
-      ],
-      [
-        "knock-out Hebel",
-        [
-          1797438534210,
-          485.77610872728434
-        ],
-        [
-          1797598611847,
-          478.6045836054418
-        ],
-        null,
-        {
-          "color": "accent",
-          "labelDx": -229,
-          "labelDy": -66,
-          "style": "solid",
-          "width": 1
-        }
-      ],
-      [
-        "knock-out Hebel",
-        [
-          1797515537307,
-          489.8443247674894
-        ],
-        [
-          1797675614944,
-          482.6727996456469
-        ],
-        null,
-        {
-          "color": "accent",
-          "labelDx": -229,
-          "labelDy": -66,
-          "style": "solid",
-          "width": 1
-        }
       ]
     ]
   },
