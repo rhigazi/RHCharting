@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_dia_15m",
-  "updatedAt": "2026-12-26T03:53:38Z",
+  "updatedAt": "2026-12-26T03:53:47Z",
   "drawings": {
     "version": 3,
     "drawings": [
@@ -127,7 +127,15 @@
         [
           1797530698277,
           475.0943797321043
-        ]
+        ],
+        null,
+        {
+          "color": "accent",
+          "labelDx": -229,
+          "labelDy": -66,
+          "style": "solid",
+          "width": 1
+        }
       ]
     ]
   },
