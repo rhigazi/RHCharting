@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_goog_5m",
-  "updatedAt": "2026-12-26T05:52:00Z",
+  "updatedAt": "2026-12-26T05:52:12Z",
   "drawings": {
     "version": 3,
     "drawings": [
@@ -119,6 +119,17 @@
           "style": "solid",
           "width": 1
         }
+      ],
+      [
+        "fifty percent",
+        [
+          1798041734878,
+          283.1365619966522
+        ],
+        [
+          1798136931980,
+          283.02749876316767
+        ]
       ]
     ]
   },
