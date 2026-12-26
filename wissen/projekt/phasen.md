@@ -1,78 +1,76 @@
 ---
 type: Playbook
 title: Phasenmodell & Zuständigkeiten
-description: Definiert Rollen, Pipeline, TDD-Regeln, DoD, Abnahme und die Formate von User Stories und Aufgaben-Dateien (schlanker Modus).
-tags: [prozess, phasen, aufgaben, tdd]
+description: Schlanker Arbeitsablauf für RHCharting — Rollen, Statuswerte, Teststrategie und Aufgabenformat.
+tags: [prozess, phasen, aufgaben, teststrategie]
 ---
 
 # Rollen
 
 | Rolle | Wer | Verantwortung |
 |---|---|---|
-| Projektmanager | Hauptagent (OpenCode) | Konzeption, Klärungsfragen, User Stories & Technische Spec, Planung, Pflege der Wissensdatenbank, direkte Umsetzung oder Beauftragung von Subagenten, Commits |
+| Projektmanager | Hauptagent (OpenCode) | Konzeption, kurze Klärung, Umsetzung, Verifikation, OKF-Pflege, Commits |
 | Projektleitung | human | Fachliche Entscheidungen, Freigaben (`freigabe: true`), Abnahme |
-| Planer | Subagent `planner` (optional) | Granulare, TDD-basierte Aufgabenplanung |
-| Coder | Subagent `coder` (optional) | Umsetzung nach Red-Green-Refactor |
-| Reviewer | Subagent `reviewer` (optional) | Prüft Anforderung, Qualität und Umsetzung (rein lesend) |
-| Tester | Subagent `tester` (optional) | TDD-Testfälle und Szenario-Tests |
-| Documenter | Subagent `documenter` (optional) | OKF-Pflege und Ergebnisprotokolle |
+| Reviewer | Subagent `reviewer` (optional) | Frischer Blick bei sicherheits-/state-kritischen Änderungen oder vor Meilensteinen (rein lesend) |
+| Tester | Subagent `tester` (optional) | Aufwendige UI-/E2E-Szenarien |
+| Planer | Subagent `planner` (optional) | Große oder unklare Features zerlegen |
 
-Im schlanken Modus setzt der Projektmanager Aufgaben auch direkt um; die weiteren Rollen werden
-genutzt, wenn eine Aufgabe groß genug ist, parallelisiert wird oder eine unabhängige Prüfung
-sinnvoll ist. Unabhängig davon gelten Freigabe-Gate, TDD und OKF-Pflege.
+`coder` und `documenter` sind verfügbar, aber im Regelfall nicht nötig: Der Projektmanager
+setzt direkt um und pflegt die Wissensbasis selbst. Es gibt **keine Delegationspflicht**.
 
-# Pipeline
+# Ablauf
 
-| Phase | Verantwortlich | Ergebnis / Voraussetzung für den Wechsel |
-|---|---|---|
-| 1. Konzeption | Projektmanager | Anforderungen geklärt; User Stories und Technische Spec aktuell |
-| 2. Planung (TDD) | Projektmanager / planner | Granulare Aufgaben mit Testfällen und Akzeptanzkriterien |
-| 3. Aufgabenanlage | Projektmanager / documenter | Aufgaben-Datei in `wissen/aufgaben/` und Index-Eintrag |
-| 4. Freigabe | Projektleitung | `freigabe: true` in der Aufgaben-Datei |
-| 5. Umsetzung | Projektmanager / coder | Red-Green-Refactor abgeschlossen; fokussierte Tests grün |
-| 6. Review/Test (optional) | reviewer / tester | Keine kritischen Befunde; Szenarien grün |
-| 7. Dokumentation | Projektmanager / documenter | OKF aktualisiert; Stand committed |
-| 8. Abnahme | Projektleitung (human) | Abgenommen oder Änderungswünsche → neue Aufgaben |
+1. **Aufgabe:** Ziel, Akzeptanzkriterien, kurzer Prüfplan und betroffene Dateien in
+   `wissen/aufgaben/a<N>-<slug>.md` festhalten; Index-Eintrag pflegen.
+2. **Freigabe:** Projektleitung setzt `freigabe: true` (in der App oder ausdrücklich im Chat —
+   dann trägt der Projektmanager es ein und protokolliert es im Entscheidungslog).
+3. **Umsetzung:** direkt durch den Projektmanager in kleinen Schritten; bei Bedarf
+   `planner`/`reviewer`/`tester` gezielt einsetzen.
+4. **Verifikation:** fokussierte Tests + Live-/Smoke-Check; volle PM-Suite nur bei
+   Änderungen an `app/`/`tools/` oder bei Bedarf.
+5. **Abschluss:** OKF aktualisieren, Ergebnis kurz in `# Ergebnisse` notieren, Status auf
+   `zur Abnahme` (nach Abnahme `abgeschlossen`), eigene Dateien committen.
 
-# Nachbesserung & Fehlerpfad
+# Statuswerte & Arbeitsstatus
 
-- Fehlgeschlagene Tests oder kritische Befunde → `task_status` zurück auf `in Umsetzung`, Runde
-  im Abschnitt `# Ergebnisse` protokollieren.
-- Nach drei erfolglosen Runden neu planen oder die Aufgabe verwerfen.
+`offen` → `in Umsetzung` → `zur Abnahme` → `abgeschlossen` (Ausnahme: `pausiert`)
+
+`phase` und `aktuell: "<Rolle>: <Text>"` sind optionale Hilfsfelder. Rollen für `aktuell`:
+`planner`, `coder`, `reviewer`, `tester`, `documenter`, `PM` (mit Aliassen `planer`, `review`,
+`doku`, `projektmanager`, `projektleitung`).
+
+# Teststrategie (pragmatisch)
+
+- **Tests begleitend oder test-first** bei klaren Logik-Verträgen: Server-Logik (`serve.py`),
+  Bridge-Protokoll/`chartctl`, Pine-Loop, State-Roundtrips, Änderungen an PM-App/Werkzeugen.
+- **Pragmatisch bei UI/Canvas/Explorativem:** kurzer Spike, Live-Check (Screenshot, HTTP,
+  `chartctl`, Browser-Smoke); danach für stabiles Verhalten einen schlanken Regressionstest
+  ergänzen. Kein Test-first-Zwang.
+- **Verifikation:** fokussierte Tests der betroffenen Teile + ein Smoke-Check.
+  `python3 -m pytest app/tests/ tools/tests/ -q` nur bei Berührung von `app/`/`tools/` oder
+  bei Bedarf/Meilenstein.
+- **Bugs:** wenn sinnvoll mit Regressionstest absichern.
 
 # Definition of Done (DoD)
 
-Eine Aufgabe gilt als abgeschlossen, wenn:
-
-- alle Akzeptanzkriterien erfüllt und im Ergebnisprotokoll nachgewiesen sind,
-- die TDD-Testfälle grün sind,
-- bei Bedarf Review/Test durchgeführt wurde,
-- die Ergebnisse im OKF dokumentiert sind (`# Ergebnisse`, `features.md`, `log.md`),
-- der Stand in Git committed ist.
+- Akzeptanzkriterien erfüllt, Ergebnis im Abschnitt `# Ergebnisse` kurz belegt.
+- Passende Tests/Checks grün (fokussiert + Smoke).
+- OKF bei Bedarf aktualisiert (`features.md`, `log.md`, Entscheidungslog bei echten
+  Weichenstellungen).
+- Stand in Git committed (nur gewünschte Dateien; kein Push nach `main` ohne Auftrag).
 
 # Abnahme & Meilensteine
 
-- Nach abgeschlossenen Features stellt der Projektmanager der Projektleitung den Stand zur
-  Abnahme vor (Kurzbericht, Testnachweis).
-- Meilensteine fassen zusammengehörige Features zusammen.
+- Nach abgeschlossenen Features stellt der Projektmanager der Projektleitung knapp vor, was
+  umgesetzt und wie es geprüft wurde.
 - Änderungswünsche werden als neue Aufgaben aufgenommen.
 
-# User Stories & Technische Spec
-
-Der Projektmanager erzeugt aus den Anforderungen:
-
-- **User Stories** unter `wissen/projekt/user-stories/` — je Story eine Datei.
-- **Technische Spec** unter `wissen/projekt/technische-spec.md` — Architektur, Technologien,
-  Datenmodell, Schnittstellen, Build-/Start-/Test-Befehle.
-
-Jede Aufgabe verweist über `user_story` auf ihre Story und über `feature` auf ihre Feature-Datei.
-
-## Format einer User Story
+# Format einer User Story
 
 ```markdown
 ---
 type: User Story
-title: US-x: <Kurztitel>
+title: "US-x: <Kurztitel>"
 description: <Ein Satz>
 story_status: offen
 priority: hoch
@@ -83,37 +81,17 @@ Als <Rolle> möchte ich <Ziel>, damit <Nutzen>.
 
 # Akzeptanzkriterien
 - <Kriterium 1>
-- <Kriterium 2>
-
-# Technische Hinweise
-<Verweise in die Technische Spec>
 ```
 
-# TDD-Regeln
-
-- **Test-first:** Testfälle und Akzeptanzkriterien entstehen vor der Umsetzung.
-- **Red-Green-Refactor:** Test schreiben → fehlschlagen lassen → Minimum zum Grün implementieren
-  → refaktorisieren.
-- Jeder Testfall ist beobachtbar und überprüfbar — erwartetes Ergebnis explizit benannt.
-
-# Statuswerte einer Aufgabe
-
-`offen` → `in Klärung` → `in Planung` → `geplant` → `in Umsetzung` → `im Review` → `im Test`
-→ `in Doku` → `zur Abnahme` → `abgeschlossen`
-
-Pausierung: `pausiert` (mit Grund in der Aufgaben-Datei).
-
 # Format einer Aufgaben-Datei
-
-Jede Aufgabe liegt als `wissen/aufgaben/<id>.md` vor:
 
 ```markdown
 ---
 type: Task
-title: <Kurztitel>
+title: "A<N>: <Kurztitel>"
 description: <Ein Satz>
 task_status: offen
-phase: 2 Planung
+phase: 1 Konzept          # optional
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-<x>.md
@@ -125,17 +103,17 @@ freigabe: false
 <WAS erreicht werden soll.>
 
 # Akzeptanzkriterien
-- <messbare Bedingung 1>
+- <messbare Bedingung>
 
-# Testfälle (TDD)
-- <Testfall: Ausführung, erwartetes Ergebnis>
+# Prüfplan
+- <Test/Check: Ausführung, erwartetes Ergebnis>
 
 # Kontext
 <Relevanter Hintergrund, Verweise ins Bundle, betroffene Bereiche.>
 
 # Betroffene Dateien
-<Welche Dateien voraussichtlich geändert werden.>
+<Voraussichtlich geänderte Dateien.>
 
 # Ergebnisse
-<Vom Projektmanager gepflegt: Datum, Ergebnis, Befunde, offene Punkte.>
+<Datum, Ergebnis, Befunde, offene Punkte.>
 ```

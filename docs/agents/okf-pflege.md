@@ -28,14 +28,16 @@ Log-Formate, Feature-Liste, Dokumentationspflichten und Zuständigkeiten.
 - **User Stories** `wissen/projekt/user-stories/us-<n>-<slug>.md` mit `type: User Story`,
   `story_status`, `priority`; Index pflegen.
 
-## Dokumentationspflicht
+## Dokumentationspflicht (leichtgewichtig)
 
 - Zu jedem Feature in `wissen/features.md` gehören Feature-Datei, Aufgaben-Dateien und
   User-Story-Verweis.
-- Zu jeder Aufgabe gehören Ziel, Akzeptanzkriterien, Testfälle, Kontext und betroffene Dateien —
-  so, dass sie ohne Rückfrage abgearbeitet werden kann.
-- Nach Änderungen an `wissen/` die Links prüfen; QMD ist in RHCharting nicht eingerichtet, es
-  gilt `rg -n "<begriff>" wissen/` als Fallback (siehe
+- Zu jeder Aufgabe gehören Ziel, Akzeptanzkriterien, kurzer Prüfplan, Kontext und betroffene
+  Dateien — knapp, aber eigenständig abarbeitbar.
+- Kein Pflicht-Eintrag für jede Kleinigkeit: Entscheidungslog nur bei echten Weichenstellungen,
+  `log.md` und `features.md` bei Abschluss einer Aufgabe/Änderung. Links und Frontmatter
+  gültig halten.
+- QMD ist in RHCharting nicht eingerichtet; Suche über `rg -n "<begriff>" wissen/` (siehe
   [wissen-und-code-navigation.md](wissen-und-code-navigation.md)).
 
 ## Status und Phasen

@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-26: Entwicklungsprozess auf schlank und pragmatisch umgestellt
+
+- **Aufgabe:** keine Aufgabe (Projektleitung)
+- **Kontext:** Die Projektleitung möchte den Entwicklungsprozess so schlank wie möglich halten, ohne Qualität zu verlieren: Subagenten-Pflichten und striktes TDD kosten bei der direkten Zusammenarbeit mehr, als sie bringen.
+- **Entscheidung:** Der Projektmanager setzt direkt um und pflegt die Wissensbasis; Subagenten sind gezielt einsetzbare Helfer (Reviewer bei Sicherheits-/State-kritischen Änderungen oder vor Meilensteinen, Tester für aufwendige UI-/E2E-Szenarien, Planner bei großen/unklaren Features; Coder/Documenter meist entbehrlich). Teststrategie ist pragmatisch: Tests begleitend/test-first bei klaren Logik-Verträgen (Server-Logik, Bridge-Protokoll, Pine-Loop, PM-App/Tools), bei UI/Canvas/Explorativem kurzer Spike + Live-/Smoke-Check und danach Regressionstest für stabiles Verhalten. Verifikation = fokussierte Tests + Smoke-Check; volle PM-Suite nur bei Berührung von `app/`/`tools/` oder bei Bedarf. Statuswerte schlank (`offen` → `in Umsetzung` → `zur Abnahme` → `abgeschlossen`), `phase`/`aktuell` optional. Freigabe-Gate und OKF-Kernregeln bleiben.
+- **Begründung:** Weniger Zeremonie, kürzere Wege, Tests dort wo Fehler teuer oder wahrscheinlich sind; Qualität bleibt durch fokussierte Tests, Live-Checks, gezieltes Review und Freigabe-Gate erhalten.
+- **Auswirkung:** Angepasste Dateien: `AGENTS.md`, `wissen/projekt/phasen.md`, `docs/agents/aufgaben-lebenszyklus.md`, `docs/agents/okf-pflege.md`. Subagenten-Definitionen bleiben als Werkzeugkasten bestehen.
+
 ## 2026-12-26: Wissensbasis bereinigt und Regeln an RHCharting angepasst
 
 - **Aufgabe:** keine Aufgabe (Projektleitung)
