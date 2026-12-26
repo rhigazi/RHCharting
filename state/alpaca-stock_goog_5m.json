@@ -1,10 +1,44 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_goog_5m",
-  "updatedAt": "2026-12-26T03:50:55Z",
+  "updatedAt": "2026-12-26T05:49:29Z",
   "drawings": {
     "version": 3,
-    "drawings": []
+    "drawings": [
+      [
+        "趋势线",
+        [
+          1797422386769,
+          274.245
+        ],
+        [
+          1797871790852,
+          274.245
+        ],
+        {
+          "color": "down",
+          "style": "dashed",
+          "width": 2
+        }
+      ],
+      [
+        "文字",
+        [
+          1797357067468,
+          274.245
+        ],
+        [
+          1797357067468,
+          274.245
+        ],
+        "50 % · 274,25",
+        {
+          "color": "down",
+          "style": "solid",
+          "width": 1
+        }
+      ]
+    ]
   },
   "indicators": {
     "version": 1,
