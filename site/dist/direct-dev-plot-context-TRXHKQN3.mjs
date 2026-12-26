@@ -13,7 +13,9 @@ function openPlotMenu({ canvas, parent, x, y, price, formatPrice, actions, redra
   menu.className = "plot-context-menu";
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", "图表菜单");
-  const items = [["reset", "重置视图", "Alt+R"], ["alert", "在此价格设提醒", "Alt+A"], ["line", "在此价格添加水平线", "Alt+H"], ["copy", "复制价格 " + formatPrice(price), ""], ["settings", "外观设置…", ""]];
+  const items = [["reset", "重置视图", "Alt+R"], ["alert", "在此价格设提醒", "Alt+A"], ["line", "在此价格添加水平线", "Alt+H"]];
+  if (actions.duplicate) items.push(["duplicate", "复制对象", "Ctrl+D"]);
+  items.push(["copy", "复制价格 " + formatPrice(price), ""], ["settings", "外观设置…", ""]);
   let closed = false;
   const close = /* @__PURE__ */ __name((focus = true) => {
     if (closed) return;

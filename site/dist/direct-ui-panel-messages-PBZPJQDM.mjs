@@ -12,6 +12,8 @@ var e=`Net volume|Net volume|净成交量
 在此价格设提醒|Set alert at this price
 在此价格添加水平线|Add horizontal line here
 外观设置…|Appearance settings…
+复制对象|Duplicate object
+已复制标注|Drawing duplicated
 操作未完成，请重试|Action incomplete. Try again.
 取消并关闭|Cancel and close
 设置分类|Settings categories

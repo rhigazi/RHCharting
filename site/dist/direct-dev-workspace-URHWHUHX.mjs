@@ -2266,6 +2266,30 @@ function mountWorkspace({ root = document, body = document.body, embedded: useHo
     canvas.focus();
   }
   __name(deleteSelection, "deleteSelection");
+  function duplicateDrawing(index) {
+    const source = drawingBook.rows[index];
+    if (!source) return false;
+    let copy = null;
+    try {
+      prepareDrawingView?.();
+      const anchor = source[1];
+      if (drawingView && anchor && Number.isFinite(anchor[0]) && Number.isFinite(anchor[1])) {
+        const origin = { x: drawingView.x(anchor[0]), y: drawingView.y(anchor[1]) };
+        const target = { x: origin.x + 24, y: origin.y - 24 };
+        copy = drawingView.shift(source, 0, origin, target, false, false);
+      }
+    } catch { copy = null; }
+    if (!copy) copy = structuredClone(source);
+    const next = structuredClone(copy);
+    if (next[4] && next[4].locked) delete next[4].locked;
+    if (!drawingBook.edit(drawingBook.rows.length, next)) return false;
+    const created = drawingBook.rows.length - 1;
+    selectDrawing(created);
+    announce("已复制标注");
+    schedule();
+    return true;
+  }
+  __name(duplicateDrawing, "duplicateDrawing");
   const pointers = /* @__PURE__ */ new Map();
   let gesture = null;
   const metricNames = { TAKER: "主动买卖量", CVD: "本段累计成交量差", LIQUIDITY: "资金池流动性", OI: "未平仓量", FUNDING: "资金费率", LIQS: "多空强平量", LONG_SHORT: "账户多空比" };
@@ -4236,15 +4260,26 @@ function mountWorkspace({ root = document, body = document.body, embedded: useHo
     fx?.input("stop");
     contextMenu?.destroy();
     const request = ++contextRequest;
+    prepareDrawingView?.();
+    const hit = drawingBook.rows.length && drawingView ? findDrawing(drawingBook.rows, point, drawingView, 6) : null;
+    const duplicateIndex = hit ? hit.index : selectedDrawing;
+    if (hit) selectDrawing(hit.index);
     const m = true ? await import("./direct-dev-plot-context-TRXHKQN3.mjs") : { openPlotMenu };
     if (disposed || request !== contextRequest) return;
     contextMenu = m.openPlotMenu({ canvas, parent: plotStack, x: point.x, y: point.y, price: data[1], formatPrice, redraw: schedule, actions: { reset, alert: /* @__PURE__ */ __name((p) => alerts.createAt(p), "alert"), line: /* @__PURE__ */ __name((p) => {
       drawingBook.edit(drawingBook.rows.length, ["水平线", [data[0], p], [data[0], p]]);
       schedule();
-    }, "line"), settings: /* @__PURE__ */ __name(() => appearance.open(), "settings"), error: announce } });
+    }, "line"), duplicate: duplicateIndex >= 0 && drawingBook.rows[duplicateIndex] ? /* @__PURE__ */ __name(() => duplicateDrawing(duplicateIndex), "duplicate") : void 0, settings: /* @__PURE__ */ __name(() => appearance.open(), "settings"), error: announce } });
   };
   canvas.onkeydown = (event) => {
     const { key, shiftKey } = event;
+    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === "d") {
+      if (selectedDrawing >= 0) {
+        event.preventDefault();
+        duplicateDrawing(selectedDrawing);
+      }
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === "z") {
       event.preventDefault();
       stepDrawingHistory(shiftKey);
