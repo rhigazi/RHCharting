@@ -66,6 +66,17 @@
   .data-dialog .data-status.err { color: #fca5a5; }
   .data-dialog .data-summary { font-size: 12px; color: #8b95a7; }
   .data-dialog .data-log { margin: 0; max-height: 220px; overflow: auto; background: #0c1118; border: 1px solid #1c2431; border-radius: 8px; padding: 8px 10px; font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #aab4c5; white-space: pre-wrap; }
+  .storage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .storage-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #cbd5e1; }
+  .storage-field > span { font-size: 11.5px; text-transform: uppercase; letter-spacing: .4px; color: #8b95a7; }
+  .storage-field input[type=text], .storage-field input[type=password], .storage-field select, .storage-field textarea { background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; width: 100%; }
+  .storage-field textarea { min-height: 70px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+  .storage-check { display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px; color: #cbd5e1; cursor: pointer; }
+  .storage-check input { margin-top: 2px; }
+  .storage-section { border: 1px solid #1c2431; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .storage-section[hidden] { display: none; }
+  .storage-section h3 { margin: 0; font-size: 12.5px; color: #c7d0de; text-transform: uppercase; letter-spacing: .4px; }
+  .storage-note { margin: 0; font-size: 12px; color: #8b95a7; line-height: 1.45; }
 </style>
 </head>
 <body>
@@ -79,14 +90,15 @@
       <select id="dataset" class="btn" title="Geladenen Datensatz wechseln" aria-label="Datensatz"></select>
       <button type="button" class="btn" id="save-now" title="Workspace jetzt speichern">💾 Speichern</button>
       <button type="button" class="btn" id="vp-tool" aria-pressed="false" title="Range Volume Profile zwischen zwei Zeit-Ankern zeichnen">📊 Volume Profile</button>
-      <button type="button" class="btn" id="sync-github" title="Workspace-Zustand sofort nach GitHub pushen">☁ GitHub</button>
+      <button type="button" class="btn" id="sync-github" title="Konfigurierten Speicher jetzt synchronisieren">☁ Sync</button>
+      <button type="button" class="btn" id="storage-btn" title="Speicher-Backend konfigurieren (Lokal, GitHub, Google Drive)">⚙ Speicher</button>
       <button type="button" class="btn" id="data-btn" title="Ticker verwalten und fehlende OHLCV-Daten abrufen">⬇ Daten</button>
       <button type="button" class="btn" id="export-signals" title="Workspace als JSON herunterladen">↗ JSON</button>
       <button type="button" class="btn" id="import-signals" title="Workspace aus JSON laden">↙ JSON</button>
       <input type="file" id="import-file" accept=".json,application/json" hidden>
       <button type="button" class="btn" id="popout" hidden>↗ Eigenes Fenster</button>
       <span class="pill" id="pill-save">Workspace: lade …</span>
-      <span class="pill" id="pill-github">GitHub: –</span>
+      <span class="pill" id="pill-github">Speicher: –</span>
       <span class="pill" id="pill-data">Daten: –</span>
       <span class="pill" id="pill-lumen">Lumen: lade …</span>
       <span class="pill" id="pill-trades">Trades: –</span>
@@ -167,6 +179,85 @@
       </div>
       <div class="data-summary" id="data-summary"></div>
       <pre class="data-log" id="data-log" hidden></pre>
+    </div>
+  </dialog>
+
+  <dialog id="storage-dialog" class="data-dialog" aria-label="Speicher-Einstellungen">
+    <div class="dhead">
+      <h2>Speicher &amp; Sync</h2>
+      <button type="button" class="btn" id="storage-close">Schließen</button>
+    </div>
+    <div class="dbody">
+      <p class="storage-note">Diese Einstellungen gelten nur lokal für deine Installation (Datei <code>.rhcharting/storage.json</code>, nicht im Git-Repo). Andere Nutzer können das Repo klonen und unabhängig ihre eigenen Ziele konfigurieren.</p>
+      <div class="storage-grid">
+        <label class="storage-field"><span>Speicher-Backend</span>
+          <select id="storage-backend">
+            <option value="local">Lokal (nur dieser Rechner)</option>
+            <option value="github">GitHub-Repo</option>
+            <option value="gdrive">Google Drive</option>
+          </select>
+        </label>
+        <label class="storage-field"><span>Lokaler Ordner / Cache (gitignored)</span>
+          <input id="storage-local-dir" type="text" placeholder=".rhcharting/state" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <label class="storage-check"><input type="checkbox" id="storage-auto-sync"> Automatisch in das gewählte Ziel synchronisieren</label>
+
+      <section class="storage-section" id="storage-github-fields">
+        <h3>GitHub-Ziel</h3>
+        <div class="storage-grid">
+          <label class="storage-field"><span>Repo (owner/name)</span>
+            <input id="gh-repo" type="text" placeholder="z. B. meinname/meine-charts" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="storage-field"><span>Branch</span>
+            <input id="gh-branch" type="text" placeholder="main" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="storage-field"><span>Pfad im Repo</span>
+            <input id="gh-path" type="text" placeholder="state" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="storage-field"><span>Token-Datei (optional)</span>
+            <input id="gh-token-file" type="text" placeholder="z. B. .rhcharting/github_token" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+        <label class="storage-field"><span>Neues GitHub-Token (optional, wird nur lokal gespeichert)</span>
+          <input id="gh-token" type="password" placeholder="leer lassen, um bestehendes/ENV-Token zu behalten" autocomplete="new-password">
+        </label>
+        <p class="storage-note">Tokens werden nie zurück an den Browser gesendet. Alternativ <code>GITHUB_TOKEN</code>/<code>GH_TOKEN</code> setzen oder eine Token-Datei hinterlegen. Für ein anderes Repo wird empfohlen, ein eigenes Daten-Repo (z. B. <code>meinname/meine-charts</code>) zu verwenden.</p>
+      </section>
+
+      <section class="storage-section" id="storage-gdrive-fields" hidden>
+        <h3>Google Drive-Ziel</h3>
+        <div class="storage-grid">
+          <label class="storage-field"><span>Modus</span>
+            <select id="gd-mode">
+              <option value="mounted">Gemounteter Drive-Ordner (z. B. Colab)</option>
+              <option value="api">Drive-API mit Service-Account</option>
+            </select>
+          </label>
+          <label class="storage-field" id="gd-path-field"><span>Drive-Ordnerpfad</span>
+            <input id="gd-path" type="text" placeholder="/content/drive/MyDrive/RHCharting/state" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="storage-field" id="gd-folder-field" hidden><span>Drive-Ordner-ID</span>
+            <input id="gd-folder-id" type="text" placeholder="1AbC…" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="storage-field" id="gd-creds-file-field" hidden><span>Service-Account-JSON-Datei</span>
+            <input id="gd-credentials-file" type="text" placeholder=".rhcharting/gdrive_service_account.json" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+        <label class="storage-field" id="gd-creds-json-field" hidden><span>Service-Account-JSON hier einfügen (optional)</span>
+          <textarea id="gd-credentials-json" placeholder='{"type":"service_account", …}' spellcheck="false"></textarea>
+        </label>
+        <p class="storage-note">Gemounteter Ordner funktioniert direkt in Colab (<code>/content/drive/MyDrive/…</code>) oder mit der Google-Drive-Desktop-App. Für die API muss der Drive-Ordner mit dem Service-Account als Bearbeiter geteilt sein.</p>
+      </section>
+
+      <label class="storage-check"><input type="checkbox" id="storage-data-sync"> Datenabruf-Ergebnisse automatisch ins Git-Repo pushen (Opt-in; schreibt <code>cache/</code>, <code>site/datasets/</code>, <code>config/data.json</code>, <code>data/</code>, <code>results/</code> ins <code>origin/main</code>). Standardmäßig aus – nur für Repo-Besitzer aktivieren.</label>
+
+      <div class="data-actions">
+        <button type="button" class="btn" id="storage-save">💾 Speichern &amp; anwenden</button>
+        <button type="button" class="btn" id="storage-test">🔌 Verbindung testen</button>
+        <span class="data-status" id="storage-status"></span>
+      </div>
+      <div class="data-summary" id="storage-summary"></div>
     </div>
   </dialog>
 
@@ -274,14 +365,16 @@ function paintSave(text, ok = true) {
 function paintGithub(sync) {
   const el = $('pill-github'); if (!el) return;
   const s = sync || {};
+  const label = s.backend === 'github' ? 'GitHub' : s.backend === 'gdrive' ? 'Drive' : 'Speicher';
   el.classList.remove('ok', 'warn', 'err');
-  el.title = s.message || '';
-  if (!s.enabled || s.state === 'disabled') { el.textContent = 'GitHub: aus'; return; }
-  if (s.state === 'error') { el.textContent = 'GitHub: Fehler'; el.classList.add('err'); return; }
-  if (s.state === 'pending') { el.textContent = 'GitHub: ausstehend'; el.classList.add('warn'); return; }
-  if (s.state === 'syncing') { el.textContent = 'GitHub: synchronisiere …'; el.classList.add('warn'); return; }
+  el.title = [s.message, s.backendLabel, s.localDir].filter(Boolean).join(' · ');
+  if (!s.enabled || s.state === 'disabled') { el.textContent = label + ': aus'; return; }
+  if (s.state === 'error') { el.textContent = label + ': Fehler'; el.classList.add('err'); return; }
+  if (s.state === 'pending' || s.state === 'syncing') { el.textContent = label + ': synchronisiere …'; el.classList.add('warn'); return; }
+  if (s.state === 'paused') { el.textContent = label + ': manuell'; el.classList.add('warn'); return; }
+  if (s.backend === 'local') { el.textContent = 'Speicher: lokal'; el.classList.add('ok'); return; }
   const t = s.lastSync ? new Date(s.lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
-  el.textContent = t ? `GitHub: ✓ ${t}` : 'GitHub: bereit';
+  el.textContent = t ? `${label}: ✓ ${t}` : `${label}: bereit`;
   el.classList.add('ok');
 }
 function cachedWorkspace() {
@@ -732,6 +825,131 @@ $('data-fetch-btn').addEventListener('click', startDataFetchFromUI);
 fetchDataConfig().catch((e) => console.warn('[data] config', e));
 pollDataStatus().catch(() => {});
 if (dataJobState && dataJobState.state === 'running') startDataPolling();
+
+// ---------------------------------------------------------------- Speicher-Einstellungen (Lokal / GitHub / Google Drive)
+function setStorageStatus(text, isErr = false, isOk = false) {
+  const el = $('storage-status');
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('err', !!isErr);
+  el.style.color = isErr ? '#fca5a5' : isOk ? '#86efac' : '';
+}
+function updateStorageSections() {
+  const backend = $('storage-backend').value;
+  $('storage-github-fields').hidden = backend !== 'github';
+  $('storage-gdrive-fields').hidden = backend !== 'gdrive';
+  const mode = $('gd-mode').value;
+  $('gd-path-field').hidden = mode !== 'mounted';
+  $('gd-folder-field').hidden = mode !== 'api';
+  $('gd-creds-file-field').hidden = mode !== 'api';
+  $('gd-creds-json-field').hidden = mode !== 'api';
+}
+function fillStorageForm(cfg, status) {
+  const gh = cfg.github || {}, gd = cfg.gdrive || {};
+  $('storage-backend').value = cfg.backend || 'local';
+  $('storage-local-dir').value = cfg.localDir || '.rhcharting/state';
+  $('storage-auto-sync').checked = cfg.autoSync !== false;
+  $('gh-repo').value = gh.repo || '';
+  $('gh-branch').value = gh.branch || 'main';
+  $('gh-path').value = gh.path || 'state';
+  $('gh-token-file').value = gh.tokenFile || '';
+  $('gh-token').value = '';
+  $('gd-mode').value = gd.mode || 'mounted';
+  $('gd-path').value = gd.path || '';
+  $('gd-folder-id').value = gd.folderId || '';
+  $('gd-credentials-file').value = gd.credentialsFile || '';
+  $('gd-credentials-json').value = '';
+  $('storage-data-sync').checked = !!(cfg.dataSync && cfg.dataSync.enabled);
+  updateStorageSections();
+  const labels = { local: 'Lokal', github: 'GitHub', gdrive: 'Google Drive' };
+  const parts = [
+    `Aktiv: ${labels[cfg.backend] || cfg.backend}`,
+    status && status.localDir ? `Cache: ${status.localDir}` : '',
+    cfg.backend === 'github' ? `GitHub-Token: ${gh.tokenConfigured ? 'vorhanden' : 'fehlt'}` : '',
+    cfg.backend === 'gdrive' ? `Drive-Zugang: ${gd.credentialsConfigured || gd.mode === 'mounted' ? (gd.mode === 'mounted' ? 'Ordner' : 'vorhanden') : 'fehlt'}` : '',
+    status && status.message ? `Status: ${status.message}` : '',
+    status && status.configPath ? `Config: ${status.configPath}` : '',
+  ];
+  $('storage-summary').textContent = parts.filter(Boolean).join(' · ');
+}
+function readStorageForm() {
+  const gh = {
+    repo: $('gh-repo').value.trim(),
+    branch: $('gh-branch').value.trim() || 'main',
+    path: $('gh-path').value.trim() || 'state',
+    tokenFile: $('gh-token-file').value.trim(),
+  };
+  const token = $('gh-token').value.trim();
+  if (token) gh.token = token;
+  const gd = {
+    mode: $('gd-mode').value,
+    path: $('gd-path').value.trim(),
+    folderId: $('gd-folder-id').value.trim(),
+    credentialsFile: $('gd-credentials-file').value.trim(),
+  };
+  const credsJson = $('gd-credentials-json').value.trim();
+  if (credsJson) gd.credentialsJson = credsJson;
+  return {
+    backend: $('storage-backend').value,
+    localDir: $('storage-local-dir').value.trim() || '.rhcharting/state',
+    autoSync: $('storage-auto-sync').checked,
+    github: gh,
+    gdrive: gd,
+    dataSync: { enabled: $('storage-data-sync').checked },
+  };
+}
+async function openStorageDialog() {
+  const dlg = $('storage-dialog');
+  if (!dlg) return;
+  if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+  setStorageStatus('Lade Einstellungen …');
+  try {
+    const r = await fetch('/api/storage', { cache: 'no-store' });
+    const out = await r.json();
+    if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
+    fillStorageForm(out.config || {}, out.status || {});
+    setStorageStatus('Bereit', false, true);
+  } catch (e) {
+    setStorageStatus('Einstellungen konnten nicht geladen werden: ' + e.message, true);
+  }
+}
+$('storage-btn').addEventListener('click', openStorageDialog);
+$('storage-close').addEventListener('click', () => {
+  const d = $('storage-dialog');
+  if (d && typeof d.close === 'function') d.close(); else if (d) d.removeAttribute('open');
+});
+$('storage-backend').addEventListener('change', updateStorageSections);
+$('gd-mode').addEventListener('change', updateStorageSections);
+$('storage-save').addEventListener('click', async () => {
+  const payload = readStorageForm();
+  setStorageStatus('Speichere Einstellungen …');
+  try {
+    const r = await fetch('/api/storage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
+    fillStorageForm(out.config || {}, out.status || {});
+    setStorageStatus('Gespeichert und aktiv. Bei Backend-Wechsel ggf. Seite neu laden.', false, true);
+    if (out.status) paintGithub(out.status);
+    refreshSyncStatus();
+  } catch (e) {
+    setStorageStatus('Speichern fehlgeschlagen: ' + e.message, true);
+  }
+});
+$('storage-test').addEventListener('click', async () => {
+  setStorageStatus('Teste Verbindung …');
+  try {
+    const r = await fetch('/api/storage/test', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(readStorageForm()),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(out.error || out.message || ('HTTP ' + r.status));
+    setStorageStatus((out.ok ? '✓ ' : '✗ ') + (out.message || (out.ok ? 'OK' : 'Fehlgeschlagen')), !out.ok, !!out.ok);
+  } catch (e) {
+    setStorageStatus('✗ Test fehlgeschlagen: ' + e.message, true);
+  }
+});
 
 // ---------------------------------------------------------------- statische Karten/Tabellen (legacy Pine + generische Bundles)
 function escapeHtml(s) {

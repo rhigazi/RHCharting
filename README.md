@@ -85,14 +85,14 @@ Ein Bundle enthält OHLCV-Bars und optional `indicators` (z. B. Modell-/Policy-F
 Umschalter verfügbar und kann wie jeder andere Datensatz mit Zeichnungen, Volume-Profilen und
 Workspace-State analysiert werden.
 
-## Workspace-State & GitHub-Sync
+## Workspace-State & konfigurierbarer Speicher
 
 Beim Öffnen eines Datensatzes wird der Zustand vom Server geladen und nach jeder Änderung
 (Zeichnung, Indikator hinzufügen/entfernen/Parametern, Chart-Einstellungen, Volume-Profile)
 entprellt gespeichert:
 
 ```
-state/<dataset-id>.json
+<state>/<dataset-id>.json
 {
   "version": 1,
   "datasetId": "alpaca-stock_spcx_4h",
@@ -105,17 +105,39 @@ state/<dataset-id>.json
 }
 ```
 
-- `serve.py` schreibt die Datei atomar und committet/pusht `state/` nach einigen Sekunden automatisch
-  nach `origin/main` (`LUMEN_SYNC_DEBOUNCE`, Default 6 s).
-- Voraussetzung für den Push ist ein eingerichteter Git-Zugang, z. B. `gh auth setup-git`, oder ein Token in
-  `GITHUB_TOKEN`/`GH_TOKEN` bzw. `/tmp/opencode/github_token`.
-  In Colab kann das Token aus den Colab-Secrets in eine Datei geschrieben werden:
-  `from google.colab import userdata; open('/tmp/opencode/github_token','w').write(userdata.get('GITHUB_TOKEN'))`.
-- Deaktivieren: `LUMEN_AUTO_GITHUB_SYNC=0 python3 serve.py`; anderer State-Ordner: `STATE_DIR=...`.
-- Buttons im Header: **💾 Speichern** (sofort), **☁ GitHub** (sofortiger Sync), **↗ JSON / ↙ JSON**
-  (kompletter Workspace als Sicherung exportieren/importieren).
-- Hinweis: Das Repo ist öffentlich — die State-Dateien mit Zeichnungen/Profilen sind damit ebenfalls sichtbar.
-- Alte `annotations/<id>.json`-Dateien werden beim ersten Laden automatisch nach `state/` migriert.
+### Speicher-Backends (pro Installation konfigurierbar)
+
+In der App oben **⚙ Speicher** öffnen. Die Einstellungen landen nur lokal in
+`.rhcharting/storage.json` (per `.gitignore` ausgeschlossen) und werden **nicht** ins Repo
+committet. Andere Personen können das Repo klonen und unabhängig ihr eigenes Ziel wählen:
+
+- **Lokal (Default):** speichert in `.rhcharting/state/` (gitignored). Ein frischer Klon pusht
+  standardmäßig nirgendwohin; das mitgelieferte `state/` dient nur als Startdaten/Seed.
+- **GitHub-Repo:** beliebiges `owner/repo`, Branch und Pfad (z. B. eigenes Daten-Repo) über die
+  GitHub Contents-API. Token optional in der UI (wird lokal in `.rhcharting/github_token` mit
+  Rechten `0600` gespeichert und nie zurückgesendet) oder über `GITHUB_TOKEN`/`GH_TOKEN`/Token-Datei.
+  Unser Betrieb nutzt die lokale Konfiguration `.rhcharting/storage.json` mit
+  `rhigazi/RHCharting@main` / `state`.
+- **Google Drive:** entweder gemounteter Ordner (Colab: `/content/drive/MyDrive/…`) oder Drive-API
+  mit Service-Account-JSON (Ordner mit dem Service-Account als Bearbeiter teilen). Benötigt für die
+  API `google-api-python-client` + `google-auth` (in Colab vorhanden).
+
+Weitere Hinweise:
+
+- Der frühere automatische GitHub-Push von `state/` per lokalem Git ist durch die Storage-Schicht
+  ersetzt; `/api/sync/status` und **☁ Sync** beziehen sich auf das konfigurierte Backend.
+- **Datensync** (`cache/`, `site/datasets/`, `config/data.json`, `data/`, `results/` nach `origin/main`)
+  ist standardmäßig **aus** und muss in den Speicher-Einstellungen explizit aktiviert werden
+  (Opt-in nur für Repo-Besitzer). Unsere Instanz hat es lokal aktiviert.
+- Environment-Overrides: `RHCHARTING_STORAGE_BACKEND`, `RHCHARTING_LOCAL_DIR`,
+  `RHCHARTING_AUTO_SYNC`, `RHCHARTING_GITHUB_REPO`, `RHCHARTING_GITHUB_BRANCH`,
+  `RHCHARTING_GITHUB_PATH`, `RHCHARTING_GITHUB_TOKEN_FILE`, `RHCHARTING_GDRIVE_MODE`,
+  `RHCHARTING_GDRIVE_PATH`, `RHCHARTING_GDRIVE_FOLDER_ID`, `RHCHARTING_GDRIVE_CREDENTIALS`,
+  `RHCHARTING_DATA_SYNC`; abweichende Konfigurationsdatei: `RHCHARTING_STORAGE_CONFIG`.
+- Buttons im Header: **💾 Speichern** (sofort), **☁ Sync** (sofortiger Sync ins konfigurierte Ziel),
+  **↗ JSON / ↙ JSON** (kompletter Workspace als Sicherung exportieren/importieren).
+- Hinweis: Das Repo ist öffentlich — committete State-Dateien mit Zeichnungen/Profilen sind sichtbar.
+- Alte `annotations/<id>.json`-Dateien werden beim ersten Laden automatisch in den State-Speicher migriert.
 
 ## Volume Profile
 

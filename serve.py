@@ -33,10 +33,12 @@ from datetime import datetime, timezone
 
 from bundle_io import write_dataset as write_bundle_dataset
 import data_service
+import storage
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(BASE, "site")
-STATE_DIR = os.environ.get("STATE_DIR") or os.path.join(BASE, "state")
+STORAGE = storage.StorageManager(BASE)
+STATE_DIR = STORAGE.local_dir
 PORT = int(os.environ.get("LUMEN_PINE_PORT", "8765"))
 MAX_BODY = 8 * 1024 * 1024
 MAX_BUNDLE_BODY = 64 * 1024 * 1024
@@ -50,7 +52,7 @@ def now_iso():
 
 
 def state_file(ident):
-    return os.path.join(STATE_DIR, ident + ".json")
+    return STORAGE.local_path(ident + ".json")
 
 
 def annotations_dir():
@@ -64,7 +66,7 @@ def annotations_dir():
 
 
 def global_lines_file():
-    return os.path.join(STATE_DIR, "_global_lines.json")
+    return STORAGE.local_path("_global_lines.json")
 
 
 def clean_global_lines(data):
@@ -91,27 +93,21 @@ def clean_global_lines(data):
 
 def load_global_lines():
     with STATE_LOCK:
-        path = global_lines_file()
-        if os.path.exists(path):
-            try:
-                with open(path, encoding="utf-8") as f:
-                    data = json.load(f)
-                return {"version": 1, "updatedAt": data.get("updatedAt"), "lines": clean_global_lines(data)}
-            except Exception:
-                pass
+        data = STORAGE.read_json("_global_lines.json")
+        if isinstance(data, dict):
+            return {"version": 1, "updatedAt": data.get("updatedAt"), "lines": clean_global_lines(data)}
     return {"version": 1, "updatedAt": None, "lines": []}
 
 
 def save_global_lines(data):
     out = {"version": 1, "updatedAt": now_iso(), "lines": clean_global_lines(data)}
     with STATE_LOCK:
-        _atomic_write(global_lines_file(), out)
-    SYNCER.schedule("_global_lines")
+        STORAGE.write_json("_global_lines.json", out)
     return out
 
 
 def rsi_lines_file():
-    return os.path.join(STATE_DIR, "_rsi_lines.json")
+    return STORAGE.local_path("_rsi_lines.json")
 
 
 RSI_LINE_DEFAULTS = [{"id": "rsi-high", "value": 56.38}, {"id": "rsi-low", "value": 40.33}]
@@ -138,22 +134,16 @@ def clean_rsi_lines(data):
 
 def load_rsi_lines():
     with STATE_LOCK:
-        path = rsi_lines_file()
-        if os.path.exists(path):
-            try:
-                with open(path, encoding="utf-8") as f:
-                    data = json.load(f)
-                return {"version": 1, "updatedAt": data.get("updatedAt"), "lines": clean_rsi_lines(data)}
-            except Exception:
-                pass
+        data = STORAGE.read_json("_rsi_lines.json")
+        if isinstance(data, dict):
+            return {"version": 1, "updatedAt": data.get("updatedAt"), "lines": clean_rsi_lines(data)}
     return {"version": 1, "updatedAt": None, "lines": [dict(x) for x in RSI_LINE_DEFAULTS]}
 
 
 def save_rsi_lines(data):
     out = {"version": 1, "updatedAt": now_iso(), "lines": clean_rsi_lines(data)}
     with STATE_LOCK:
-        _atomic_write(rsi_lines_file(), out)
-    SYNCER.schedule("_rsi_lines")
+        STORAGE.write_json("_rsi_lines.json", out)
     return out
 
 
@@ -222,18 +212,12 @@ def _atomic_write(path, obj):
 
 def load_state(ident):
     with STATE_LOCK:
-        path = state_file(ident)
-        if os.path.exists(path):
-            try:
-                with open(path, encoding="utf-8") as f:
-                    data = json.load(f)
-                if isinstance(data, dict):
-                    base = blank_state(ident)
-                    base.update(data)
-                    base["datasetId"] = ident
-                    return base
-            except Exception:
-                pass
+        data = STORAGE.read_json(ident + ".json")
+        if isinstance(data, dict):
+            base = blank_state(ident)
+            base.update(data)
+            base["datasetId"] = ident
+            return base
         legacy = os.path.join(annotations_dir(), ident + ".json")
         if os.path.exists(legacy):
             try:
@@ -245,8 +229,7 @@ def load_state(ident):
                     s["drawings"] = {"version": 3, "drawings": drawings}
                     s["updatedAt"] = now_iso()
                     try:
-                        _atomic_write(state_file(ident), s)
-                        SYNCER.schedule(ident)
+                        STORAGE.write_json(ident + ".json", s)
                     except Exception:
                         pass
                     return s
@@ -301,7 +284,7 @@ class GithubSyncer:
         return env
 
     def enabled(self, refresh=False):
-        if not AUTO_SYNC:
+        if not AUTO_SYNC or not STORAGE.data_sync_enabled():
             return False
         if self._enabled is not None and not refresh:
             return self._enabled
@@ -320,7 +303,8 @@ class GithubSyncer:
             if self.status.get("state") == "disabled":
                 self.status.update({"enabled": True, "state": "idle", "message": "bereit"})
         else:
-            self.status.update({"enabled": False, "state": "disabled", "message": "Git-Sync deaktiviert"})
+            self.status.update({"enabled": False, "state": "disabled",
+                                "message": "Datensync deaktiviert (Opt-in in Speicher-Einstellungen)"})
         st = dict(self.status)
         st["debounceSec"] = SYNC_DEBOUNCE
         return st
@@ -519,28 +503,38 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if path == "/api/data/status":
             try:
                 snap = data_service.job_snapshot()
-                snap.update({"ok": True, "sync": SYNCER.info()})
+                snap.update({"ok": True, "sync": STORAGE.info()})
                 return self._json(200, snap)
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/storage":
+            try:
+                return self._json(200, {
+                    "ok": True,
+                    "config": STORAGE.public_config(),
+                    "status": STORAGE.info(),
+                    "backends": list(storage.BACKENDS),
+                    "labels": storage.BACKEND_LABELS,
+                })
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/sync/status":
-            return self._json(200, SYNCER.info())
+            return self._json(200, STORAGE.info())
         if path == "/api/drawings":
             items = []
-            if os.path.isdir(STATE_DIR):
-                for f in sorted(os.listdir(STATE_DIR)):
-                    if not f.endswith(".json"):
-                        continue
-                    p = os.path.join(STATE_DIR, f)
-                    try:
-                        data = json.load(open(p, encoding="utf-8"))
-                        items.append({"id": f[:-5], "count": len(data.get("drawings", {}).get("drawings", [])),
-                                      "savedAt": data.get("updatedAt") or datetime.fromtimestamp(
-                                          os.path.getmtime(p), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                      "dir": STATE_DIR})
-                    except Exception:
-                        pass
-            return self._json(200, {"dir": STATE_DIR, "items": items})
+            for f in STORAGE.list_local_names():
+                p = STORAGE.read_local_direct(f)
+                if not p:
+                    continue
+                try:
+                    data = json.load(open(p, encoding="utf-8"))
+                    items.append({"id": f[:-5], "count": len(data.get("drawings", {}).get("drawings", [])),
+                                  "savedAt": data.get("updatedAt") or datetime.fromtimestamp(
+                                      os.path.getmtime(p), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                  "dir": os.path.dirname(p)})
+                except Exception:
+                    pass
+            return self._json(200, {"dir": STORAGE.local_dir, "items": items})
         ident = self._id(path, "/api/state")
         if ident:
             return self._json(200, load_state(ident))
@@ -583,7 +577,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 data = self._read_json()
                 out = save_rsi_lines(data)
-                return self._json(200, {"ok": True, **out, "sync": SYNCER.info()})
+                return self._json(200, {"ok": True, **out, "sync": STORAGE.info()})
             except OverflowError as e:
                 return self._json(413, {"ok": False, "error": str(e)})
             except ValueError as e:
@@ -594,13 +588,37 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 data = self._read_json()
                 out = save_global_lines(data)
-                return self._json(200, {"ok": True, **out, "sync": SYNCER.info()})
+                return self._json(200, {"ok": True, **out, "sync": STORAGE.info()})
             except OverflowError as e:
                 return self._json(413, {"ok": False, "error": str(e)})
             except ValueError as e:
                 return self._json(400, {"ok": False, "error": str(e)})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/storage":
+            try:
+                data = self._read_json()
+                STORAGE.save_config(data)
+                SYNCER._enabled = None
+                return self._json(200, {
+                    "ok": True,
+                    "config": STORAGE.public_config(),
+                    "status": STORAGE.info(),
+                })
+            except (ValueError, OverflowError) as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/storage/test":
+            try:
+                try:
+                    data = self._read_json()
+                except Exception:
+                    data = None
+                out = STORAGE.test_config(data if isinstance(data, dict) and data else None)
+                return self._json(200, out)
+            except Exception as e:
+                return self._json(500, {"ok": False, "message": str(e)})
         if path == "/api/import/bundle":
             try:
                 bundle = self._read_json(max_bytes=MAX_BUNDLE_BODY)
@@ -618,7 +636,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     self._read_json()
                 except Exception:
                     pass
-                res = SYNCER.sync_now()
+                res = STORAGE.sync_now()
                 return self._json(200, {"ok": res.get("state") != "error", "sync": res})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
@@ -628,13 +646,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 data = self._read_json()
                 out = sanitize_state(data, ident)
                 with STATE_LOCK:
-                    _atomic_write(state_file(ident), out)
-                SYNCER.schedule(ident)
+                    STORAGE.write_json(ident + ".json", out)
                 return self._json(200, {
                     "ok": True, "dataset": ident, "updatedAt": out["updatedAt"],
                     "count": len(out["drawings"]["drawings"]),
                     "volumeProfiles": len(out["volumeProfiles"]),
-                    "sync": SYNCER.info(),
+                    "sync": STORAGE.info(),
                 })
             except OverflowError as e:
                 return self._json(413, {"ok": False, "error": str(e)})
@@ -654,10 +671,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     cur["datasetId"] = ident
                     cur["updatedAt"] = now_iso()
                     cur["drawings"] = {"version": 3, "drawings": data["drawings"][:5000]}
-                    _atomic_write(state_file(ident), cur)
-                SYNCER.schedule(ident)
+                    STORAGE.write_json(ident + ".json", cur)
                 return self._json(200, {"ok": True, "count": len(cur["drawings"]["drawings"]),
-                                        "dataset": ident, "dir": STATE_DIR, "sync": SYNCER.info()})
+                                        "dataset": ident, "dir": STORAGE.local_dir, "sync": STORAGE.info()})
             except OverflowError as e:
                 return self._json(413, {"ok": False, "error": str(e)})
             except ValueError as e:
@@ -669,8 +685,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     socketserver.ThreadingTCPServer.allow_reuse_address = True
-    os.makedirs(STATE_DIR, exist_ok=True)
-    print(f"serving {ROOT} on 0.0.0.0:{PORT} | state -> {STATE_DIR} | "
-          f"github-sync={'on' if SYNCER.enabled() else 'off'}", flush=True)
+    os.makedirs(STORAGE.local_dir, exist_ok=True)
+    info = STORAGE.info()
+    print(f"serving {ROOT} on 0.0.0.0:{PORT} | state -> {STORAGE.local_dir} | "
+          f"storage={info.get('backend')} ({info.get('backendLabel')}) · "
+          f"auto-sync={'on' if info.get('autoSync') else 'off'}", flush=True)
     with socketserver.ThreadingTCPServer(("0.0.0.0", PORT), functools.partial(Handler, directory=ROOT)) as httpd:
         httpd.serve_forever()

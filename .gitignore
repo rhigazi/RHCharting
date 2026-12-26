@@ -10,6 +10,7 @@ node_modules/
 .cache/
 .env
 .env.*
+.rhcharting/
 
 # Temporäre Dateien
 *.tmp
