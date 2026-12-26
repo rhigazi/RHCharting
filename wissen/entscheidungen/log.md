@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-26: Wissensbasis bereinigt und Regeln an RHCharting angepasst
+
+- **Aufgabe:** keine Aufgabe (Projektleitung)
+- **Kontext:** Nach der PM-Integration war die Feature-Ansicht der App wegen eines Formatfehlers in `wissen/features.md` nicht lesbar (Top-Level-Bullet muss mit Feature-Link beginnen, Status/ Priorität in Fettschrift, Aufgaben als Unterpunkte). Außerdem stammten die Regeldateien unverändert aus `/content/pmTool` und verwiesen auf das Dev-Repo, Master-/Worker-Sessions, QMD/Graphify, Telegram und eine nicht vorhandene Spiegelstruktur.
+- **Entscheidung:** `features.md` wurde auf das von der PM-App erwartete Format umgestellt; die Wissensbasis wurde per Skript auf Frontmatter, Links, Aufgabenfelder und Entscheidungslog-Schema geprüft. Die Regeldateien (`AGENTS.md`, `docs/agents/*.md`, `app/AGENTS.md`, `tools/AGENTS.md`, `.opencode/agents/*.md`) wurden auf den schlanken RHCharting-Modus angepasst: installierte Dateien sind maßgeblich, keine Spiegelpflicht, QMD/Graphify/Telegram/Sessions optional, `rg` als Such-Fallback, RHCharting-spezifische Pfade und Befehle ergänzt.
+- **Begründung:** Die Wissensbasis muss für Mensch und App eindeutig lesbar sein; Regeln, die auf nicht vorhandene Strukturen oder Pflichtprozesse verweisen, erzeugen nur Reibung. Freigabe-Gate, OKF-Pflege und TDD bleiben erhalten.
+- **Auswirkung:** Betroffene Dateien: `wissen/features.md`, `AGENTS.md`, `docs/agents/aufgaben-lebenszyklus.md`, `docs/agents/tagesstart-sessions.md`, `docs/agents/okf-pflege.md`, `docs/agents/verteilung-und-spiegel.md`, `docs/agents/wissen-und-code-navigation.md`, `app/AGENTS.md`, `tools/AGENTS.md`, `.opencode/agents/*.md`, `opencode.jsonc`. Die PM-App-Ansichten (Übersicht, Aufgaben, Features) funktionieren mit der Wissensbasis.
+
 ## 2026-12-26: Architektur der Agent-Integration festgelegt
 
 - **Aufgabe:** [A1: Live-Chart-Bridge und chartctl](/aufgaben/a1-live-chart-bridge.md)

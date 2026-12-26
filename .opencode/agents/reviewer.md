@@ -22,7 +22,8 @@ Du bist der Review-Subagent. Du prüfst Code und Änderungen, änderst aber selb
 - Regressionsrisiken: Was könnte durch die Änderung kaputtgehen?
 - Stil: Weicht die Änderung vom bestehenden Projektstil ab?
 - Testabdeckung: Sind die TDD-Testfälle der Aufgabe umgesetzt und sinnvoll?
-- Sicherheit: Umgang mit sensiblen Daten, Eingabevalidierung, Fehlerbehandlung.
+- Sicherheit: Umgang mit sensiblen Daten, Eingabevalidierung, Fehlerbehandlung — in RHCharting besonders: exakte Origin-Prüfung der Agent-Bridge, Token-Schutz der Agent-API, Read-only-Gate, keine Secrets in Ausgaben.
+- RHCharting-Kontext: Chart-Server `serve.py`, Frontend `site/index.html`/`site/*.mjs`, Pine-Pipeline `pine/`/`results/`, PM-App `app/`; bestehende PM-Tests dürfen nicht brechen.
 
 ## Ausgabe
 

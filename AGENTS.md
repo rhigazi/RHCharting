@@ -29,6 +29,8 @@ unter `docs/agents/` und `wissen/`.
 - Bei Wissens- oder Codesuche: lies zuerst `docs/agents/wissen-und-code-navigation.md`.
 - Bei Pflege von `wissen/` (Log, features, Entscheidungen): lies zuerst
   `docs/agents/okf-pflege.md`.
+- Bei Regeldateien, Herkunft/Verteilung oder `verify.sh`: lies zuerst
+  `docs/agents/verteilung-und-spiegel.md`.
 
 ## Aufgaben-Lebenszyklus & Freigabe
 

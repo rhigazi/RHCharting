@@ -1,6 +1,6 @@
 ---
 type: User Story
-title: US-3: Eingebetteter Dialog im Chart-Tool
+title: "US-3: Eingebetteter Dialog im Chart-Tool"
 description: Der Chat mit dem Agenten ist direkt im Chart-Tool möglich, inklusive Kontext und Berechtigungen.
 story_status: offen
 priority: mittel

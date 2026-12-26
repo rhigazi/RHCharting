@@ -1,30 +1,35 @@
 # Wissen & Code-Navigation
 
-Zweck: Zwei getrennte Suchwege — QMD für `wissen/`, Graphify für den Programmiercode; ohne Index gilt `rg` als Fallback.
+Zweck: Gezielt suchen statt ganze Bäume lesen — getrennte Wege für Projektwissen (`wissen/`)
+und Programmiercode. QMD und Graphify sind in RHCharting derzeit **nicht installiert**; `rg`
+ist der Standard-Fallback.
 
-## Wissen: QMD
+## Wissen: `wissen/`
 
-- Einstieg über den Skill `qmd-wissenssuche` oder den Wrapper `python3 tools/qmd_wissen.py`.
-- `suche "..."` findet exakte Begriffe; `frage $'intent: ...\nlex: ...\nvec: ...'` beantwortet Konzeptfragen.
-- Nur die Treffer mit `hole` öffnen (`mehr` liefert den Rest eines Treffers) — nicht ganze Bäume unter `wissen/` lesen.
-- Index pflegen: `update` genügt für Textänderungen, `aktualisieren` ergänzt die Embeddings. Vor `suche`/`frage` geschieht das automatisch, sobald sich `wissen/` geändert hat; `--kein-update` bzw. `QMD_AUTO_UPDATE=0` schaltet es ab.
-- Fehlt QMD, `rg` als Fallback nutzen (`rg -n "<begriff>" wissen/`) und die Installation mit `bash tools/qmd_setup.sh .` nachholen.
+- Zuerst die Übersicht [wissen/index.md](../../wissen/index.md) lesen und den Links zu
+  Features, Aufgaben, Entscheidungen und Projektkonzept folgen.
+- Gezielt suchen: `rg -n "<begriff>" wissen/`; nur Treffer öffnen, nicht alle Dateien lesen.
+- Für die PM-App relevante Struktur: `wissen/features.md` (Format siehe
+  [okf-pflege.md](okf-pflege.md)), `wissen/aufgaben/index.md`,
+  `wissen/entscheidungen/log.md`.
+- Optional (später nachrüstbar): QMD über `bash tools/qmd_setup.sh .` und Skill
+  `qmd-wissenssuche` (`python3 tools/qmd_wissen.py suche|frage|hole|…`).
 
-## Code: Graphify
+## Code
 
-Voraussetzung ist ein vorhandener Graph `graphify-out/graph.json`. Einstieg ist `graphify query "<frage>"` für Architektur- und „wo passiert X?“-Fragen; danach gezielt weiter:
-
-| Befehl | Zweck |
-|---|---|
-| `graphify def <symbol>` | Definition mit `file:line` |
-| `graphify callers` / `graphify importers` | Aufrufer bzw. Importeure |
-| `graphify outline <datei>` | Symbole einer Datei statt Volltext |
-| `graphify path "A" "B"` / `graphify explain "X"` | Verbindungen bzw. Erklärung eines Knotens |
-
-- Mehrdeutige Symbole mit `FILE:NAME` eingrenzen; in `definitions/` und im Spiegel heißen Symbole gleich — maßgeblich ist der Pfad unter `definitions/`.
-- Nach Code-Änderungen `graphify update .` (inkrementell, AST-only) bzw. `bash tools/graphify_setup.sh . --update`.
-- Fehlt der Graph, baut ihn `bash tools/graphify_setup.sh .`; `setup.sh` und `start.sh` erledigen das beim Setup und Start automatisch.
+- Gezielt suchen mit `rg` (`rg -n "<begriff>" serve.py site app tools`), danach die Treffer
+  lesen. Einstiegspunkte für RHCharting: `serve.py` (Server), `site/index.html` (Chart-Mount),
+  `site/*.mjs` (Plugins), `build_data.py`/`batch_stocks.py` (Pine/Datasets),
+  `pine/*.pine` (Strategien).
+- Wichtige Befehle: Chart-Server `python3 serve.py`; PM-App
+  `PORT=5000 BUNDLE_ROOT=/content/RHCharting/wissen python3 app/server.py`; PM-Tests
+  `python3 -m pytest app/tests/ tools/tests/ -q`; neue Agent-Tests unter `tests/`.
+- Optional (später nachrüstbar): Graphify (`graphify-out/graph.json`, `graphify query`,
+  `graphify def`, `graphify callers`, `graphify outline`, `graphify update .`) über
+  `bash tools/graphify_setup.sh .`; Skill `.opencode/skills/graphify/`. Fehlt der Graph, gilt
+  der `rg`-Fallback.
 
 ## Abgrenzung
 
-Graphify beantwortet Fragen zum Programmiercode, QMD die zum Projektwissen; fehlen Graph oder CLI, greift `rg -n "<begriff>"` als Fallback. Details im Skill `.opencode/skills/graphify/` und in `README.md`.
+`rg` auf `wissen/` für Projektwissen, `rg` auf den Code für Implementierungsfragen. QMD und
+Graphify sind optionale Beschleuniger, keine Pflicht.

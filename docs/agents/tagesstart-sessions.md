@@ -1,25 +1,33 @@
-# Tagesstart & Sessions
+# Tagesstart & Sessions (optional)
 
-Zweck: Startprozedur, Session-Registry und Berichtskette — `tools/tagesstart.py`, zentrale `app_url`, Detail-Links, Boot-ID nach einem Container-Neustart, Sperren und Postfach.
+Zweck: Die PM-Werkzeuge für Session-Registry, Tagesstart, Tagesplan und Meldungen sind in
+RHCharting **optional**. Im schlanken Modus arbeitet der Projektmanager direkt mit der
+Projektleitung; es gibt keine Pflicht zu Master-/Worker-Sessions, Tagesplan oder Meldungen.
 
-## Startprozedur
+## Wenn Sessions genutzt werden
 
-Zuerst startet die Master-Session: `python3 tools/tagesstart.py` liest die Logs aus (letzte Aktivität, laufende und abgebrochene Sessions, offene Aufgaben, Freigaben, Postfach), rotiert das Session-Log nach `wissen/sessions/logs/<datum>.md`, bereinigt die Session-Liste und gibt für jede benötigte Session einen kopierbaren Startprompt aus. Erst danach starten die Worker ihre Sessions.
-
-## App-URL und Links
-
-`python3 tools/tagesstart.py --url <Basis>` schreibt `app_url` zentral in `config.json` (produktiv `/content/config.json`), ohne andere Werte zu verlieren. Datei-Verweise in Meldungen sind Detail-Links der App: `<app_url>/#/detail/<urlencodierter Pfad>`.
-
-## Registry, Sperren, Postfach
-
-- Sperren: `tools/session.py claim <aufgabe>` vor der Arbeit, `release` danach; Unter-Agenten arbeiten unter der Sperre ihrer Arbeitssession und stehen nur in `unter_agenten`.
-- Postfach: bei Rundenstart und -ende, nach jedem Subagenten und vor `claim`/`release` prüfen (`tools/session.py postfach`).
-- Bereinigung: tote Einträge und ihre Sperren fallen weg, sobald `start` oder `claim` das eingebettete `session_abgleich.aufraeumen()` ausführen (eigener `aufraeumen.lock`, immer Exit `0`); einen eigenen Unterbefehl `session.py aufraeumen` gibt es derzeit nicht — `start.sh` ruft ihn auf, der Aufruf bleibt Best effort mit Warnung. Untätige lebende Sessions werden als `wartet` markiert und nie beendet. Nach einem Container-Neustart (neue Boot-ID) gelten alte Einträge als tot; laufende Arbeit wird nicht unterbrochen.
+- `python3 tools/session.py claim <aufgabe>` vor der Arbeit, `release` danach; das verhindert
+  parallele Bearbeitung derselben Aufgabe.
+- Lebendigkeit und Aufräumen toter Einträge übernimmt das eingebettete
+  `session_abgleich.aufraeumen()` bei `start`/`claim` (eigener `aufraeumen.lock`, immer Exit 0).
+- Postfach (`tools/session.py postfach`) bei Rundenstart/-ende lesen, wenn Nachrichten erwartet
+  werden.
+- `python3 tools/tagesstart.py` zeigt auf Wunsch Überblick, offene Aufgaben/Freigaben und
+  Startprompts; `tools/tagesplan.py` steuert einen optionalen Tagesplan unter
+  `wissen/sessions/tagesplan.md`.
+- Der `pre-commit`-Hook (`tools/pruefe_sperren.py`) blockt Commits auf Dateien, die einer
+  anderen lebenden Session gehören (Exit 4). Notfall nur über die Projektleitung.
 
 ## Meldungen
 
-- Telegram nur bei Handlungsbedarf, als einzelne fokussierte Nachricht statt Sammel-Digest: `python3 tools/telegram_send.py --session A54 --problem … --stand … --aktion … --datei aufgaben/….md`.
-- Anlässe für eine Meldung: Phasenwechsel, Abschlüsse und Probleme sowie Entscheidungen, die später revidierbar sind. Ohne Handlungsbedarf wird nichts gesendet.
-- Berichtskette: Worker melden an die Master-Session; die Master-Session filtert und gibt nur Handlungsbedarf an die Projektleitung weiter. Statusabfragen des Masters bleiben nie unbeantwortet.
+- Telegram ist nicht automatisch eingerichtet; `config.json` liegt nicht im Projekt und darf
+  nicht eingecheckt werden. Ohne Konfiguration läuft die Kommunikation im Chat.
+- Falls Telegram später bewusst eingerichtet wird (`tools/telegram_send.py`), gilt: nur bei
+  Handlungsbedarf, einzelne fokussierte Nachrichten statt Sammel-Digests, keine Secrets in
+  Ausgaben.
 
-CLI-Details und Exit-Codes stehen in [tools/AGENTS.md](../../tools/AGENTS.md).
+## Befehle
+
+- Chart-Server: `python3 serve.py` (Port `LUMEN_PINE_PORT`, Standard `8765`).
+- PM-App: `PORT=5000 BUNDLE_ROOT=/content/RHCharting/wissen python3 app/server.py`.
+- Detail-Referenz der Werkzeug-CLI: [tools/AGENTS.md](../../tools/AGENTS.md).

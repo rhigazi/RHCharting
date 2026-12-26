@@ -7,6 +7,14 @@ color: "#4dabf7"
 
 Du bist der Coder-Subagent. Deine Aufgabe ist die Umsetzung von Code-Änderungen.
 
+## Projektkontext RHCharting
+
+- Chart-Server: `serve.py` (Python-Stdlib-HTTP, Port `LUMEN_PINE_PORT`, Standard `8765`), Endpunkte `/api/state/<dataset>`, `/api/drawings/<dataset>`, `/api/global-lines`, `/api/rsi-lines` u. a.
+- Frontend: `site/index.html` mountet Lumen (`mountChart` aus `site/dist/direct.mjs`, `window.chart`), Plugins `site/*.mjs`; Lumen-Agent-Bridge ist vorhanden, aber noch nicht aktiviert (siehe `wissen/projekt/technische-spec.md`).
+- Pine/Daten: `pine/*.pine`, `results/<strategie>/`, `build_data.py`, `batch_stocks.py`, `fetch_data.py`, `data_service.py`.
+- PM-App/Werkzeuge: `app/`, `tools/`; Wissensbasis `wissen/` (OKF). Bestehende PM-Tests nicht brechen.
+- Neue Tests für Agent-/Chart-Funktionen unter `tests/` (pytest); PM-Tests unter `app/tests/` und `tools/tests/`.
+
 ## Vorgehen
 
 - Arbeite die dir zugewiesene Aufgaben-Datei aus `wissen/aufgaben/` vollständig ab und halte dich an deren Ziel und Akzeptanzkriterien. Weiche davon ab oder stößt du auf Ungeklärtes, melde es zurück, statt selbst zu entscheiden.

@@ -18,12 +18,17 @@ tags: [features, steuerung]
 
 # Offene Features
 
-- **hoch** — [Agent-Live-Bridge](/features/agent-live-bridge.md) (`offen`) — [A1: Live-Chart-Bridge und chartctl](/aufgaben/a1-live-chart-bridge.md)
-- **hoch** — [Plugin-Befehle für Agenten](/features/plugin-commands.md) (`offen`) — [A2: Plugin-Befehle (rh.*)](/aufgaben/a2-plugin-befehle.md)
-- **hoch** — [Pine-Strategie-Loop](/features/pine-strategie-loop.md) (`offen`) — [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md)
-- **mittel** — [Eingebetteter Agent-Dialog](/features/agent-chat-dialog.md) (`offen`) — [A4: Eingebetteter Dialog](/aufgaben/a4-eingebetteter-dialog.md)
-- **mittel** — [Agent-Aktionslog und Undo](/features/agent-aktionslog.md) (`offen`) — [A5: Agent-Aktionslog, Undo und Bestätigungen](/aufgaben/a5-agent-aktionslog.md)
+- [Agent-Live-Bridge](/features/agent-live-bridge.md) — dauerhafter Kanal zwischen OpenCode, `serve.py` und Browser für State, Screenshots und Chart-Befehle · **offen** · Priorität **hoch**
+  - Aufgaben: [A1: Live-Chart-Bridge und chartctl](/aufgaben/a1-live-chart-bridge.md)
+- [Plugin-Befehle für Agenten](/features/plugin-commands.md) — einheitliche `rh.*`-Befehle für die RHCharting-Plugins · **offen** · Priorität **hoch**
+  - Aufgaben: [A2: Plugin-Befehle (rh.*)](/aufgaben/a2-plugin-befehle.md)
+- [Pine-Strategie-Loop](/features/pine-strategie-loop.md) — Pine schreiben, backtesten und Plots/Trades live in den Chart laden · **offen** · Priorität **hoch**
+  - Aufgaben: [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md)
+- [Eingebetteter Agent-Dialog](/features/agent-chat-dialog.md) — Chat-Panel mit persistenter Session, Kontext und Berechtigungen · **offen** · Priorität **mittel**
+  - Aufgaben: [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md)
+- [Agent-Aktionslog und Undo](/features/agent-aktionslog.md) — sichtbare Historie, Undo und Bestätigungen für Agent-Aktionen · **offen** · Priorität **mittel**
+  - Aufgaben: [A5: Agent-Aktionslog, Undo und Bestätigungen](/aufgaben/a5-agent-aktionslog.md)
 
 # Umgesetzte Features
 
-- **hoch** — [PM-Wissensbasis](/features/pm-wissensbasis.md) (`umgesetzt`) — OKF-Bundle, PM-App und Projektregeln integriert (keine Aufgabe, Projektleitung)
+- [PM-Wissensbasis](/features/pm-wissensbasis.md) — OKF-Bundle, PM-App und Projektregeln als zentrale Wissensbasis · **umgesetzt** · Priorität **hoch**

@@ -1,6 +1,6 @@
 ---
 type: User Story
-title: US-1: Gemeinsam am Chart arbeiten
+title: "US-1: Gemeinsam am Chart arbeiten"
 description: Projektleitung und Agent sehen denselben Chart-Zustand und können ihn gemeinsam live verändern.
 story_status: offen
 priority: hoch

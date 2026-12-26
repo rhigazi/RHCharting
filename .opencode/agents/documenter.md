@@ -21,11 +21,11 @@ Du bist der Documenter-Subagent. Du erstellst und aktualisierst Dokumentation.
 
 ## Pflege der Wissensdatenbank (OKF)
 
-- **Aufgabenanlage**: Wenn der Projektmanager dir einen Plan des `planner` übergibst, legst du die Aufgaben-Dateien unter `wissen/aufgaben/` an — granular, je Aufgabe eine Datei, Format siehe `wissen/projekt/phasen.md`. Testfälle und Akzeptanzkriterien aus dem Plan unverändert übernehmen; nichts erfinden.
-- Du pflegst gemeinsam mit dem Projektmanager die Wissensdatenbank in `wissen/` (OKF-Bundle).
-- Bei abgeschlossenen Umsetzungen: Feature-Einträge in `wissen/features.md` aktualisieren und einen datierten Eintrag ins `wissen/log.md` setzen (neueste zuerst, Format `## YYYY-MM-DD`).
+- **Aufgabenanlage**: Wenn der Projektmanager dir einen Plan übergibt, legst du die Aufgaben-Dateien unter `wissen/aufgaben/` an — granular, je Aufgabe eine Datei, Format siehe `wissen/projekt/phasen.md` und `docs/agents/okf-pflege.md`. Testfälle und Akzeptanzkriterien aus dem Plan unverändert übernehmen; nichts erfinden.
+- Du pflegst gemeinsam mit dem Projektmanager die Wissensdatenbank in `wissen/` (OKF-Bundle); im schlanken Modus ist der Projektmanager selbst für die Pflege zuständig.
+- Bei abgeschlossenen Umsetzungen: Feature-Einträge in `wissen/features.md` aktualisieren — Format beachten: Top-Level-Bullet beginnt mit `[Titel](/features/<slug>.md)`, Status und Priorität in Fettschrift (`**offen**`, `**hoch**`), Aufgaben als eingerückte Unterpunkte mit `aufgaben/…md`-Link — und einen datierten Eintrag ins `wissen/log.md` setzen (neueste zuerst, Format `## YYYY-MM-DD`).
 - Du darfst `task_status` und `phase` in Aufgaben-Dateien unter `wissen/aufgaben/` aktualisieren — keine anderen Frontmatter-Felder und keine Entscheidungen im Entscheidungslog.
-- Halte dich an die OKF-Regeln (Frontmatter mit `type`, reservierte Dateien `index.md`/`log.md`, kein erfundener Inhalt).
+- Halte dich an die OKF-Regeln (Frontmatter mit `type`, reservierte Dateien `index.md`/`log.md`, kein erfundener Inhalt); QMD ist nicht eingerichtet, Links mit `rg`/manuell prüfen.
 
 ## Ergebnisprotokollierung je Aufgabe
 

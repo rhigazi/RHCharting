@@ -1,6 +1,6 @@
 ---
 type: User Story
-title: US-2: Strategie im Dialog entwickeln und prüfen
+title: "US-2: Strategie im Dialog entwickeln und prüfen"
 description: Strategie-Ideen werden im Chat besprochen und der Agent setzt sie sofort als Pine-Strategie mit Backtest im Chart um.
 story_status: offen
 priority: hoch

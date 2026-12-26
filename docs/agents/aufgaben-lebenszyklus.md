@@ -1,53 +1,72 @@
 # Aufgaben-Lebenszyklus
 
-Zweck: Der Weg einer Aufgabe von der Wahrnehmung bis zum Abschluss — Kennung und Dateiname, Sofort-Push, Freigabe- und Wellen-Gate (UND-Regel), Entzug, Schreibgrenze der KI und der Arbeitsstatus `aktuell:`.
+Zweck: Der Weg einer Aufgabe von der Wahrnehmung bis zum Abschluss — Kennung und Dateiname,
+Freigabe-Gate, Arbeitsstatus `aktuell:` und Aufgaben-Gate. RHCharting nutzt den **schlanken
+Modus**: Der Projektmanager arbeitet direkt mit der Projektleitung zusammen; Subagenten und
+Session-Werkzeuge sind optional.
 
 ## Ablauf
 
-1. **Wahrnehmen:** Signal `neu` in der App plus `git status` und `wissen/aufgaben/` (Dateiname ohne `aNN-`/`aNN.NNN`-Präfix, `task_status: offen`, `owner: ai`).
-2. **Annehmen:** Kennung `A<N>` vergeben, den Titel sofort auf `A<N>: <Titel>` setzen und die Datei auf `a<N>-<slug>.md` umbenennen. Aufgabe und Index-Eintrag danach sofort committen und pushen (**Sofort-Push**), damit ein Container- oder Sitzungs-Reset nichts verliert.
-3. **Planen:** Der `planner` zerlegt nach TDD; die Aufgabe erhält den Status `geplant`.
-4. **Gate prüfen:** Umsetzung erst nach Freigabe (siehe unten).
-5. **Umsetzen und einzeln abschließen:** `coder` → `reviewer` → `tester` (fokussierte Tests + direkt betroffene Nachbartests) → `documenter`; kritische Befunde gehen als Rücklauf an den `coder`. Nach grünem Aufgaben-Gate wird committet, gepusht und auf `zur Abnahme` gesetzt; die nächste Aufgabe startet ohne Wartezeit auf einen Gesamtlauf.
+1. **Wahrnehmen:** `git status` und `wissen/aufgaben/` prüfen (neue Aufgabe ohne `aNN-`-Präfix,
+   `task_status: offen`, `owner: ai`) sowie Hinweise in der PM-App beachten.
+2. **Annehmen:** Kennung `A<N>` vergeben, Titel auf `A<N>: <Titel>` setzen, Datei auf
+   `a<N>-<slug>.md` umbenennen und im Index `wissen/aufgaben/index.md` eintragen. Die eigenen
+   Dateien anschließend committen (nur diese Dateien stagen; fremde Änderungen nicht mitnehmen).
+3. **Planen:** Ziel, Akzeptanzkriterien und Testfälle (TDD) in der Aufgaben-Datei festhalten;
+   optional übernimmt der Subagent `planner` einen granularen Plan.
+4. **Gate prüfen:** Umsetzung erst nach `freigabe: true` (siehe unten).
+5. **Umsetzen und abschließen:** Der Projektmanager setzt direkt um oder beauftragt optional
+   `coder` → `reviewer` → `tester` → `documenter`. Fokussierte Tests grün, OKF aktualisiert,
+   Ergebnisprotokoll in `# Ergebnisse`, Status auf `zur Abnahme` (oder nach Abnahme
+   `abgeschlossen`) und eigenen Stand committen.
 
 ## Kennung, Titel, Dateiname
 
 - Hauptaufgabe: `A<N>` im Titel, Datei `a<N>-<slug>.md`.
-- Unter-Aufgabe (A34): `A{xxx}.{uuu}` im Titel mit drei Ziffern `001`–`999`, Datei `a{xxx}.{uuu}-<slug>.md`; genau eine Ebene, keine Unter-Unter-Aufgaben.
-- Die Unter-Kennung vergibt die App beim Anlegen (kleinste freie Nummer); die KI ändert sie nicht und entfernt ein mitgegebenes Präfix (idempotent, kein Doppelpräfix).
+- Unter-Aufgabe: `A{xxx}.{uuu}` im Titel mit drei Ziffern `001`–`999`, Datei
+  `a{xxx}.{uuu}-<slug>.md`; genau eine Ebene.
+- Die Unter-Kennung vergibt die App beim Anlegen; die KI ändert sie nicht.
 
-## Freigabe- und Wellen-Gate (UND-Regel)
+## Freigabe-Gate
 
-Freigabe setzt ausschließlich die Projektleitung — über die App (`POST /api/freigabe`; der KI-Weg `POST /api/meta` scheitert mit `403`) oder ausdrücklich im Chat. Im Chat-Fall trägt die Master-Session `freigabe: true` ein und protokolliert die Freigabe.
+Freigabe setzt ausschließlich die Projektleitung — über die PM-App (`POST /api/freigabe`; der
+KI-Weg `POST /api/meta` scheitert mit `403`) oder ausdrücklich im Chat. Im Chat-Fall trägt der
+Projektmanager `freigabe: true` in die Aufgaben-Datei ein und protokolliert die Freigabe im
+Entscheidungslog.
 
-- Gültig ist nur der exakte Wert `freigabe: true`; fehlt das Feld oder weicht es ab, ist die Aufgabe **nicht freigegeben** (fail-closed).
-- Vor der Beauftragung eines `coder` prüft die Master-Session beide Gates: Aufgabe **und** – falls eine zugeordnet ist – Welle. Ohne Wellen-Zuordnung genügt die Aufgaben-Freigabe.
-- Die Wellen-Freigabe ist der letzte Auslöser: Sie startet die Umsetzung aller zugeordneten, bereits freigegebenen Aufgaben.
-- Ein Entzug bricht keine laufende Umsetzung ab, sperrt aber weitere Beauftragungen; über den Rücklauf entscheidet die Master-Session.
-- Unter-Aufgaben haben ihre eigene Freigabe; die Eltern-Freigabe ist keine Sammelfreigabe.
-- Beispiele: A28 (Aufgaben-Gate), A29 (Entzug), A34 (Unter-Aufgaben).
+- Gültig ist nur der exakte Wert `freigabe: true`; fehlt das Feld oder weicht es ab, ist die
+  Aufgabe **nicht freigegeben** (fail-closed).
+- Die KI setzt `freigabe` nie aus eigenem Antrieb.
+- Wellen sind in RHCharting nicht angelegt; falls später welche angelegt werden, gilt das
+  Wellen-Gate zusätzlich (Aufgabe UND Welle müssen freigegeben sein).
+- Ein Entzug bricht keine laufende Umsetzung ab, sperrt aber weitere Beauftragungen.
 
 ## Arbeitsstatus `aktuell:`
 
-Bei jeder Beauftragung und jedem Phasenwechsel sofort `task_status`, `phase` und `aktuell: "<Rolle>: <Text>"` in der Aufgaben-Datei fortschreiben (Beispiel: `coder: Umsetzung Paket 2`); bei Abschluss wird `aktuell` geleert. Gültige Rollen: `planner`, `coder`, `reviewer`, `tester`, `documenter`, `PM` — case-insensitiv, mit den Aliassen planer, review, doku, projektmanager und projektleitung. Die App zeigt den Wert als Arbeitsstatus in Übersicht und Detail.
+Bei jedem Phasenwechsel `task_status`, `phase` und ggf. `aktuell: "<Rolle>: <Text>"` in der
+Aufgaben-Datei fortschreiben (z. B. `PM: Umsetzung A1`); bei Abschluss wird `aktuell` geleert.
+Gültige Rollen: `planner`, `coder`, `reviewer`, `tester`, `documenter`, `PM` (mit Aliassen
+`planer`, `review`, `doku`, `projektmanager`, `projektleitung`).
 
-## Aufgaben-Gate und Gesamtlauf
-Jede Aufgabe wird für sich geprüft und abgeschlossen; ein vollständiger Gesamtlauf ist kein Pflicht-Gate und blockiert keine anderen Aufgaben.
+## Aufgaben-Gate
 
-- **Aufgaben-Gate:** fokussierte TDD-Tests der Aufgabe, direkt betroffene Nachbartests — besonders bei geteilten Werkzeugen und Fixtures wie `verify.sh`, `setup.sh`, `session.py` und `tagesstart.py` —, Review ohne kritische Befunde, Doku in Aufgabe und OKF, Commit und Push je Aufgabe. Danach `task_status: zur Abnahme` und Claim freigeben.
-- **Gesamtlauf:** Root-Suite und `bash definitions/verify.sh .` laufen nur auf ausdrücklichen Auftrag bzw. bei Bedarf (z. B. vor einer Abgabe oder am Meilenstein), im Hintergrund oder parallel zu anderer Arbeit. Im Alltag genügt der passende Testring der Aufgabe.
-- **Rote Befunde:** Ein roter Gesamtlauf wird als eigene Nacharbeit geführt und behoben; bereits einzeln abgeschlossene Aufgaben bleiben gemerkt und werden nicht zurückgesetzt, solange der Befund sie nicht betrifft.
+- Fokussierte TDD-Tests der Aufgabe und direkt betroffene Nachbartests laufen grün.
+- Bei größeren oder riskanten Änderungen optional Review/Test durch Subagenten.
+- Doku in der Aufgaben-Datei (`# Ergebnisse`) sowie in `wissen/features.md` und `wissen/log.md`
+  ist aktualisiert; Entscheidungen stehen im Entscheidungslog.
+- Der Stand ist in Git committed (nur explizit gestagte Dateien). **Kein Push nach `main`** ohne
+  ausdrücklichen Auftrag der Projektleitung; automatische `chore(state)`-Commits von `serve.py`
+  bleiben davon unberührt.
+- Ein vollständiger Gesamtlauf (`python3 -m pytest app/tests/ tools/tests/ -q`,
+  `bash definitions/verify.sh .`) ist kein Pflicht-Gate; er läuft bei Bedarf oder vor
+  Meilensteinen.
 
-## Tagesplan (Master)
+## Tagesplan & Sessions (optional)
 
-Der Tagesplan ist das operative Steuerinstrument des Masters: eine Quelle für Reihenfolge, Abhängigkeiten, Parallelität und Gates des Tages. Die Aufgaben-Datei bleibt die fachliche Quelle (Pakete, Testfälle, Akzeptanzkriterien); der Plan nennt Schritt und Verweis, nie deren Inhalt.
+Die Werkzeuge `tools/session.py`, `tools/tagesstart.py` und `tools/tagesplan.py` sind vorhanden,
+aber nicht verpflichtend. Ohne parallele Sessions genügt der normale Arbeitsablauf oben.
+Werden mehrere Sessions parallel genutzt, gelten die Kurzregeln aus
+[tagesstart-sessions.md](tagesstart-sessions.md).
 
-- **Datei:** `wissen/sessions/tagesplan.md` mit OKF-Frontmatter (`type: Tagesplan`, `stand`) und Tagesschnitten `## YYYY-MM-DD`, neuester oben; die Datei ist rolling, die Historie liegt im Git.
-- **Tagesschnitt:** eine Tabelle mit neun Spalten `#` · `Schritt` · `Aufgabe` · `Rolle/Session` · `Abhängig von` · `Parallel mit` · `Gate` · `Status` · `Notiz`; `Status` ist genau einer aus `offen`, `läuft`, `wartet`, `erledigt`, `blockiert`.
-- **Abhängigkeiten:** nur auf frühere Nummern desselben Tagesschnitts; was außerhalb des Tages liegt, steht als `extern: <Grund>` (z. B. `extern: A50-Merge in main`) und zählt als offen. `Parallel mit` benennt den Partner ausdrücklich, auch innerhalb einer Aufgabe.
-- **Pflegepflicht:** Der Master aktualisiert den Plan im selben Zug wie Annahme, Beauftragung, Phasenwechsel, Abschluss, Blockade und Tagesstart. Nur der Master schreibt den Tagesplan; Worker führen weiterhin nur `aktuell` in ihrer Aufgabe und ändern den Plan nie.
-- **Belege und Gates:** `erledigt` nur mit Beleg (Commit oder Befund) in der Notiz; ein Gate-Konflikt — ein `läuft`-Schritt ohne `freigabe: true` in Aufgabe oder Welle — ist ein Fehler, keine Warnung.
-- **Darstellung in der App:** Tagesplan-Block und SVG-Abhängigkeitsdiagramm werden automatisch aus der Tabelle erzeugt (Knoten = Schritte, Pfeile = `Abhängig von`, gestrichelte Linien = `Parallel mit`); es gibt keine separate Diagrammpflege. Änderungen an Schritten, Abhängigkeiten oder Status erfolgen ausschließlich im Tagesplan, das Diagramm folgt beim nächsten Laden.
-- **Prüfen und steuern:** `python3 tools/tagesplan.py pruefen` validiert Datei, Nummernkreis, Aufgaben-Verweise, Abhängigkeiten und Gates (Exit `0`/`1`); `python3 tools/tagesplan.py naechster` liefert den ersten startbaren Schritt und bei Blockade den Grund. Beide nehmen `--tag YYYY-MM-DD` und `--json` für App und Werkzeuge.
-
-Kurzregeln stehen in der Root-`AGENTS.md`; die Dokumentationspflichten in [okf-pflege.md](okf-pflege.md).
+Kurzregeln stehen in der Root-`AGENTS.md`; die Dokumentationspflichten in
+[okf-pflege.md](okf-pflege.md).

@@ -4,6 +4,8 @@
 
 ## 2026-12-26
 
+- **Update** Wissensbasis bereinigt: `wissen/features.md` auf PM-App-Format umgestellt (Link am Zeilenanfang, Status/Priorität fett, Aufgaben als Unterpunkte); User-Story-Titel als YAML-Strings gequotet; Frontmatter, Links, Aufgabenfelder und Entscheidungslog-Schema geprüft.
+- **Update** Projekt- und Agentenregeln an RHCharting angepasst: `AGENTS.md`, `docs/agents/*.md`, `app/AGENTS.md`, `tools/AGENTS.md`, `.opencode/agents/*.md` und `opencode.jsonc` (schlanker Modus, `rg`-Fallback, RHCharting-Pfade, keine Dev-Repo-/Spiegelpflicht).
 - **Creation** PM-Wissensbasis integriert: OKF-Bundle `wissen/`, PM-App `app/`, Werkzeuge `tools/`, Regeln `AGENTS.md` + `docs/agents/` (schlanker Modus), siehe [Entscheidungslog](/entscheidungen/log.md).
 - **Creation** Projektkonzept, Technische Spec, Phasenmodell und User Stories US-1 bis US-3 befüllt.
 - **Creation** Features und Aufgaben A1–A5 für die Agent-Integration angelegt (Live-Bridge, Plugin-Befehle, Pine-Loop, Dialog, Aktionslog).
