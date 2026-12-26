@@ -70,6 +70,13 @@ OpenCode ──(chartctl CLI / MCP)──► serve.py ──(SSE oder WebSocket)
   Zeichnungen zu verlieren.
 - **Dialog (Phase 3):** Zunächst Chat in OpenCode neben dem Chart; optional eingebettetes
   Chat-Panel über OpenCode-Server-SDK oder `acpx` (ACP, persistent, Flows, Permissions).
+- **KI-Kontext & Analyse (A6):** Kompakter Chart-Kontext (Ausschnitt, Bars-/Indikator-Summary,
+  Zeichnungen, Trades/Backtest-Kennzahlen, Plugin-States) als JSON/Markdown über
+  `chartctl context` und API; größenbegrenzt und deterministisch.
+- **Strategie-Vergleich & Sweep (A7):** Begrenzter Parameter-Sweep auf dem aktiven Datensatz
+  mit Vergleichstabelle und Laden der besten Variante in den Chart.
+- **KI-Screener & Watchlist (A8):** Kriterienbasierter Scan über die vorhandenen Datasets
+  (RSI, SMA-Crossover, Veränderung, Volumen-Ausbruch) mit Watchlist-Panel und Chart-Sprung.
 
 # Technologien & Werkzeuge
 

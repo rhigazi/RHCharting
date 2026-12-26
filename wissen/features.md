@@ -28,6 +28,12 @@ tags: [features, steuerung]
   - Aufgaben: [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md)
 - [Agent-Aktionslog und Undo](/features/agent-aktionslog.md) — sichtbare Historie, Undo und Bestätigungen für Agent-Aktionen · **offen** · Priorität **mittel**
   - Aufgaben: [A5: Agent-Aktionslog, Undo und Bestätigungen](/aufgaben/a5-agent-aktionslog.md)
+- [KI-Kontext & Chart-Analyse](/features/ki-kontext-analyse.md) — kompakter Chart-Kontext als Grundlage für Analyse und Dialog · **offen** · Priorität **hoch**
+  - Aufgaben: [A6: KI-Kontext und Chart-Analyse](/aufgaben/a6-ki-kontext-analyse.md)
+- [Strategie-Vergleich & Parameter-Sweep](/features/strategie-vergleich-sweep.md) — mehrere Strategie-Varianten testen, vergleichen und die beste in den Chart laden · **offen** · Priorität **mittel**
+  - Aufgaben: [A7: Strategie-Vergleich und Parameter-Sweep](/aufgaben/a7-strategie-vergleich-sweep.md)
+- [KI-Screener & Watchlist](/features/ki-screener-watchlist.md) — Datasets nach Kriterien scannen und Treffer als Watchlist mit Chart-Link anzeigen · **offen** · Priorität **mittel**
+  - Aufgaben: [A8: KI-Screener und Watchlist](/aufgaben/a8-ki-screener-watchlist.md)
 
 # Umgesetzte Features
 

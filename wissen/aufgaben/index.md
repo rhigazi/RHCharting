@@ -9,6 +9,9 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 - [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
 - [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
 - [A5: Agent-Aktionslog, Undo und Bestätigungen](/aufgaben/a5-agent-aktionslog.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
+- [A6: KI-Kontext und Chart-Analyse](/aufgaben/a6-ki-kontext-analyse.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
+- [A7: Strategie-Vergleich und Parameter-Sweep](/aufgaben/a7-strategie-vergleich-sweep.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
+- [A8: KI-Screener und Watchlist](/aufgaben/a8-ki-screener-watchlist.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
 
 # Laufende Aufgaben
 
