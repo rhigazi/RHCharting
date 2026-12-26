@@ -1,7 +1,7 @@
 {
   "version": 1,
   "datasetId": "alpaca-stock_goog_5m",
-  "updatedAt": "2026-12-26T05:51:51Z",
+  "updatedAt": "2026-12-26T05:52:00Z",
   "drawings": {
     "version": 3,
     "drawings": [
@@ -37,17 +37,6 @@
           "style": "solid",
           "width": 1
         }
-      ],
-      [
-        "fifty percent",
-        [
-          1798151001425,
-          287.0018023206636
-        ],
-        [
-          1798065188977,
-          276.1283645132481
-        ]
       ],
       [
         "趋势线",
