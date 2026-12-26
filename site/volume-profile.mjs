@@ -485,8 +485,30 @@ export function installVolumeProfile({ chart, container, bars, profiles = [], on
   updateButton();
   requestRedraw();
 
+  function setProfiles(next) {
+    state.profiles = (Array.isArray(next) ? next : []).map(normalizeProfile).filter(Boolean);
+    state.selectedId = null;
+    state.mode = 'idle';
+    state.pendingT1 = null;
+    state.drag = null;
+    cache.clear();
+    updateButton();
+    emitChange();
+    requestRedraw();
+    return profileClones();
+  }
+
   return {
     getProfiles: profileClones,
+    setProfiles,
+    addProfile(profile) {
+      const normalized = normalizeProfile(profile);
+      if (!normalized) throw new TypeError('Ungültiges Volume-Profile (t1/t2 erforderlich)');
+      return setProfiles([...profileClones(), normalized]);
+    },
+    removeProfile(id) {
+      return setProfiles(profileClones().filter((p) => p.id !== id));
+    },
     requestRedraw,
     dispose() {
       disposed = true;

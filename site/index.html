@@ -283,6 +283,65 @@ try {
 }
 const D = window.LUMEN_PINE;
 const $ = (id) => document.getElementById(id);
+// Agent-Bridge-Konfiguration (Read-only-Schalter); Fehler = Bridge optional/aus
+let agentConfig = { readOnly: false };
+try {
+  const r = await fetch('/api/agent/config', { cache: 'no-store' });
+  if (r.ok) agentConfig = await r.json();
+} catch { /* z. B. statisch ohne serve.py geöffnet */ }
+function startAgentClient({ chart, datasetId, rhExecutor, readOnly }) {
+  let source = null;
+  let stopped = false;
+  const execute = async (command) => {
+    try {
+      if (!command || typeof command !== 'object' || typeof command.cmd !== 'string') {
+        return { ok: false, error: { code: 'VALIDATION', message: 'command.cmd fehlt', path: '$.cmd' } };
+      }
+      if (command.cmd.startsWith('rh.')) {
+        if (!rhExecutor) return { ok: false, error: { code: 'PLUGIN_UNAVAILABLE', message: 'rh-Befehle nicht verfügbar', path: '$.cmd' } };
+        return await rhExecutor(command);
+      }
+      const result = await chart.exec(command);
+      return result && typeof result === 'object'
+        ? result
+        : { ok: false, error: { code: 'OPERATION_FAILED', message: 'Kein Ergebnis vom Chart', path: '$' } };
+    } catch (err) {
+      return { ok: false, error: { code: 'OPERATION_FAILED', message: err && err.message ? err.message : String(err), path: '$' } };
+    }
+  };
+  const connect = () => {
+    if (stopped) return;
+    try {
+      const url = '/api/agent/events?dataset=' + encodeURIComponent(datasetId)
+        + '&label=' + encodeURIComponent(D.meta.symbol || datasetId);
+      source = new EventSource(url);
+      source.addEventListener('ready', (ev) => {
+        try { console.log('[agent-bridge] verbunden', JSON.parse(ev.data)); } catch { /* ignore */ }
+      });
+      source.addEventListener('command', async (ev) => {
+        let msg = null;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        if (!msg || typeof msg.id !== 'string') return;
+        const result = await execute(msg.command);
+        try {
+          await fetch('/api/agent/result', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: msg.id, result }),
+          });
+        } catch (e) { console.warn('[agent-bridge] result', e); }
+      });
+      source.onerror = () => {
+        if (!stopped && source && source.readyState === EventSource.CLOSED) {
+          source = null;
+          setTimeout(connect, 3000);
+        }
+      };
+    } catch (e) { console.warn('[agent-bridge] EventSource', e); }
+  };
+  connect();
+  window.rhAgent = { execute, readOnly: !!readOnly, get source() { return source; } };
+  document.body.dataset.agent = 'ready';
+}
 const fmt = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const fmtUsd = (v) => (v == null || Number.isNaN(v)) ? '–' : '$' + new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(v);
 const fmtPct = (v) => (v == null || Number.isNaN(v)) ? '–' : (v > 0 ? '+' : '') + fmt.format(v) + ' %';
@@ -1203,6 +1262,7 @@ try {
     label: D.meta.symbol, height: `${initialChartHeight}px`,
     theme: 'dark', intervalMs: D.meta.intervalMs,
     initialPanes: [], drawingScope,
+    agentBridge: { origin: [location.origin], readOnly: !!agentConfig.readOnly, id: 'rhcharting' },
   });
   window.chart = chart;
   chart.setData(bars, D.meta.symbol);
@@ -1249,51 +1309,74 @@ try {
   }
 
   // Klarere Fibonacci-Retracement-Linien (eigenes Overlay über den Lumen-Zeichnungen)
+  let fibEnhance = null;
   try {
     const fibMod = await import('./fib-enhance.mjs');
-    fibMod.installFibEnhance({ chart, bars, container: $('chart') });
+    fibEnhance = fibMod.installFibEnhance({ chart, bars, container: $('chart') });
   } catch (e) {
     console.warn('[fib-enhance] init', e);
   }
 
   // fifty percent – 50%-Linie zwischen Minimum und Maximum eines gewählten Bereichs
+  let fiftyPercent = null;
   try {
     const fpMod = await import('./fifty-percent.mjs');
-    fpMod.installFiftyPercent({ chart, bars, container: $('chart') });
+    fiftyPercent = fpMod.installFiftyPercent({ chart, bars, container: $('chart') });
   } catch (e) {
     console.warn('[fifty-percent] init', e);
   }
 
   // knock-out Hebel – verschiebbares Label (Standardposition unter der Knock-out-Schwelle)
+  let knockoutLabel = null;
   try {
     const koMod = await import('./knockout-label.mjs');
-    koMod.installKnockoutLabel({ chart, container: $('chart') });
+    knockoutLabel = koMod.installKnockoutLabel({ chart, container: $('chart') });
   } catch (e) {
     console.warn('[knockout-label] init', e);
   }
 
   // Balken zählen – Rechteck per Drag aufziehen, zeigt die Anzahl der Balken
+  let barCount = null;
   try {
     const bcMod = await import('./bar-count.mjs');
-    bcMod.installBarCount({ chart, container: $('chart') });
+    barCount = bcMod.installBarCount({ chart, container: $('chart'), bars });
   } catch (e) {
     console.warn('[bar-count] init', e);
   }
 
   // Globale vertikale Zeitmarkierungen (VerticalLineAllChart), sichtbar in allen Datensätzen
+  let globalLines = null;
   try {
     const glMod = await import('./global-lines.mjs');
-    glMod.installGlobalLines({ chart, container: $('chart'), bars, intervalMs: D.meta.intervalMs });
+    globalLines = glMod.installGlobalLines({ chart, container: $('chart'), bars, intervalMs: D.meta.intervalMs });
   } catch (e) {
     console.warn('[global-lines] init', e);
   }
 
   // Zwei globale, verschiebbare horizontale Linien im RSI-Pane (Werte rechts am Rand)
+  let rsiLines = null;
   try {
     const rlMod = await import('./rsi-lines.mjs');
-    rlMod.installRsiLines({ chart, container: $('chart') });
+    rsiLines = rlMod.installRsiLines({ chart, container: $('chart') });
   } catch (e) {
     console.warn('[rsi-lines] init', e);
+  }
+
+  // Agent-Bridge: RH-Plugin-Befehle (rh.*) registrieren und Live-Kanal (SSE) öffnen
+  let rhExecutor = null;
+  try {
+    const { createRhCommandExecutor } = await import('./rh-commands.mjs');
+    rhExecutor = createRhCommandExecutor({
+      plugins: { volumeProfile: vp, fibEnhance, fiftyPercent, knockoutLabel, barCount, globalLines, rsiLines },
+      isReadOnly: () => !!agentConfig.readOnly,
+    });
+  } catch (e) {
+    console.warn('[agent-bridge] rh-commands', e);
+  }
+  try {
+    startAgentClient({ chart, datasetId, rhExecutor, readOnly: !!agentConfig.readOnly });
+  } catch (e) {
+    console.warn('[agent-bridge] init', e);
   }
 
   chartReadyForSave = true;

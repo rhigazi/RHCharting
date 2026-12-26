@@ -14,8 +14,8 @@ unter `wissen/aufgaben/` bleiben die fachliche Quelle. Einzelne Schritte werden 
 
 | # | Schritt | Aufgabe | Rolle/Session | Abhängig von | Parallel mit | Gate | Status | Notiz |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Live-Chart-Bridge und chartctl | [A1](/aufgaben/a1-live-chart-bridge.md) | PM | — | — | Aufgabe-Freigabe | offen | Fundament für alle Agent-Funktionen; wartet auf Freigabe |
-| 2 | Plugin-Befehle (rh.*) | [A2](/aufgaben/a2-plugin-befehle.md) | PM | 1 | — | Aufgabe-Freigabe | offen | Alle Zeichen-/Plugin-Funktionen für den Agenten |
+| 1 | Live-Chart-Bridge und chartctl | [A1](/aufgaben/a1-live-chart-bridge.md) | PM | — | — | Aufgabe-Freigabe | erledigt | Umgesetzt, 13 Tests grün, zur Abnahme |
+| 2 | Plugin-Befehle (rh.*) | [A2](/aufgaben/a2-plugin-befehle.md) | PM | 1 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, Dispatcher-Tests grün, zur Abnahme |
 | 3 | Pine-Strategie-Loop | [A3](/aufgaben/a3-pine-strategie-loop.md) | PM | 1 | — | Aufgabe-Freigabe | offen | Strategie schreiben, backtesten, live in den Chart laden |
 | 4 | Agent-Aktionslog, Undo und Bestätigungen | [A5](/aufgaben/a5-agent-aktionslog.md) | PM | 1, 2 | — | Aufgabe-Freigabe | offen | Transparenz und Sicherheit vor Dialog/Experimenten |
 | 5 | KI-Kontext und Chart-Analyse | [A6](/aufgaben/a6-ki-kontext-analyse.md) | PM | 1, 2, 3 | — | Aufgabe-Freigabe | offen | Kompakter Chart-Kontext für Analyse und Dialog |

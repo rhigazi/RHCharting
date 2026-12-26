@@ -2,7 +2,7 @@
 type: Feature
 title: Plugin-Befehle für Agenten
 description: Einheitliche Agent-Befehle für die RHCharting-eigenen Lumen-Plugins (Volume Profile, Global Lines, RSI Lines, 50%-Level, Fib, Bar-Count).
-status: offen
+status: in Umsetzung
 priority: hoch
 tags: [feature, agent, plugins]
 ---

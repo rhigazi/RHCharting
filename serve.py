@@ -29,9 +29,11 @@ import socketserver
 import subprocess
 import threading
 import time
+import urllib.parse
 from datetime import datetime, timezone
 
 from bundle_io import write_dataset as write_bundle_dataset
+import agent_bridge
 import data_service
 import storage
 
@@ -443,6 +445,22 @@ def _data_sync_callback(summary):
 
 
 SYNCER = GithubSyncer()
+AGENT = agent_bridge.AgentBridge(BASE)
+
+AGENT_ERROR_HTTP = {
+    "VALIDATION": 400,
+    "READ_ONLY": 403,
+    "NO_CLIENT": 503,
+    "TIMEOUT": 504,
+    "INVALID_RESULT": 502,
+}
+
+
+def agent_http_status(payload):
+    if payload.get("ok"):
+        return 200
+    code = (payload.get("error") or {}).get("code")
+    return AGENT_ERROR_HTTP.get(code, 400)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -456,6 +474,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
+        if getattr(self, "_agent_set_cookie", False):
+            self._agent_set_cookie = False
+            try:
+                self.send_header(
+                    "Set-Cookie",
+                    f"rh_agent_token={AGENT.token()}; Path=/; SameSite=Strict",
+                )
+            except Exception:
+                pass
         super().end_headers()
 
     def log_message(self, *args):
@@ -486,8 +513,89 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as e:
             raise ValueError(f"invalid JSON: {e}")
 
+    # -- Agent-Bridge ---------------------------------------------------------
+
+    def _agent_token(self):
+        header = self.headers.get("X-Agent-Token")
+        if header and header.strip():
+            return header.strip()
+        parsed = urllib.parse.urlsplit(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+        if qs.get("token"):
+            return qs["token"][0].strip()
+        cookie = self.headers.get("Cookie", "")
+        for part in cookie.split(";"):
+            key, sep, value = part.strip().partition("=")
+            if sep and key == "rh_agent_token":
+                return value.strip()
+        return ""
+
+    def _agent_authorized(self):
+        return AGENT.check_token(self._agent_token())
+
+    def _require_agent_auth(self):
+        if self._agent_authorized():
+            return True
+        self._json(401, agent_bridge.error_payload(
+            "UNAUTHORIZED", "Agent-Token fehlt oder ist ungültig", "$"
+        ))
+        return False
+
+    def _serve_agent_events(self, query):
+        params = urllib.parse.parse_qs(query)
+        dataset = (params.get("dataset") or params.get("datasetId") or [""])[0][:120]
+        label = (params.get("label") or [""])[0][:120]
+        client = AGENT.register_client(dataset=dataset, label=label)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-store")
+            self.send_header("Connection", "keep-alive")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+            ready = {
+                "ok": True,
+                "clientId": client.id,
+                "datasetId": dataset,
+                "readOnly": AGENT.is_read_only(),
+            }
+            self.wfile.write(f"event: ready\ndata: {json.dumps(ready)}\n\n".encode("utf-8"))
+            self.wfile.flush()
+            while True:
+                msg = AGENT.next_event(client, timeout=10.0)
+                if msg is None:
+                    self.wfile.write(b": keepalive\n\n")
+                else:
+                    kind = msg.get("type") or "message"
+                    data = json.dumps(msg, ensure_ascii=False)
+                    self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode("utf-8"))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError, ValueError):
+            pass
+        finally:
+            AGENT.unregister_client(client)
+
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
+        parsed = urllib.parse.urlsplit(self.path)
+        path = parsed.path
+        if path in ("/", "/index.html"):
+            self._agent_set_cookie = True
+        if path == "/api/agent/config":
+            if not self._require_agent_auth():
+                return
+            return self._json(200, {
+                "ok": True,
+                "readOnly": AGENT.is_read_only(),
+                "clients": AGENT.client_count(),
+            })
+        if path == "/api/agent/status":
+            if not self._require_agent_auth():
+                return
+            return self._json(200, AGENT.status())
+        if path == "/api/agent/events":
+            if not self._require_agent_auth():
+                return
+            return self._serve_agent_events(parsed.query)
         if path == "/api/global-lines":
             return self._json(200, load_global_lines())
         if path == "/api/rsi-lines":
@@ -544,7 +652,41 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
-        path = self.path.split("?", 1)[0]
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/agent/command":
+            if not self._require_agent_auth():
+                return
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                timeout = data.get("timeout")
+                dataset = data.get("dataset")
+                if dataset is not None and not isinstance(dataset, str):
+                    raise ValueError("dataset must be a string")
+                payload = AGENT.submit_command(data.get("command"), timeout=timeout, dataset=dataset)
+                return self._json(agent_http_status(payload), payload)
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/agent/result":
+            if not self._require_agent_auth():
+                return
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                delivered = AGENT.deliver_result(data.get("id"), data.get("result"))
+                return self._json(200, {"ok": True, "delivered": delivered})
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
         if path == "/api/data/config":
             try:
                 data = self._read_json()

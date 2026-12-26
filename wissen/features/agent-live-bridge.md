@@ -2,7 +2,7 @@
 type: Feature
 title: Agent-Live-Bridge
 description: Dauerhafter Kanal zwischen OpenCode, serve.py und Browser, über den der Agent Chart-Zustand liest, Screenshots anfordert und Chart-Befehle sendet.
-status: offen
+status: in Umsetzung
 priority: hoch
 tags: [feature, agent, bridge]
 ---

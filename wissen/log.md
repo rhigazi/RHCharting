@@ -4,6 +4,7 @@
 
 ## 2026-12-26
 
+- **Update** A1 (Live-Chart-Bridge/chartctl) und A2 (Plugin-Befehle `rh.*`) umgesetzt: Agent-Bridge-Server/SSE, Token/Cookie-Auth, Read-only-Gate, Screenshot-Ablage, CLI, Plugin-APIs + Dispatcher; Tests 13 passed; beide Aufgaben `zur Abnahme`.
 - **Creation** Tagesplan `wissen/sessions/tagesplan.md` mit Schritten 1–8 angelegt (A1, A2, A3, A5, A6, A7, A8, A4; alle offen bis zur Freigabe).
 - **Update** Entwicklungsprozess verschlankt: direkte Umsetzung durch den Projektmanager, Subagenten optional/gezielt, pragmatische Teststrategie statt TDD-Pflicht, schlanke Statuswerte; `AGENTS.md`, `phasen.md` und `docs/agents/aufgaben-lebenszyklus.md` angepasst.
 - **Update** Wissensbasis bereinigt: `wissen/features.md` auf PM-App-Format umgestellt (Link am Zeilenanfang, Status/Priorität fett, Aufgaben als Unterpunkte); User-Story-Titel als YAML-Strings gequotet; Frontmatter, Links, Aufgabenfelder und Entscheidungslog-Schema geprüft.

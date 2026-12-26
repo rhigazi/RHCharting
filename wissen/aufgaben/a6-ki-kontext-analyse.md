@@ -8,7 +8,7 @@ priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-4-ki-kontext-analyse.md
 feature: /features/ki-kontext-analyse.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel

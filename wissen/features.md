@@ -18,9 +18,9 @@ tags: [features, steuerung]
 
 # Offene Features
 
-- [Agent-Live-Bridge](/features/agent-live-bridge.md) — dauerhafter Kanal zwischen OpenCode, `serve.py` und Browser für State, Screenshots und Chart-Befehle · **offen** · Priorität **hoch**
+- [Agent-Live-Bridge](/features/agent-live-bridge.md) — dauerhafter Kanal zwischen OpenCode, `serve.py` und Browser für State, Screenshots und Chart-Befehle · **in Umsetzung** · Priorität **hoch**
   - Aufgaben: [A1: Live-Chart-Bridge und chartctl](/aufgaben/a1-live-chart-bridge.md)
-- [Plugin-Befehle für Agenten](/features/plugin-commands.md) — einheitliche `rh.*`-Befehle für die RHCharting-Plugins · **offen** · Priorität **hoch**
+- [Plugin-Befehle für Agenten](/features/plugin-commands.md) — einheitliche `rh.*`-Befehle für die RHCharting-Plugins · **in Umsetzung** · Priorität **hoch**
   - Aufgaben: [A2: Plugin-Befehle (rh.*)](/aufgaben/a2-plugin-befehle.md)
 - [Pine-Strategie-Loop](/features/pine-strategie-loop.md) — Pine schreiben, backtesten und Plots/Trades live in den Chart laden · **offen** · Priorität **hoch**
   - Aufgaben: [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md)

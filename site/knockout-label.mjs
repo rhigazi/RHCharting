@@ -123,7 +123,36 @@ export function installKnockoutLabel({ chart, container }) {
   window.addEventListener('pointerup', endDrag, true);
   window.addEventListener('pointercancel', endDrag, true);
 
+  function getItems() {
+    const out = [];
+    exportRows().forEach((row, index) => {
+      if (!Array.isArray(row) || row[0] !== 'knock-out Hebel') return;
+      out.push({
+        index,
+        key: rowKey(row),
+        labelDx: Number(row[4]?.labelDx) || 0,
+        labelDy: Number(row[4]?.labelDy) || 0,
+      });
+    });
+    return out;
+  }
+
+  function resetOffsets() {
+    const rows = exportRows().map((row) => {
+      if (!Array.isArray(row) || row[0] !== 'knock-out Hebel' || !row[4] || typeof row[4] !== 'object') return row;
+      const style = { ...row[4] };
+      delete style.labelDx;
+      delete style.labelDy;
+      return [row[0], row[1], row[2], row[3], style];
+    });
+    chart.drawings.import({ version: 3, drawings: rows });
+    requestRedraw();
+    return getItems();
+  }
+
   return {
+    getItems,
+    resetOffsets,
     dispose() {
       disposed = true;
       if (raf) cancelAnimationFrame(raf);

@@ -8,7 +8,7 @@ priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-1-gemeinsam-am-chart.md
 feature: /features/agent-aktionslog.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel

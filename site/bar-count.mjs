@@ -4,7 +4,7 @@
 const TOOL = 'Balken zählen';
 const FONT = '600 12px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
 
-export function installBarCount({ chart, container }) {
+export function installBarCount({ chart, container, bars = [] }) {
   let disposed = false;
   let lastView = null;
   let lastCanvas = null;
@@ -196,7 +196,81 @@ export function installBarCount({ chart, container }) {
   window.addEventListener('pointerup', onPointerUp, true);
   window.addEventListener('pointercancel', onPointerCancel, true);
 
+  function rowsOfType() {
+    let rows = [];
+    try {
+      const exp = chart.drawings.export();
+      rows = exp && Array.isArray(exp.drawings) ? exp.drawings : [];
+    } catch { rows = []; }
+    return rows;
+  }
+
+  function getItems() {
+    const out = [];
+    rowsOfType().forEach((row, index) => {
+      if (!Array.isArray(row) || row[0] !== TOOL) return;
+      const t1 = Number(row[1]?.[0]), p1 = Number(row[1]?.[1]);
+      const t2 = Number(row[2]?.[0]), p2 = Number(row[2]?.[1]);
+      if (![t1, p1, t2, p2].every(Number.isFinite)) return;
+      const lo = Math.min(t1, t2), hi = Math.max(t1, t2);
+      const count = (Array.isArray(bars) ? bars : []).filter((b) => b && b.time >= lo && b.time <= hi).length;
+      out.push({ index, t1, t2, p1, p2, count });
+    });
+    return out;
+  }
+
+  function priceAt(time) {
+    if (!Array.isArray(bars) || !bars.length) return 0;
+    let best = null;
+    for (const bar of bars) {
+      if (!bar || !Number.isFinite(Number(bar.time))) continue;
+      if (!best || Math.abs(Number(bar.time) - time) < Math.abs(Number(best.time) - time)) best = bar;
+    }
+    if (!best) return 0;
+    const c = Number(best.close);
+    if (Number.isFinite(c)) return c;
+    const m = (Number(best.high) + Number(best.low)) / 2;
+    return Number.isFinite(m) ? m : 0;
+  }
+
+  function addRange({ t1, t2, p1, p2 }) {
+    const ta = Math.round(Number(t1)), tb = Math.round(Number(t2));
+    if (!Number.isFinite(ta) || !Number.isFinite(tb) || ta <= 0 || tb <= 0) {
+      throw new TypeError('t1/t2 müssen positive Zeitstempel sein');
+    }
+    const a = Math.min(ta, tb), b = Math.max(ta, tb);
+    const pa = Number.isFinite(Number(p1)) ? Number(p1) : priceAt(a);
+    const pb = Number.isFinite(Number(p2)) ? Number(p2) : priceAt(b);
+    const rows = rowsOfType().slice();
+    rows.push([TOOL, [a, pa], [b, pb]]);
+    chart.drawings.import({ version: 3, drawings: rows });
+    requestRedraw();
+    return getItems();
+  }
+
+  function removeAt(index) {
+    const rows = rowsOfType().slice();
+    if (!Number.isInteger(index) || index < 0 || index >= rows.length || !Array.isArray(rows[index]) || rows[index][0] !== TOOL) {
+      throw new TypeError('Ungültiger Balken-Rechteck-Index');
+    }
+    rows.splice(index, 1);
+    chart.drawings.import({ version: 3, drawings: rows });
+    requestRedraw();
+    return getItems();
+  }
+
+  function clear() {
+    const rows = rowsOfType().filter((row) => !(Array.isArray(row) && row[0] === TOOL));
+    chart.drawings.import({ version: 3, drawings: rows });
+    requestRedraw();
+    return getItems();
+  }
+
   return {
+    getItems,
+    addRange,
+    removeAt,
+    clear,
     dispose() {
       disposed = true;
       if (raf) cancelAnimationFrame(raf);

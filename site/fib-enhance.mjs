@@ -70,6 +70,7 @@ function fmtMaxPercent(ratio) {
 
 export function installFibEnhance({ chart, bars, container }) {
   let disposed = false;
+  let enabled = true;
   const labelHits = [];
   let lastCanvas = null;
   const retrCache = new Map();
@@ -86,7 +87,7 @@ export function installFibEnhance({ chart, bars, container }) {
     setup(api) {
       api.addOverlay({
         draw(ctx, view) {
-          if (disposed) return [];
+          if (disposed || !enabled) { labelHits.length = 0; return []; }
           labelHits.length = 0;
           lastCanvas = ctx.canvas;
           let rows = [];
@@ -279,7 +280,29 @@ export function installFibEnhance({ chart, bars, container }) {
   // einmaliges Neuzeichnen anstoßen, damit bestehende Fib-Zeichnungen sofort profitieren
   try { chart.applyOptions({ appearance: {} }).catch(() => {}); } catch { /* ignore */ }
 
+  function getState() {
+    let rows = [];
+    try {
+      const exp = chart.drawings.export();
+      rows = exp && Array.isArray(exp.drawings) ? exp.drawings : [];
+    } catch { rows = []; }
+    const items = [];
+    rows.forEach((row, index) => {
+      if (Array.isArray(row) && (row[0] === '斐波那契' || row[0] === 'FiboRH')) {
+        items.push({ index, type: row[0], hidden: !!(row[4] && row[4].hidden) });
+      }
+    });
+    return { enabled, count: items.length, items };
+  }
+
   return {
+    getState,
+    setEnabled(value) {
+      enabled = !!value;
+      labelHits.length = 0;
+      try { chart.applyOptions({ appearance: {} }).catch(() => {}); } catch { /* ignore */ }
+      return getState();
+    },
     dispose() {
       disposed = true;
       if (container) {

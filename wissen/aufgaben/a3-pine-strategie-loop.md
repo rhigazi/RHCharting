@@ -8,7 +8,7 @@ priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-2-strategie-im-dialog.md
 feature: /features/pine-strategie-loop.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel

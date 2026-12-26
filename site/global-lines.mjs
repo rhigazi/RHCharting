@@ -103,18 +103,17 @@ export function installGlobalLines({ chart, container, bars, intervalMs }) {
     }
     requestRedraw();
   }
-  async function saveNow() {
+  async function persistNow() {
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(state.lines)); } catch { /* ignore */ }
-    try {
-      const r = await fetch(API, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lines: state.lines.map((l) => ({ id: l.id, time: l.time })) }),
-      });
-      const out = await r.json().catch(() => ({}));
-      if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
-    } catch (e) {
-      console.warn('[global-lines] save', e);
-    }
+    const r = await fetch(API, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lines: state.lines.map((l) => ({ id: l.id, time: l.time })) }),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
+  }
+  async function saveNow() {
+    try { await persistNow(); } catch (e) { console.warn('[global-lines] save', e); }
   }
   function scheduleSave() {
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(state.lines)); } catch { /* ignore */ }
@@ -336,9 +335,34 @@ export function installGlobalLines({ chart, container, bars, intervalMs }) {
 
   loadLines();
 
+  function getLines() { return state.lines.map((l) => ({ id: l.id, time: l.time })); }
+  async function applyLines(next) {
+    state.lines = normalizeLines(next);
+    state.selectedId = null;
+    state.mode = 'idle';
+    state.drag = null;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    await persistNow();
+    requestRedraw();
+    return getLines();
+  }
+
   return {
-    getLines() { return state.lines.map((l) => ({ id: l.id, time: l.time })); },
+    getLines,
     refresh: loadLines,
+    setLines(next) { return applyLines(next); },
+    addLine(line) {
+      const time = Number(line && line.time);
+      if (!Number.isFinite(time) || time <= 0) throw new TypeError('time muss eine positive Zahl sein');
+      const next = [...getLines(), line && line.id ? { id: line.id, time } : { time }];
+      return applyLines(next);
+    },
+    removeLine(id) {
+      return applyLines(getLines().filter((l) => l.id !== id));
+    },
+    clear() {
+      return applyLines([]);
+    },
     requestRedraw,
     dispose() {
       disposed = true;

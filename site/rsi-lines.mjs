@@ -69,18 +69,17 @@ export function installRsiLines({ chart, container }) {
     }
     requestRedraw();
   }
-  async function saveNow() {
+  async function persistNow() {
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(state.lines)); } catch { /* ignore */ }
-    try {
-      const r = await fetch(API, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lines: state.lines.map((l) => ({ id: l.id, value: l.value })) }),
-      });
-      const out = await r.json().catch(() => ({}));
-      if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
-    } catch (e) {
-      console.warn('[rsi-lines] save', e);
-    }
+    const r = await fetch(API, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lines: state.lines.map((l) => ({ id: l.id, value: l.value })) }),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
+  }
+  async function saveNow() {
+    try { await persistNow(); } catch (e) { console.warn('[rsi-lines] save', e); }
   }
   function scheduleSave() {
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(state.lines)); } catch { /* ignore */ }
@@ -306,9 +305,32 @@ export function installRsiLines({ chart, container }) {
   try { chart.applyOptions({ appearance: {} }).catch(() => {}); } catch { /* ignore */ }
   loadLines();
 
+  function getLines() { return state.lines.map((l) => ({ id: l.id, value: l.value })); }
+  async function applyLines(next) {
+    state.lines = normalizeLines(next);
+    state.selectedId = null;
+    state.drag = null;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    await persistNow();
+    requestRedraw();
+    return getLines();
+  }
+
   return {
-    getLines() { return state.lines.map((l) => ({ id: l.id, value: l.value })); },
+    getLines,
     refresh: loadLines,
+    setLines(next) { return applyLines(next); },
+    setLevels({ high, low }) {
+      const current = getLines();
+      const hi = Number(high), lo = Number(low);
+      if (!Number.isFinite(hi) || !Number.isFinite(lo)) throw new TypeError('high/low müssen Zahlen sein');
+      const highLine = { id: current[0]?.id || DEFAULTS[0].id, value: hi };
+      const lowLine = { id: current[1]?.id || DEFAULTS[1].id, value: lo };
+      return applyLines([highLine, lowLine]);
+    },
+    reset() {
+      return applyLines(DEFAULTS.map((d) => ({ ...d })));
+    },
     requestRedraw,
     dispose() {
       disposed = true;

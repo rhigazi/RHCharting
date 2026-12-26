@@ -237,7 +237,67 @@ export function installFiftyPercent({ chart, bars, container }) {
     container.addEventListener('pointercancel', onPointerCancel, true);
   }
 
+  function getRanges() {
+    const out = [];
+    exportRows().forEach((row, index) => {
+      if (!Array.isArray(row) || row[0] !== 'fifty percent' || row[4]?.hidden) return;
+      const stat = rangeStatsFor(row, bars);
+      if (!stat) return;
+      out.push({ index, t1: stat.t1, t2: stat.t2, lo: stat.lo, hi: stat.hi, mid: stat.mid });
+    });
+    return out;
+  }
+
+  function priceAtTime(time) {
+    if (Array.isArray(bars) && bars.length) {
+      let best = null;
+      for (const bar of bars) {
+        if (!bar || !Number.isFinite(Number(bar.time))) continue;
+        if (!best || Math.abs(Number(bar.time) - time) < Math.abs(Number(best.time) - time)) best = bar;
+      }
+      if (best) {
+        const c = Number(best.close);
+        if (Number.isFinite(c)) return c;
+        const m = (Number(best.high) + Number(best.low)) / 2;
+        if (Number.isFinite(m)) return m;
+      }
+    }
+    return 0;
+  }
+
+  function addRange(t1, t2) {
+    const ta = Math.round(Number(t1)), tb = Math.round(Number(t2));
+    if (!Number.isFinite(ta) || !Number.isFinite(tb) || ta <= 0 || tb <= 0) {
+      throw new TypeError('t1/t2 müssen positive Zeitstempel sein');
+    }
+    const a = Math.min(ta, tb), b = Math.max(ta, tb);
+    const rows = exportRows().slice();
+    rows.push(['fifty percent', [a, priceAtTime(a)], [b, priceAtTime(b)], null, {}]);
+    chart.drawings.import({ version: 3, drawings: rows });
+    requestRedraw();
+    return getRanges();
+  }
+
+  function materializeAt(index) {
+    const ranges = getRanges();
+    const chosen = index === undefined ? ranges[0] : ranges.find((r) => r.index === index);
+    if (!chosen) throw new TypeError('Keine fifty-percent-Zeichnung gefunden');
+    materialize({ stat: chosen });
+    return { index: chosen.index, t1: chosen.t1, t2: chosen.t2, mid: chosen.mid };
+  }
+
+  function clear() {
+    const rows = exportRows().filter((row) => !(Array.isArray(row) && row[0] === 'fifty percent'));
+    chart.drawings.import({ version: 3, drawings: rows });
+    requestRedraw();
+    return getRanges();
+  }
+
   return {
+    getRanges,
+    addRange,
+    materializeAt,
+    clear,
     dispose() {
       disposed = true;
       if (container) {

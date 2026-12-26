@@ -4,14 +4,14 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 
 # Offene Aufgaben
 
-- [A1: Live-Chart-Bridge und chartctl](/aufgaben/a1-live-chart-bridge.md) — `offen`, Phase 2 Planung, Priorität hoch, Freigabe: nein
-- [A2: Plugin-Befehle (rh.*)](/aufgaben/a2-plugin-befehle.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
-- [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
-- [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
-- [A5: Agent-Aktionslog, Undo und Bestätigungen](/aufgaben/a5-agent-aktionslog.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
-- [A6: KI-Kontext und Chart-Analyse](/aufgaben/a6-ki-kontext-analyse.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
-- [A7: Strategie-Vergleich und Parameter-Sweep](/aufgaben/a7-strategie-vergleich-sweep.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
-- [A8: KI-Screener und Watchlist](/aufgaben/a8-ki-screener-watchlist.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
+- [A1: Live-Chart-Bridge und chartctl](/aufgaben/a1-live-chart-bridge.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
+- [A2: Plugin-Befehle (rh.*)](/aufgaben/a2-plugin-befehle.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
+- [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: ja
+- [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: ja
+- [A5: Agent-Aktionslog, Undo und Bestätigungen](/aufgaben/a5-agent-aktionslog.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: ja
+- [A6: KI-Kontext und Chart-Analyse](/aufgaben/a6-ki-kontext-analyse.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: ja
+- [A7: Strategie-Vergleich und Parameter-Sweep](/aufgaben/a7-strategie-vergleich-sweep.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: ja
+- [A8: KI-Screener und Watchlist](/aufgaben/a8-ki-screener-watchlist.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: ja
 
 # Laufende Aufgaben
 

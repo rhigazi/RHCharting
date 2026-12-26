@@ -8,7 +8,7 @@ priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-5-strategie-vergleich-sweep.md
 feature: /features/strategie-vergleich-sweep.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel

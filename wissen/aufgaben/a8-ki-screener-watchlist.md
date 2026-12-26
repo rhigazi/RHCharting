@@ -8,7 +8,7 @@ priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-6-ki-screener-watchlist.md
 feature: /features/ki-screener-watchlist.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel

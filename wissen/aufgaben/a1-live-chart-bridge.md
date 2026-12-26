@@ -2,13 +2,13 @@
 type: Task
 title: "A1: Live-Chart-Bridge und chartctl"
 description: Live-Kanal zwischen OpenCode, serve.py und Browser mit Lumen-Agent-Bridge und CLI für State, Screenshot, Range, Draw und Indicator.
-task_status: offen
-phase: 2 Planung
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-1-gemeinsam-am-chart.md
 feature: /features/agent-live-bridge.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel
@@ -58,4 +58,4 @@ Screenshot-Abruf sowie Steuerbefehle.
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-26 (PM):** Umgesetzt: `agent_bridge.py` (Token/Cookie-Auth, Read-only-Gate, SSE-Client-Registry, Befehlswarteschlange mit Timeout, Screenshot-Ablage), `serve.py`-Endpunkte `/api/agent/{config,status,events,command,result}`, Lumen-`agentBridge` im Chart-Mount (exakte Origin, Read-only aus Config), SSE-Client in `site/index.html` mit `chart.exec`-Ausführung, CLI `tools/chartctl.py` (status/config/state/commands/shot/range/draw/indicator/plugin/command). Tests: `python3 -m pytest tests/ -q` → 13 passed (Validierung, Read-only, Queue/Timeout, Screenshot-Datei, Auth/Cookie, SSE-Roundtrip). Live-Check: `chartctl status/state` gegen geöffnete Seite mit SSE + `chart.exec({cmd:'getState'})` verifiziert; vollständige Browser-Interaktion (Screenshot/Draw) in der moli-Umgebung wegen Layout-Limitierung nicht durchführbar. Doku in `README.md` ergänzt. Status: zur Abnahme.
