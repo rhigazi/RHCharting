@@ -109,7 +109,12 @@ def test_focus_validation_and_state_sanitize_backwards_compatible():
 
 def test_context_contains_focus_marks_and_mark_bars(tmp_path):
     base, times, _ = make_fixture(tmp_path)
-    ctx = agent_context.build_context(base, DATASET_ID, chart_state={"range": {"from": 1, "to": 2}})
+    lean = agent_context.build_context(base, DATASET_ID, chart_state={"range": {"from": 1, "to": 2}})
+    assert lean["focusMarks"][0]["barCount"] == 1
+    assert lean["focusMarks"][0]["bars"] == []
+    ctx = agent_context.build_context(
+        base, DATASET_ID, chart_state={"range": {"from": 1, "to": 2}}, include=["bars"],
+    )
     marks = ctx["focusMarks"]
     assert len(marks) == 2
     pin, rect = marks
@@ -128,7 +133,9 @@ def test_context_contains_focus_marks_and_mark_bars(tmp_path):
     assert "#1 pin (fm-pin" in md and "Notiz: Ausbruch" in md
     assert "#2 rect (fm-rect" in md and "Zeit " in md
     # deterministisch + keine Secrets
-    again = agent_context.build_context(base, DATASET_ID, chart_state={"range": {"from": 1, "to": 2}})
+    again = agent_context.build_context(
+        base, DATASET_ID, chart_state={"range": {"from": 1, "to": 2}}, include=["bars"],
+    )
     assert json.dumps(ctx, sort_keys=True) == json.dumps(again, sort_keys=True)
     assert "agent_token" not in json.dumps(ctx).lower()
 

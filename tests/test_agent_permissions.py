@@ -350,3 +350,68 @@ def test_agent_mode_permission_labels_visible_without_code_option():
         assert "Chart lesen" in html and "Chart anpassen" in html and "Pine ausführen" in html
         assert "Code ändern" not in html
         assert "kein Software-Code" in html
+
+
+def test_a19_data_access_via_chartctl_allowed_code_and_secrets_still_blocked(tmp_path):
+    # A12-Grenzen bleiben, Datenzugriff (lesend) ist über chartctl data erlaubt
+    for action in ("chart.context", "chart.data.read"):
+        assert agent_policy.is_allowed_action(action) is True
+    data_cmd = "python3 tools/chartctl.py data bars --dataset alpaca-stock_test_5m --mark 1 --limit 20"
+    assert agent_policy.check_shell_command(data_cmd)["allowed"] is True
+    assert agent_policy.classify_tool_event(
+        {"type": "tool", "name": "data", "detail": {"resource": "bars"}}, tmp_path,
+    )["allowed"] is True
+    for blocked in (
+        {"type": "tool", "name": "read", "detail": {"path": "serve.py"}},
+        {"type": "tool", "name": "read", "detail": {"path": ".rhcharting/agent_token"}},
+        {"type": "tool", "name": "read", "detail": {"path": ".env"}},
+        {"type": "tool", "name": "bash", "detail": {"cmd": "cat results/x/summary.json"}},
+        {"type": "tool", "name": "bash", "detail": {"cmd": data_cmd + "; cat serve.py"}},
+    ):
+        assert agent_policy.classify_tool_event(blocked, tmp_path)["allowed"] is False
+
+    def script(request):
+        yield {"type": "session", "sessionId": "ses_a190000001"}
+        for st in ("running", "completed"):
+            for ev in agent_chat.parse_opencode_event(
+                _real_tool_event("shell", {"command": data_cmd}, status=st,
+                                 call_id="call_data_1", output='{"ok": true}')
+            ):
+                yield ev
+        for ev in agent_chat.parse_opencode_event(
+            _real_tool_event("read", {"path": "serve.py"}, status="completed", call_id="call_bad_2")
+        ):
+            yield ev
+        for ev in agent_chat.parse_opencode_event(
+            {"type": "text", "part": {"type": "text", "text": "Daten geladen, Code gesperrt."}}
+        ):
+            yield ev
+        yield {"type": "done", "status": "done"}
+
+    adapter = ScriptedAdapter(script)
+    service = agent_chat.ChatService(
+        tmp_path / "chat-a19", adapter=adapter,
+        context_provider=lambda ds: {"datasetId": ds, "markdown": "# Kontext", "notes": []},
+    )
+    started = service.start_message(
+        "Analysiere #1", dataset="ds", permissions={"read": True, "write": False, "execute": False},
+    )
+    events = wait_job(service, started["jobId"])
+    permission_events = [e for e in events if e["type"] == "permission"]
+    assert len(permission_events) == 1
+    assert permission_events[0]["permission"]["code"] == "CODE_PATH_BLOCKED"
+    tool_entries = [
+        e for e in events if e["type"] == "tool" and e.get("name") == "shell"
+    ]
+    assert [e["status"] for e in tool_entries] == ["running", "completed"]
+
+    audit_path = tmp_path / "chat-a19" / ".rhcharting" / "agent_log.jsonl"
+    entries = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines() if line]
+    shell_audit = [e for e in entries if e.get("event") == "chat.tool" and e.get("tool") == "shell"]
+    assert len(shell_audit) == 2
+    assert all(e["allowed"] is True and e["resource"] == data_cmd for e in shell_audit)
+    assert any(e.get("allowed") is False and e.get("code") == "CODE_PATH_BLOCKED" for e in entries)
+    prompt = adapter.requests[0]["prompt"]
+    assert "chartctl.py data bars" in prompt and "Daten-Tools (tool-first)" in prompt
+    assert "Lesender Datenzugriff" in prompt
+    assert "'#N'" in prompt or "#N" in prompt

@@ -743,6 +743,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "trades": (qs.get("trades") or [None])[0],
                     "indicators": (qs.get("indicators") or [None])[0],
                 }
+                include_raw = (qs.get("include") or [None])[0]
+                if include_raw is None:
+                    # Alt-Aufrufer mit expliziten Einzel-Limits bekommen genau diese Details.
+                    include = []
+                    if qs.get("bars") or qs.get("focusBars") or qs.get("focus_bars"):
+                        include.append("bars")
+                    if qs.get("drawings"):
+                        include.append("drawings")
+                    if qs.get("trades"):
+                        include.append("trades")
+                    if qs.get("indicators"):
+                        include.append("indicators")
+                else:
+                    include = include_raw
+                time_from = (qs.get("from") or qs.get("from_ms") or [None])[0]
+                time_to = (qs.get("to") or qs.get("to_ms") or [None])[0]
                 chart_state = None
                 screenshot_path = None
                 if AGENT.client_count() > 0:
@@ -770,11 +786,73 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     limits=limits,
                     focus=focus_mode,
                     screenshot_path=screenshot_path,
+                    include=include,
+                    time_from=time_from,
+                    time_to=time_to,
+                )
+                AGENT.log_entry(
+                    "context",
+                    dataset=dataset,
+                    command={"focus": focus_mode, "format": fmt, "include": ctx.get("included") or []},
+                    result={"ok": True, "markdownChars": len(agent_context.render_markdown(ctx))
+                            if fmt == "md" else None, "focusActive": bool((ctx.get("focus") or {}).get("active"))},
                 )
                 if fmt == "md":
                     return self._text(200, agent_context.render_markdown(ctx))
                 return self._json(200, ctx)
             except agent_context.ContextError as exc:
+                AGENT.log_entry(
+                    "context", dataset=dataset,
+                    result={"ok": False, "error": {"code": exc.code, "message": exc.message}},
+                )
+                return self._json(exc.status, agent_bridge.error_payload(exc.code, exc.message, "$"))
+            except Exception as exc:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(exc), "$"))
+        if path == "/api/agent/data":
+            if not self._require_agent_auth():
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            flat = {key: values[0] for key, values in qs.items() if values}
+            resource = (flat.get("resource") or "").strip().lower()
+            dataset = (flat.get("dataset") or flat.get("datasetId") or "").strip()
+            fmt = (flat.get("format") or "json").strip().lower()
+            if fmt in ("markdown", "text"):
+                fmt = "md"
+            if fmt not in ("json", "md"):
+                return self._json(400, agent_bridge.error_payload(
+                    "VALIDATION", "format muss json oder md sein", "$.format"
+                ))
+            if not dataset and resource not in ("datasets", "watchlist", "results", "pine", "sweeps"):
+                dataset = AGENT.active_dataset() or ""
+            audit_params = {
+                key: flat[key] for key in (
+                    "resource", "dataset", "from", "to", "mark", "limit", "offset",
+                    "ref", "id", "name", "symbol", "timeframe", "kind", "side",
+                ) if key in flat
+            }
+            try:
+                workspace = load_state(dataset) if dataset else None
+                result = agent_context.fetch_data(
+                    BASE, resource, dataset=dataset or None, params=flat,
+                    workspace_state=workspace,
+                )
+                AGENT.log_entry(
+                    "data", resource=resource, dataset=result.get("datasetId") or dataset or None,
+                    command=audit_params,
+                    result={
+                        "ok": True,
+                        "count": result.get("count", result.get("totalRows")),
+                        "total": result.get("total"),
+                    },
+                )
+                if fmt == "md":
+                    return self._text(200, agent_context.render_data_markdown(result))
+                return self._json(200, result)
+            except agent_context.ContextError as exc:
+                AGENT.log_entry(
+                    "data", resource=resource, dataset=dataset or None, command=audit_params,
+                    result={"ok": False, "error": {"code": exc.code, "message": exc.message}},
+                )
                 return self._json(exc.status, agent_bridge.error_payload(exc.code, exc.message, "$"))
             except Exception as exc:
                 return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(exc), "$"))

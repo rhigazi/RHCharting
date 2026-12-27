@@ -13,6 +13,7 @@ import io
 import json
 import math
 import os
+import re
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +25,21 @@ DEFAULT_LIMITS = {"bars": 20, "focusBars": 500, "drawings": 20, "trades": 10, "i
 MAX_LIMITS = {"bars": 200, "focusBars": 1000, "drawings": 200, "trades": 100, "indicators": 50}
 DATASET_RE = pine_loop.DATASET_RE
 MAX_FOCUS_SCREENSHOT_BYTES = 2 * 1024 * 1024
+INCLUDE_SECTIONS = ("bars", "indicators", "focusIndicators", "drawings", "trades", "plugins")
+DATA_RESOURCES = (
+    "bars", "indicators", "drawings", "trades", "pine", "results", "sweeps",
+    "datasets", "watchlist",
+)
+DATA_RESOURCE_ALIASES = {"sweep": "sweeps", "result": "results", "dataset": "datasets"}
+DEFAULT_DATA_LIMIT = 200
+MAX_DATA_LIMIT = 2000
+RESULT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
+DATA_TOOL_HINT = (
+    "Daten nur bei Bedarf über Tools holen (nichts erfinden): "
+    "`python3 tools/chartctl.py data bars|indicators|drawings|trades|pine|sweeps|datasets|watchlist …`, "
+    "`chartctl state`, `chartctl shot --out PATH`, `chartctl screen …`, "
+    "`chartctl context --include bars,indicators,drawings,trades`"
+)
 
 # Rohe Zeichnungstypen (u. a. chinesische Chart-Typen) lesbar übersetzen.
 DRAWING_TYPE_LABELS = {
@@ -120,6 +136,78 @@ def parse_limit(value, name, default=None, maximum=None):
 def normalize_limits(raw=None):
     raw = raw if isinstance(raw, dict) else {}
     return {name: parse_limit(raw.get(name), name) for name in DEFAULT_LIMITS}
+
+
+def normalize_include(raw=None):
+    """Explizit angeforderte Detail-Abschnitte; Standard bleibt leer (tool-first)."""
+    if raw is None or raw == "":
+        return set()
+    if isinstance(raw, str):
+        parts = [part.strip() for part in raw.split(",") if part.strip()]
+    elif isinstance(raw, (list, tuple, set)):
+        parts = [str(part).strip() for part in raw if str(part).strip()]
+    else:
+        raise ContextError("VALIDATION", "include muss eine Komma-Liste oder Liste sein", 400)
+    out = set()
+    for part in parts:
+        key = part.lower()
+        if key in ("all", "*"):
+            return set(INCLUDE_SECTIONS)
+        if key in ("focusbars", "focus_bars", "focus"):
+            key = "bars"
+        elif key == "focusindicators":
+            key = "focusIndicators"
+        if key not in INCLUDE_SECTIONS:
+            raise ContextError(
+                "VALIDATION",
+                f"Unbekannter include-Abschnitt '{part}' (erlaubt: {', '.join(INCLUDE_SECTIONS)}, all)",
+                400,
+            )
+        out.add(key)
+    return out
+
+
+def parse_time_ms(value, name="time"):
+    """Akzeptiert Epoch-Millisekunden oder ISO-8601 (UTC) und liefert UTC-Millisekunden."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise ContextError("VALIDATION", f"{name} muss ein Zeitstempel (UTC ms oder ISO) sein", 400)
+    if isinstance(value, (int, float)):
+        number = float(value)
+    else:
+        text = str(value).strip()
+        try:
+            number = float(text)
+        except ValueError:
+            try:
+                dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            except ValueError:
+                raise ContextError(
+                    "VALIDATION",
+                    f"{name} ist kein gültiger Zeitstempel (UTC ms oder ISO-8601): {text}",
+                    400,
+                )
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return int(round(dt.timestamp() * 1000))
+    if not math.isfinite(number) or number <= 0:
+        raise ContextError("VALIDATION", f"{name} muss > 0 sein", 400)
+    return int(round(number))
+
+
+def parse_int_param(value, name, default, minimum=0, maximum=MAX_DATA_LIMIT):
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool):
+        raise ContextError("VALIDATION", f"{name} muss eine ganze Zahl sein", 400)
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ContextError("VALIDATION", f"{name} muss eine ganze Zahl sein", 400)
+    if number < minimum or number > maximum:
+        raise ContextError("VALIDATION", f"{name} muss zwischen {minimum} und {maximum} liegen", 400)
+    return number
 
 
 def _dataset_path(base_dir, dataset_id):
@@ -302,7 +390,7 @@ def _compact_drawing(item, index):
             "type": kind,
             "typeLabel": _drawing_type_label(kind),
         }
-        for key in ("points", "price", "time", "color", "label", "text"):
+        for key in ("id", "points", "price", "time", "color", "label", "text"):
             if key in item:
                 out[key] = item[key]
         return out
@@ -395,6 +483,12 @@ def _collect_plugins(base_dir, workspace_state, plugin_state, notes, limit):
         "rsiLines": rl_limited,
         "volumeProfiles": profiles[:limit] if limit > 0 else [],
         "indicatorRows": indicator_rows,
+        "counts": {
+            "globalLines": len(gl) if isinstance(gl, list) else 0,
+            "rsiLines": len(rl) if isinstance(rl, list) else 0,
+            "volumeProfiles": len(profiles),
+            "indicatorRows": len(ind.get("rows", [])) if isinstance(ind, dict) and isinstance(ind.get("rows"), list) else 0,
+        },
         "appearanceConfigured": bool(isinstance(workspace_state, dict) and workspace_state.get("appearance")),
         "effects": workspace_state.get("effects") if isinstance(workspace_state, dict) else None,
     }
@@ -498,7 +592,7 @@ def _focus_bars_for_marks(marks, bars):
     return out
 
 
-def _collect_focus_marks(marks, dataset_id, bars, bar_budget, notes):
+def _collect_focus_marks(marks, dataset_id, bars, bar_budget, notes, include_bars=False):
     out = []
     remaining = max(0, int(bar_budget))
     pin_count = sum(1 for m in marks if m.get("kind") == "pin")
@@ -515,6 +609,10 @@ def _collect_focus_marks(marks, dataset_id, bars, bar_budget, notes):
             item["time"] = mark["time"]
             item["timeIso"] = _iso_time(mark["time"])
             item["price"] = mark["price"]
+            item["from"] = mark["time"]
+            item["to"] = mark["time"]
+            item["fromIso"] = item["timeIso"]
+            item["toIso"] = item["timeIso"]
         else:
             item["t1"] = mark["t1"]
             item["t2"] = mark["t2"]
@@ -522,15 +620,21 @@ def _collect_focus_marks(marks, dataset_id, bars, bar_budget, notes):
             item["t2Iso"] = _iso_time(mark["t2"])
             item["p1"] = mark["p1"]
             item["p2"] = mark["p2"]
+            item["from"] = min(mark["t1"], mark["t2"])
+            item["to"] = max(mark["t1"], mark["t2"])
+            item["fromIso"] = _iso_time(item["from"])
+            item["toIso"] = _iso_time(item["to"])
         mark_bars = _bars_for_mark(mark, bars)
         if span_bars:
             # Zwei oder mehr Pins definieren eine gemeinsame Spanne.
             mark_bars = span_bars
-        shown = mark_bars[:remaining] if remaining > 0 else []
-        if len(mark_bars) > len(shown):
-            notes.append(f"Fokus-Bars von #{i + 1} auf {len(shown)} von {len(mark_bars)} gekürzt")
-        remaining -= len(shown)
-        item["bars"] = [x for x in (_compact_bar(b) for b in shown) if x is not None]
+        shown = []
+        if include_bars:
+            shown = mark_bars[:remaining] if remaining > 0 else []
+            if len(mark_bars) > len(shown):
+                notes.append(f"Fokus-Bars von #{i + 1} auf {len(shown)} von {len(mark_bars)} gekürzt")
+            remaining -= len(shown)
+        item["bars"] = [x for x in (_compact_bar(b) for b in shown) if x is not None] if include_bars else []
         item["barCount"] = len(mark_bars)
         item["summary"] = _price_summary(mark_bars) if mark_bars else None
         out.append(item)
@@ -776,16 +880,27 @@ def crop_focus_screenshot(source_path, marks, *, bars=None, chart_state=None,
 
 def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=None,
                   plugin_state=None, limits=None, state_exists=None,
-                  focus=False, screenshot_path=None):
+                  focus=False, screenshot_path=None, include=None,
+                  time_from=None, time_to=None):
     """Erzeugt den kompakten Kontext für ein Dataset.
 
     ``workspace_state``/``chart_state``/``plugin_state`` sind injizierbar, damit
     derselbe Builder ohne HTTP-Server und mit Fixture-Daten testbar ist.
+
+    Tool-first (A19): Standard liefert nur kompakte Metadaten (Dataset, Überblick,
+    Fokus-Markierungen #N mit Grenzen/Preisbereich/Summary, Bestandszähler und
+    Tool-Hinweise). Große Details (Bars, Indikatoren, Zeichnungen, Trades, Plugins)
+    werden nur über ``include`` explizit mitgeliefert.
     """
     dataset_id = str(dataset_id or "").strip()
     if not DATASET_RE.match(dataset_id):
         raise ContextError("VALIDATION", "Ungültige Dataset-ID", 400)
     lim = normalize_limits(limits)
+    included = normalize_include(include)
+    t_from = parse_time_ms(time_from, "from")
+    t_to = parse_time_ms(time_to, "to")
+    if t_from is not None and t_to is not None and t_from > t_to:
+        raise ContextError("VALIDATION", "from muss <= to sein", 400)
     dataset_path = _dataset_path(base_dir, dataset_id)
     if not dataset_path.is_file():
         raise ContextError("DATASET_NOT_FOUND", f"Dataset nicht gefunden: {dataset_id}", 404)
@@ -810,16 +925,29 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
     if isinstance(raw_marks, list) and len(raw_marks) > len(marks):
         notes.append(f"Fokus-Markierungen auf {len(marks)} von {len(raw_marks)} gültige Einträge bereinigt")
 
+    range_bars = bars
+    if t_from is not None or t_to is not None:
+        range_bars = [
+            b for b in bars
+            if _bar_time(b) is not None
+            and (t_from is None or _bar_time(b) >= t_from)
+            and (t_to is None or _bar_time(b) <= t_to)
+        ]
+
     bar_limit = lim["bars"]
-    shown_bars = bars[-bar_limit:] if bar_limit > 0 else []
-    if len(bars) > len(shown_bars):
-        notes.append(f"Bars auf die letzten {len(shown_bars)} von {len(bars)} begrenzt")
+    shown_bars = []
+    if "bars" in included:
+        shown_bars = range_bars[-bar_limit:] if bar_limit > 0 else []
+        if len(range_bars) > len(shown_bars):
+            notes.append(f"Bars auf die letzten {len(shown_bars)} von {len(range_bars)} begrenzt")
 
     all_indicators = _collect_indicators(payload)
     ind_limit = lim["indicators"]
-    indicators = all_indicators[:ind_limit]
-    if len(all_indicators) > len(indicators):
-        notes.append(f"Indikatoren auf {len(indicators)} von {len(all_indicators)} gekürzt")
+    indicators = []
+    if "indicators" in included:
+        indicators = all_indicators[:ind_limit]
+        if len(all_indicators) > len(indicators):
+            notes.append(f"Indikatoren auf {len(indicators)} von {len(all_indicators)} gekürzt")
 
     compact_chart = _compact_chart_state(chart_state)
     if compact_chart is None:
@@ -828,27 +956,81 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
     else:
         range_out = compact_chart.get("range")
 
-    focus_items = _collect_focus_marks(marks, dataset_id, bars, lim["focusBars"], notes)
+    focus_items = _collect_focus_marks(
+        marks, dataset_id, bars, lim["focusBars"], notes,
+        include_bars=("bars" in included),
+    )
+
+    drawing_notes = []
+    drawings = _collect_drawings(
+        workspace_state, lim["drawings"] if "drawings" in included else 0, drawing_notes,
+    )
+    if "drawings" in included:
+        notes.extend(drawing_notes)
+    else:
+        drawings["items"] = []
+
+    trade_notes = []
+    trades = _collect_trades(
+        payload, base_dir, dataset_id,
+        lim["trades"] if "trades" in included else 0, trade_notes,
+    )
+    if "trades" in included:
+        notes.extend(trade_notes)
+    else:
+        trades["items"] = []
+        trades["performance"] = {}
+
+    plugin_notes = []
+    plugins = _collect_plugins(
+        base_dir, workspace_state, plugin_state, plugin_notes,
+        ind_limit if "plugins" in included else 0,
+    )
+    if "plugins" in included:
+        notes.extend(plugin_notes)
+    else:
+        plugins["globalLines"] = []
+        plugins["rsiLines"] = []
+        plugins["volumeProfiles"] = []
+        plugins["indicatorRows"] = []
+        notes.extend(n for n in plugin_notes if "fehlt" in n)
+
     range_iso = None
     if isinstance(range_out, dict):
         range_iso = {
             "from": _iso_time(range_out.get("from")),
             "to": _iso_time(range_out.get("to")),
         }
+    dataset_meta = _safe_meta(meta, dataset_id)
+    dataset_meta["bars"] = meta.get("bars") if isinstance(meta.get("bars"), (int, float)) else len(bars)
+    if bars:
+        last_t = _bar_time(bars[-1])
+        if last_t is not None:
+            dataset_meta["lastBarIso"] = _iso_time(last_t)
     context = {
         "ok": True,
         "datasetId": dataset_id,
-        "dataset": _safe_meta(meta, dataset_id),
+        "dataset": dataset_meta,
         "range": range_out,
         "rangeIso": range_iso,
         "liveState": compact_chart,
         "priceSummary": _price_summary(bars),
         "lastBars": [x for x in (_compact_bar(b) for b in shown_bars) if x is not None],
         "indicators": indicators,
-        "drawings": _collect_drawings(workspace_state, lim["drawings"], notes),
-        "trades": _collect_trades(payload, base_dir, dataset_id, lim["trades"], notes),
-        "plugins": _collect_plugins(base_dir, workspace_state, plugin_state, notes, ind_limit),
+        "drawings": drawings,
+        "trades": trades,
+        "plugins": plugins,
         "focusMarks": focus_items,
+        "counts": {
+            "bars": len(bars),
+            "rangeBars": len(range_bars),
+            "indicators": len(all_indicators),
+            "drawings": drawings.get("count", 0),
+            "trades": trades.get("count", 0),
+            "closedTrades": trades.get("closed", 0),
+            "focusMarks": len(focus_items),
+        },
+        "included": sorted(included),
         "limits": lim,
         "notes": notes,
     }
@@ -867,9 +1049,15 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
                     focus_bar_map[t] = bar
             focus_bars = [focus_bar_map[t] for t in sorted(focus_bar_map)]
             focus_bar_limit = lim["focusBars"]
-            if len(focus_bars) > focus_bar_limit:
-                notes.append(f"Fokus-Bars auf die letzten {focus_bar_limit} von {len(focus_bars)} begrenzt")
-                focus_bars = focus_bars[-focus_bar_limit:] if focus_bar_limit > 0 else []
+            display_bars = []
+            if "bars" in included:
+                if len(focus_bars) > focus_bar_limit:
+                    notes.append(
+                        f"Fokus-Bars auf die letzten {focus_bar_limit} von {len(focus_bars)} begrenzt"
+                    )
+                    display_bars = focus_bars[-focus_bar_limit:] if focus_bar_limit > 0 else []
+                else:
+                    display_bars = focus_bars
             if not focus_bars:
                 notes.append("Keine Bars im markierten Zeitraum gefunden")
             mark_times = []
@@ -879,8 +1067,11 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
                 else:
                     mark_times.extend([mark["t1"], mark["t2"]])
             context["priceSummary"] = _price_summary(focus_bars) if focus_bars else None
-            context["lastBars"] = [x for x in (_compact_bar(b) for b in focus_bars) if x is not None]
-            context["focusIndicators"] = _focus_indicator_stats(payload, bars, focus_bars)
+            context["lastBars"] = [x for x in (_compact_bar(b) for b in display_bars) if x is not None]
+            context["focusIndicators"] = (
+                _focus_indicator_stats(payload, bars, focus_bars)
+                if "focusIndicators" in included else []
+            )
             focus_from = min(mark_times) if mark_times else None
             focus_to = max(mark_times) if mark_times else None
             focus_info = {
@@ -919,7 +1110,6 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
             context["focus"] = focus_info
     return context
 
-
 def _fmt(value, digits=2):
     number = _num(value)
     if number is None:
@@ -931,18 +1121,22 @@ def _fmt(value, digits=2):
 
 
 def render_markdown(context):
-    """Kompakte Textfassung des Kontexts für Prompts."""
+    """Kompakte Textfassung des Kontexts für Prompts (tool-first, ohne Bulk-Tabellen)."""
     if not isinstance(context, dict):
         return ""
     ds = context.get("dataset") or {}
+    dataset_id = context.get("datasetId") or ds.get("datasetId") or "<datasetId>"
     lines = []
-    title = ds.get("symbol") or ds.get("short") or context.get("datasetId")
-    lines.append(f"# Chart-Kontext: {title} ({context.get('datasetId')})")
+    title = ds.get("symbol") or ds.get("short") or dataset_id
+    lines.append(f"# Chart-Kontext: {title} ({dataset_id})")
     lines.append("")
     lines.append("## Überblick")
-    for key, label in (("symbol", "Symbol"), ("timeframe", "Timeframe"), ("provider", "Provider"),
-                       ("strategy", "Strategie"), ("barCount", "Bars"), ("generatedAt", "Generiert")):
-        value = ds.get(key) if key != "barCount" else ds.get("bars")
+    for key, label in (
+        ("symbol", "Symbol"), ("timeframe", "Timeframe"), ("provider", "Provider"),
+        ("strategy", "Strategie"), ("bars", "Bars"), ("lastBarIso", "Letzter Stand"),
+        ("generatedAt", "Generiert"),
+    ):
+        value = ds.get(key)
         if value is not None:
             lines.append(f"- {label}: {value}")
     rng = context.get("range")
@@ -983,11 +1177,10 @@ def render_markdown(context):
                 else:
                     lines.append("- Bildanhang: kein Screenshot verfügbar")
         else:
-            lines.append("- Fokusmodus: angefordert, aber keine Markierungen – Vollkontext verwendet")
+            lines.append("- Fokusmodus: angefordert, aber keine Markierungen – normaler Kontext verwendet")
     lines.append("")
 
     marks = context.get("focusMarks") or []
-    focus_active = isinstance(focus_info, dict) and bool(focus_info.get("active"))
     if marks:
         lines.append(f"## Fokus-Markierungen ({len(marks)})")
         for mark in marks:
@@ -1002,10 +1195,9 @@ def render_markdown(context):
                     f"Rechteck Zeit {t1}–{t2} (UTC) / "
                     f"Preisbereich {_fmt(mark.get('p1'))}–{_fmt(mark.get('p2'))}"
                 )
-            mark_bars = mark.get("bars") or []
             lines.append(
                 f"- #{mark.get('number')} {mark.get('kind')} ({mark.get('id')}, {mark.get('datasetId')}) "
-                f"{where}{note} · {mark.get('barCount', len(mark_bars))} Bars"
+                f"{where}{note} · {mark.get('barCount', 0)} Bars"
             )
             summary = mark.get("summary")
             if isinstance(summary, dict):
@@ -1015,96 +1207,727 @@ def render_markdown(context):
                     f"Δ {_fmt(summary.get('changePercent'))} %, "
                     f"High {_fmt(summary.get('high'))}, Low {_fmt(summary.get('low'))}"
                 )
-            if not focus_active and mark_bars:
-                lines.append("  - Bars im markierten Bereich:")
-                lines.append("    | Zeit (UTC) | Epoch ms | O | H | L | C | V |")
-                lines.append("    |---|---|---|---|---|---|---|")
-                for b in mark_bars:
-                    lines.append(
-                        f"    | {_iso_time(b.get('time')) or '–'} | {b.get('time')} | {_fmt(b.get('open'))} | "
-                        f"{_fmt(b.get('high'))} | {_fmt(b.get('low'))} | {_fmt(b.get('close'))} | "
-                        f"{_fmt(b.get('volume'), 0)} |"
-                    )
+        lines.append("- Zeichnungen sind Z1, Z2, … und werden nie als #N angesprochen.")
         lines.append("")
 
-    bars = context.get("lastBars") or []
-    lines.append(f"## Letzte Bars ({len(bars)})")
-    if bars:
-        lines.append("| Zeit (UTC) | Epoch ms | O | H | L | C | V |")
-        lines.append("|---|---|---|---|---|---|---|")
-        for b in bars:
-            lines.append(
-                f"| {_iso_time(b.get('time')) or '–'} | {b.get('time')} | {_fmt(b.get('open'))} | "
-                f"{_fmt(b.get('high'))} | {_fmt(b.get('low'))} | {_fmt(b.get('close'))} | "
-                f"{_fmt(b.get('volume'), 0)} |"
-            )
-    else:
-        lines.append("- keine Bars")
+    lines.append("## Bestand (Details per Tool)")
+    counts = context.get("counts") if isinstance(context.get("counts"), dict) else {}
+    plugins = context.get("plugins") if isinstance(context.get("plugins"), dict) else {}
+    pcounts = plugins.get("counts") if isinstance(plugins.get("counts"), dict) else {}
+    lines.append(
+        f"- Indikatoren: {counts.get('indicators', len(context.get('indicators') or []))}, "
+        f"Zeichnungen: {counts.get('drawings', (context.get('drawings') or {}).get('count', 0))}, "
+        f"Trades: {counts.get('trades', (context.get('trades') or {}).get('count', 0))} "
+        f"({counts.get('closedTrades', (context.get('trades') or {}).get('closed', 0))} geschlossen)"
+    )
+    lines.append(
+        f"- Plugins: globalLines {pcounts.get('globalLines', len(plugins.get('globalLines') or []))}, "
+        f"rsiLines {pcounts.get('rsiLines', len(plugins.get('rsiLines') or []))}, "
+        f"volumeProfiles {pcounts.get('volumeProfiles', len(plugins.get('volumeProfiles') or []))}, "
+        f"indicatorRows {pcounts.get('indicatorRows', len(plugins.get('indicatorRows') or []))}"
+    )
     lines.append("")
-
-    indicators = context.get("indicators") or []
-    lines.append(f"## Indikatoren ({len(indicators)})")
-    if indicators:
-        for ind in indicators:
-            lines.append(f"- {ind.get('id')} · {ind.get('label')} ({ind.get('pane')}): {_fmt(ind.get('latest'), 4)}")
-    else:
-        lines.append("- keine Indikatoren")
-    lines.append("")
-
-    focus_indicators = context.get("focusIndicators") or []
-    if focus_indicators:
-        lines.append(f"## Indikatoren im Fokuszeitraum ({len(focus_indicators)})")
-        for ind in focus_indicators:
-            lines.append(
-                f"- {ind.get('id')} · {ind.get('label')}: Start {_fmt(ind.get('first'), 4)}, "
-                f"Ende {_fmt(ind.get('last'), 4)}, Min {_fmt(ind.get('min'), 4)}, "
-                f"Max {_fmt(ind.get('max'), 4)}"
-            )
-        lines.append("")
-
-    drawings = context.get("drawings") or {}
-    lines.append(f"## Zeichnungen ({drawings.get('count', 0)})")
-    lines.append("(Zeichnungen werden als Z1, Z2, … referenziert – niemals als #N.)")
-    for d in drawings.get("items") or []:
-        pts = d.get("points")
-        pts_text = " → ".join(f"({p[0]}, {_fmt(p[1])})" for p in pts) if pts else ""
-        extra = f" · {d.get('label')}" if d.get("label") else ""
-        ref = d.get("ref") or f"Z{int(d.get('index', 0)) + 1}"
-        label = d.get("typeLabel") or d.get("type")
-        lines.append(f"- {ref} (Zeichnung {int(d.get('index', 0)) + 1}) {label} {pts_text}{extra}".rstrip())
-    if not (drawings.get("items") or []):
-        lines.append("- keine Zeichnungen")
-    lines.append("")
-
-    trades = context.get("trades") or {}
-    lines.append(f"## Trades & Backtest ({trades.get('count', 0)} Trades, {trades.get('closed', 0)} geschlossen)")
-    perf = trades.get("performance") or {}
-    if perf:
-        lines.append("- Kennzahlen: " + ", ".join(f"{k}={v}" for k, v in sorted(perf.items())
-                                                   if isinstance(v, (int, float, str, bool))))
-    else:
-        lines.append("- keine Kennzahlen")
-    for t in trades.get("items") or []:
-        label = t.get("kind") or t.get("side") or "trade"
-        lines.append(
-            f"- {label} {t.get('no', '')} @ {_fmt(t.get('price', t.get('entryPrice')))} "
-            f"profit={_fmt(t.get('profit'))}"
-        )
-    lines.append("")
-
-    plugins = context.get("plugins") or {}
-    lines.append("## Plugins")
-    lines.append(f"- globalLines: {len(plugins.get('globalLines') or [])}, "
-                 f"rsiLines: {len(plugins.get('rsiLines') or [])}, "
-                 f"volumeProfiles: {len(plugins.get('volumeProfiles') or [])}, "
-                 f"indicatorRows: {len(plugins.get('indicatorRows') or [])}")
-    for line in plugins.get("rsiLines") or []:
-        if isinstance(line, dict):
-            lines.append(f"- RSI-Linie {line.get('id')}: {_fmt(line.get('value'))}")
+    lines.append("## Daten-Tools (bei Bedarf)")
+    lines.append(
+        f"- Bars/OHLCV (`python3 tools/chartctl.py …`): `data bars --dataset {dataset_id} --mark 1 --limit 200` "
+        "(oder `--from`/`--to` UTC ms/ISO)"
+    )
+    lines.append(f"- Indikatoren: `data indicators --dataset {dataset_id} --mark 1`")
+    lines.append("- Zeichnungen: `data drawings` (einzeln `--ref Z1` / `--id …`)")
+    lines.append("- Trades/Backtest: `data trades --limit 50`")
+    lines.append("- Pine/Sweeps: `data results [--name NAME]`, `data sweeps --name NAME`")
+    lines.append("- Screener/Watchlist/Datasets: `screen …`, `data watchlist`, `data datasets`")
+    lines.append(
+        "- Chart-State/Bild: `state`, `shot --out /tmp/opencode/chart.png`; "
+        "Details: `context --include bars,indicators,drawings,trades`"
+    )
     notes = context.get("notes") or []
     if notes:
         lines.append("")
         lines.append("## Hinweise")
         for note in notes:
             lines.append(f"- {note}")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Tool-first Datenabruf (A19): gezielte Abfragen über /api/agent/data
+# ---------------------------------------------------------------------------
+
+def _load_dataset_for_data(base_dir, dataset_id, resource):
+    if not isinstance(dataset_id, str) or not dataset_id.strip():
+        raise ContextError(
+            "VALIDATION", f"dataset fehlt für resource '{resource}'", 400,
+        )
+    dataset_id = dataset_id.strip()
+    if not DATASET_RE.match(dataset_id):
+        raise ContextError("VALIDATION", "Ungültige Dataset-ID", 400)
+    path = _dataset_path(base_dir, dataset_id)
+    if not path.is_file():
+        raise ContextError("DATASET_NOT_FOUND", f"Dataset nicht gefunden: {dataset_id}", 404)
+    try:
+        payload = pine_loop.read_dataset_payload(path)
+    except pine_loop.PineLoopError as exc:
+        raise ContextError(exc.code, exc.message, exc.status) from exc
+    return dataset_id, payload
+
+
+def _filter_times(items, time_from, time_to, time_getter=_bar_time):
+    out = []
+    for item in items:
+        t = time_getter(item)
+        if t is None:
+            continue
+        if time_from is not None and t < time_from:
+            continue
+        if time_to is not None and t > time_to:
+            continue
+        out.append(item)
+    return out
+
+
+def _mark_time_bounds(mark, bars):
+    if mark.get("kind") == "rect":
+        t1, t2 = mark.get("t1"), mark.get("t2")
+        if t1 is None or t2 is None:
+            return None, None
+        return min(t1, t2), max(t1, t2)
+    if mark.get("kind") == "pin":
+        target = mark.get("time")
+        if target is None:
+            return None, None
+        times = [t for t in (_bar_time(b) for b in bars) if t is not None]
+        if not times or target in times:
+            return target, target
+        nearest = min(times, key=lambda t: abs(t - target))
+        return nearest, nearest
+    return None, None
+
+
+def _resolve_data_range(params, bars, marks):
+    raw_mark = params.get("mark")
+    time_from = parse_time_ms(params.get("from"), "from")
+    time_to = parse_time_ms(params.get("to"), "to")
+    if raw_mark not in (None, ""):
+        if time_from is not None or time_to is not None:
+            raise ContextError("VALIDATION", "mark kann nicht mit from/to kombiniert werden", 400)
+        text = str(raw_mark).strip()
+        if text.startswith("#"):
+            text = text[1:]
+        try:
+            number = int(text)
+        except (TypeError, ValueError):
+            raise ContextError("VALIDATION", "mark muss eine Markierungsnummer (#N) sein", 400)
+        if number < 1:
+            raise ContextError("VALIDATION", "mark muss >= 1 sein", 400)
+        if not marks or number > len(marks):
+            raise ContextError(
+                "MARK_NOT_FOUND", f"Fokus-Markierung #{number} nicht gefunden", 404,
+            )
+        mark = marks[number - 1]
+        time_from, time_to = _mark_time_bounds(mark, bars)
+        if time_from is None or time_to is None:
+            raise ContextError("VALIDATION", f"Fokus-Markierung #{number} hat keinen gültigen Zeitbereich", 400)
+    if time_from is not None and time_to is not None and time_from > time_to:
+        raise ContextError("VALIDATION", "from muss <= to sein", 400)
+    return time_from, time_to
+
+
+def _range_fields(time_from, time_to):
+    return {
+        "from": time_from,
+        "to": time_to,
+        "fromIso": _iso_time(time_from),
+        "toIso": _iso_time(time_to),
+    }
+
+
+def _fetch_bars_data(dataset_id, payload, workspace_state, params):
+    bars = payload.get("bars") if isinstance(payload.get("bars"), list) else []
+    marks = clean_focus_marks(workspace_state.get("focusMarks") if isinstance(workspace_state, dict) else None)
+    time_from, time_to = _resolve_data_range(params, bars, marks)
+    filtered = _filter_times(bars, time_from, time_to)
+    limit = parse_int_param(params.get("limit"), "limit", DEFAULT_DATA_LIMIT, 1, MAX_DATA_LIMIT)
+    offset = parse_int_param(params.get("offset"), "offset", 0, 0, 10 ** 9)
+    total = len(filtered)
+    if time_from is None and time_to is None and offset == 0:
+        selected = filtered[-limit:] if limit > 0 else []
+        used_offset = max(0, total - len(selected))
+    else:
+        selected = filtered[offset:offset + limit] if limit > 0 else []
+        used_offset = offset
+    return {
+        "ok": True,
+        "resource": "bars",
+        "datasetId": dataset_id,
+        **_range_fields(time_from, time_to),
+        "total": total,
+        "offset": used_offset,
+        "limit": limit,
+        "count": len(selected),
+        "truncated": used_offset > 0 or used_offset + len(selected) < total,
+        "bars": [x for x in (_compact_bar(b) for b in selected) if x is not None],
+    }
+
+
+def _fetch_indicators_data(dataset_id, payload, workspace_state, params):
+    bars = payload.get("bars") if isinstance(payload.get("bars"), list) else []
+    marks = clean_focus_marks(workspace_state.get("focusMarks") if isinstance(workspace_state, dict) else None)
+    time_from, time_to = _resolve_data_range(params, bars, marks)
+    limit = parse_int_param(params.get("limit"), "limit", DEFAULT_DATA_LIMIT, 1, MAX_DATA_LIMIT)
+    offset = parse_int_param(params.get("offset"), "offset", 0, 0, 10 ** 9)
+    all_indices = [
+        i for i, b in enumerate(bars)
+        if _bar_time(b) is not None
+        and (time_from is None or _bar_time(b) >= time_from)
+        and (time_to is None or _bar_time(b) <= time_to)
+    ]
+    total = len(all_indices)
+    if time_from is None and time_to is None and offset == 0:
+        selected_indices = all_indices[-limit:] if limit > 0 else []
+        used_offset = max(0, total - len(selected_indices))
+    else:
+        selected_indices = all_indices[offset:offset + limit] if limit > 0 else []
+        used_offset = offset
+    stat_indices = all_indices if (time_from is not None or time_to is not None) else selected_indices
+    items = []
+    for series in _indicator_series(payload):
+        values = series.get("values") if isinstance(series.get("values"), list) else []
+        chunk = []
+        for idx in stat_indices:
+            if 0 <= idx < len(values):
+                value = _num(values[idx])
+                if value is not None:
+                    chunk.append(value)
+        selected_values = []
+        for idx in selected_indices:
+            if 0 <= idx < len(values):
+                value = _num(values[idx])
+                selected_values.append(round(value, 6) if value is not None else None)
+            else:
+                selected_values.append(None)
+        items.append({
+            "id": series.get("id"),
+            "label": series.get("label"),
+            "pane": series.get("pane"),
+            "first": round(chunk[0], 4) if chunk else None,
+            "last": round(chunk[-1], 4) if chunk else None,
+            "min": round(min(chunk), 4) if chunk else None,
+            "max": round(max(chunk), 4) if chunk else None,
+            "samples": len(chunk),
+            "values": selected_values,
+        })
+    return {
+        "ok": True,
+        "resource": "indicators",
+        "datasetId": dataset_id,
+        **_range_fields(time_from, time_to),
+        "totalBars": total,
+        "offset": used_offset,
+        "limit": limit,
+        "count": len(selected_indices),
+        "truncated": used_offset > 0 or used_offset + len(selected_indices) < total,
+        "times": [_bar_time(bars[i]) for i in selected_indices],
+        "timesIso": [_iso_time(_bar_time(bars[i])) for i in selected_indices],
+        "items": items,
+    }
+
+
+def _workspace_drawing_items(workspace_state):
+    raw = workspace_state.get("drawings") if isinstance(workspace_state, dict) else None
+    items = raw.get("drawings") if isinstance(raw, dict) else raw
+    return items if isinstance(items, list) else []
+
+
+def _find_drawing_index(raw_items, params):
+    ref = params.get("ref")
+    ident = params.get("id")
+    if ref not in (None, ""):
+        text = str(ref).strip()
+        if text[:1].lower() == "z":
+            text = text[1:]
+        if not text.isdigit():
+            raise ContextError("VALIDATION", f"Ungültige Zeichnungs-Referenz: {ref}", 400)
+        index = int(text) - 1
+        if index < 0 or index >= len(raw_items):
+            raise ContextError("DRAWING_NOT_FOUND", f"Zeichnung nicht gefunden: {ref}", 404)
+        return index
+    if ident not in (None, ""):
+        for i, item in enumerate(raw_items):
+            if isinstance(item, dict) and item.get("id") is not None and str(item.get("id")) == str(ident):
+                return i
+        text = str(ident).strip()
+        if text[:1].lower() == "z" and text[1:].isdigit():
+            index = int(text[1:]) - 1
+            if 0 <= index < len(raw_items):
+                return index
+        raise ContextError("DRAWING_NOT_FOUND", f"Zeichnung nicht gefunden: {ident}", 404)
+    return None
+
+
+def _fetch_drawings_data(dataset_id, workspace_state, params):
+    raw_items = _workspace_drawing_items(workspace_state)
+    total = len(raw_items)
+    wanted = _find_drawing_index(raw_items, params)
+    if wanted is not None:
+        return {
+            "ok": True,
+            "resource": "drawings",
+            "datasetId": dataset_id,
+            "total": total,
+            "drawing": _compact_drawing(raw_items[wanted], wanted),
+        }
+    limit = parse_int_param(params.get("limit"), "limit", 100, 1, 200)
+    offset = parse_int_param(params.get("offset"), "offset", 0, 0, 10 ** 9)
+    selected = raw_items[offset:offset + limit]
+    return {
+        "ok": True,
+        "resource": "drawings",
+        "datasetId": dataset_id,
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+        "count": len(selected),
+        "truncated": offset > 0 or offset + len(selected) < total,
+        "items": [_compact_drawing(item, offset + i) for i, item in enumerate(selected)],
+    }
+
+
+def _trade_time(item):
+    if not isinstance(item, dict):
+        return None
+    for key in ("time", "entryTime", "exitTime"):
+        value = _num(item.get(key))
+        if value is not None:
+            return value
+    return None
+
+
+def _fetch_trades_data(base_dir, dataset_id, payload, workspace_state, params):
+    bars = payload.get("bars") if isinstance(payload.get("bars"), list) else []
+    marks = clean_focus_marks(workspace_state.get("focusMarks") if isinstance(workspace_state, dict) else None)
+    time_from, time_to = _resolve_data_range(params, bars, marks)
+    trades = payload.get("trades")
+    if not isinstance(trades, list):
+        trades = payload.get("tradeList") if isinstance(payload.get("tradeList"), list) else []
+    total = len(trades)
+    matched = _filter_times(trades, time_from, time_to, _trade_time) if (time_from is not None or time_to is not None) else list(trades)
+    kind = params.get("kind")
+    side = params.get("side")
+    if kind not in (None, ""):
+        wanted = str(kind).strip().lower()
+        matched = [t for t in matched if isinstance(t, dict) and str(t.get("kind") or "").lower() == wanted]
+    if side not in (None, ""):
+        wanted = str(side).strip().lower()
+        matched = [t for t in matched if isinstance(t, dict) and str(t.get("side") or "").lower() == wanted]
+    limit = parse_int_param(params.get("limit"), "limit", 50, 1, 500)
+    offset = parse_int_param(params.get("offset"), "offset", 0, 0, 10 ** 9)
+    matched_total = len(matched)
+    if time_from is None and time_to is None and offset == 0 and not kind and not side:
+        selected = matched[-limit:]
+        used_offset = max(0, matched_total - len(selected))
+    else:
+        selected = matched[offset:offset + limit]
+        used_offset = offset
+    meta = _collect_trades(payload, base_dir, dataset_id, 0, [])
+    closed = sum(1 for t in matched if isinstance(t, dict) and (
+        t.get("kind") == "exit" or t.get("exitTime") is not None
+    ))
+    return {
+        "ok": True,
+        "resource": "trades",
+        "datasetId": dataset_id,
+        **_range_fields(time_from, time_to),
+        "total": total,
+        "matched": matched_total,
+        "offset": used_offset,
+        "limit": limit,
+        "count": len(selected),
+        "truncated": used_offset > 0 or used_offset + len(selected) < matched_total,
+        "closed": closed,
+        "performance": meta.get("performance") or {},
+        "items": [x for x in (_trade_item(t) for t in selected) if x is not None],
+    }
+
+
+def _manifest_entries(base_dir):
+    path = Path(base_dir) / "site" / "datasets" / "manifest.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return [x for x in data if isinstance(x, dict)]
+    except (OSError, ValueError):
+        pass
+    out = []
+    ds_dir = Path(base_dir) / "site" / "datasets"
+    if ds_dir.is_dir():
+        for file in sorted(ds_dir.glob("*.js")):
+            try:
+                payload = pine_loop.read_dataset_payload(file)
+            except Exception:
+                continue
+            meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+            bars = payload.get("bars") if isinstance(payload.get("bars"), list) else []
+            out.append({
+                "id": file.stem,
+                "symbol": meta.get("short") or meta.get("symbol"),
+                "timeframe": meta.get("timeframe"),
+                "provider": meta.get("provider"),
+                "bars": meta.get("bars") if isinstance(meta.get("bars"), (int, float)) else len(bars),
+                "from": _iso_time(meta.get("from")) if meta.get("from") else None,
+                "to": _iso_time(meta.get("to")) if meta.get("to") else None,
+            })
+    return out
+
+
+def _fetch_datasets_data(base_dir, params):
+    entries = _manifest_entries(base_dir)
+    symbol = params.get("symbol")
+    timeframe = params.get("timeframe")
+    if symbol not in (None, ""):
+        wanted = str(symbol).strip().upper()
+        entries = [x for x in entries if str(x.get("symbol") or "").upper() == wanted]
+    if timeframe not in (None, ""):
+        wanted = str(timeframe).strip()
+        entries = [x for x in entries if str(x.get("timeframe") or "") == wanted]
+    limit = parse_int_param(params.get("limit"), "limit", 100, 1, 500)
+    offset = parse_int_param(params.get("offset"), "offset", 0, 0, 10 ** 9)
+    total = len(entries)
+    selected = entries[offset:offset + limit]
+    return {
+        "ok": True,
+        "resource": "datasets",
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+        "count": len(selected),
+        "truncated": offset > 0 or offset + len(selected) < total,
+        "datasets": selected,
+    }
+
+
+def _fetch_watchlist_data(base_dir):
+    path = Path(base_dir) / "config" / "data.json"
+    raw = _read_optional_json(path) or {}
+    symbols = [str(s).upper() for s in raw.get("symbols") or [] if str(s).strip()] if isinstance(raw.get("symbols"), list) else []
+    timeframes = [str(t) for t in raw.get("timeframes") or [] if str(t).strip()] if isinstance(raw.get("timeframes"), list) else []
+    entries = _manifest_entries(base_dir)
+    matches = [
+        x for x in entries
+        if (not symbols or str(x.get("symbol") or "").upper() in symbols)
+        and (not timeframes or str(x.get("timeframe") or "") in timeframes)
+    ]
+    return {
+        "ok": True,
+        "resource": "watchlist",
+        "symbols": symbols,
+        "timeframes": timeframes,
+        "feed": raw.get("feed"),
+        "datasetId": None,
+        "count": len(matches),
+        "datasets": [
+            {"id": x.get("id"), "symbol": x.get("symbol"), "timeframe": x.get("timeframe"),
+             "bars": x.get("bars"), "to": x.get("to")}
+            for x in matches
+        ],
+    }
+
+
+def _safe_results_subpath(root, *parts):
+    root_resolved = root.resolve()
+    candidate = root_resolved.joinpath(*parts).resolve()
+    try:
+        candidate.relative_to(root_resolved)
+    except ValueError:
+        raise ContextError("VALIDATION", "Ungültiger Ergebnis-Pfad", 400)
+    return candidate
+
+
+def _validate_result_name(name, label="name"):
+    text = str(name or "").strip()
+    if not RESULT_NAME_RE.match(text):
+        raise ContextError("VALIDATION", f"Ungültiger {label}: {name}", 400)
+    return text
+
+
+def _result_datasets(root, dataset_id=None):
+    if dataset_id:
+        sub = _safe_results_subpath(root, dataset_id)
+        if not sub.is_dir():
+            return []
+        summary_path = sub / "summary.json"
+        if not summary_path.is_file():
+            return []
+        return [{
+            "datasetId": dataset_id,
+            "summary": _read_optional_json(summary_path) or {},
+            "resultsDir": f"results/{root.name}/{dataset_id}" if root.name != "sweeps" else f"results/sweeps/{root.name}/{dataset_id}",
+        }]
+    out = []
+    if root.is_dir():
+        for sub in sorted(root.iterdir(), key=lambda p: p.name):
+            if not sub.is_dir():
+                continue
+            summary_path = sub / "summary.json"
+            comparison_path = sub / "comparison.json"
+            if summary_path.is_file():
+                out.append({
+                    "datasetId": sub.name,
+                    "summary": _read_optional_json(summary_path) or {},
+                })
+            elif comparison_path.is_file():
+                comp = _read_optional_json(comparison_path) or {}
+                out.append({
+                    "datasetId": sub.name,
+                    "runs": comp.get("runs"),
+                    "succeeded": comp.get("succeeded"),
+                    "failed": comp.get("failed"),
+                    "resultDir": comp.get("resultDir"),
+                })
+    return out
+
+
+def _fetch_results_data(base_dir, dataset_id, params, resource="results"):
+    results_root = Path(base_dir) / "results"
+    name = params.get("name")
+    if name in (None, ""):
+        names = []
+        if results_root.is_dir():
+            for entry in sorted(results_root.iterdir(), key=lambda p: p.name):
+                if not entry.is_dir() or entry.name == "sweeps":
+                    continue
+                datasets = _result_datasets(entry, dataset_id)
+                if datasets:
+                    names.append({"name": entry.name, "datasets": datasets})
+        sweep_names = []
+        sweeps_root = results_root / "sweeps"
+        if sweeps_root.is_dir():
+            for entry in sorted(sweeps_root.iterdir(), key=lambda p: p.name):
+                if entry.is_dir():
+                    datasets = _result_datasets(entry, dataset_id)
+                    if datasets:
+                        sweep_names.append({"name": entry.name, "datasets": datasets})
+        return {
+            "ok": True,
+            "resource": resource,
+            "names": names,
+            "sweeps": sweep_names,
+        }
+    name = _validate_result_name(name)
+    name_dir = _safe_results_subpath(results_root, name)
+    if not name_dir.is_dir():
+        raise ContextError("RESULT_NOT_FOUND", f"Ergebnis nicht gefunden: {name}", 404)
+    if dataset_id:
+        datasets = _result_datasets(name_dir, dataset_id)
+    else:
+        datasets = _result_datasets(name_dir)
+    if not datasets:
+        root_summary = name_dir / "summary.json"
+        if root_summary.is_file():
+            return {
+                "ok": True,
+                "resource": resource,
+                "name": name,
+                "datasetId": None,
+                "summary": _read_optional_json(root_summary) or {},
+                "datasets": [],
+            }
+        raise ContextError("RESULT_NOT_FOUND", f"Keine Ergebnisse für {name} gefunden", 404)
+    return {
+        "ok": True,
+        "resource": resource,
+        "name": name,
+        "datasetId": dataset_id,
+        "datasets": datasets,
+    }
+
+
+def _fetch_sweeps_data(base_dir, dataset_id, params):
+    results_root = Path(base_dir) / "results"
+    sweeps_root = results_root / "sweeps"
+    name = params.get("name")
+    if name in (None, ""):
+        names = []
+        if sweeps_root.is_dir():
+            for entry in sorted(sweeps_root.iterdir(), key=lambda p: p.name):
+                if entry.is_dir() and (not dataset_id or (entry / dataset_id).is_dir()):
+                    names.append({"name": entry.name, "datasets": _result_datasets(entry, dataset_id)})
+        return {"ok": True, "resource": "sweeps", "names": names}
+    name = _validate_result_name(name)
+    sweep_dir = _safe_results_subpath(sweeps_root, name)
+    if not sweep_dir.is_dir():
+        raise ContextError("RESULT_NOT_FOUND", f"Sweep nicht gefunden: {name}", 404)
+    candidates = []
+    if dataset_id:
+        sub = _safe_results_subpath(sweep_dir, dataset_id)
+        if (sub / "comparison.json").is_file():
+            candidates = [sub]
+    else:
+        candidates = [
+            sub for sub in sorted(sweep_dir.iterdir(), key=lambda p: p.name)
+            if sub.is_dir() and (sub / "comparison.json").is_file()
+        ]
+    if not candidates:
+        raise ContextError("RESULT_NOT_FOUND", f"Kein Sweep-Vergleich gefunden: {name}", 404)
+    if len(candidates) > 1:
+        return {
+            "ok": True,
+            "resource": "sweeps",
+            "name": name,
+            "datasets": [
+                {"datasetId": sub.name, "resultDir": str((sub / "comparison.json").parent.relative_to(Path(base_dir)).as_posix())}
+                for sub in candidates
+            ],
+        }
+    sub = candidates[0]
+    comparison = _read_optional_json(sub / "comparison.json") or {}
+    rows = comparison.get("rows") if isinstance(comparison.get("rows"), list) else []
+    limit = parse_int_param(params.get("limit"), "limit", 50, 1, 500)
+    offset = parse_int_param(params.get("offset"), "offset", 0, 0, 10 ** 9)
+    selected = rows[offset:offset + limit]
+    return {
+        "ok": True,
+        "resource": "sweeps",
+        "name": name,
+        "datasetId": sub.name,
+        "resultDir": comparison.get("resultDir"),
+        "runs": comparison.get("runs"),
+        "succeeded": comparison.get("succeeded"),
+        "failed": comparison.get("failed"),
+        "sortBy": comparison.get("sortBy"),
+        "totalRows": len(rows),
+        "offset": offset,
+        "limit": limit,
+        "count": len(selected),
+        "truncated": offset > 0 or offset + len(selected) < len(rows),
+        "rows": selected,
+    }
+
+
+def fetch_data(base_dir, resource, *, dataset=None, params=None, workspace_state=None):
+    """Gezielter Datenabruf für den Chart-Agenten (A19, JSON-Fassade für chartctl data)."""
+    params = params if isinstance(params, dict) else {}
+    res = str(resource or "").strip().lower()
+    res = DATA_RESOURCE_ALIASES.get(res, res)
+    if res not in DATA_RESOURCES:
+        raise ContextError(
+            "VALIDATION",
+            f"Unbekannte resource 'resource' (erlaubt: {', '.join(DATA_RESOURCES)})",
+            400,
+        )
+    dataset = str(dataset or params.get("dataset") or params.get("datasetId") or "").strip() or None
+    if dataset is not None and dataset != "" and not DATASET_RE.match(dataset):
+        raise ContextError("VALIDATION", "Ungültige Dataset-ID", 400)
+
+    if res == "datasets":
+        return _fetch_datasets_data(base_dir, params)
+    if res == "watchlist":
+        return _fetch_watchlist_data(base_dir)
+    if res in ("pine", "results"):
+        if dataset is not None:
+            _load_dataset_for_data(base_dir, dataset, res)
+        return _fetch_results_data(base_dir, dataset, params, resource=res)
+    if res == "sweeps":
+        if dataset is not None:
+            _load_dataset_for_data(base_dir, dataset, res)
+        return _fetch_sweeps_data(base_dir, dataset, params)
+
+    dataset_id, payload = _load_dataset_for_data(base_dir, dataset, res)
+    if workspace_state is None:
+        workspace_state = _read_optional_json(_state_file(base_dir, dataset_id)) or {}
+    if res == "bars":
+        return _fetch_bars_data(dataset_id, payload, workspace_state, params)
+    if res == "indicators":
+        return _fetch_indicators_data(dataset_id, payload, workspace_state, params)
+    if res == "drawings":
+        return _fetch_drawings_data(dataset_id, workspace_state, params)
+    if res == "trades":
+        return _fetch_trades_data(base_dir, dataset_id, payload, workspace_state, params)
+    raise ContextError("VALIDATION", f"Unbekannte resource '{resource}'", 400)
+
+
+def render_data_markdown(result):
+    """Optionale kompakte Markdown-Ausgabe für chartctl data --format md."""
+    if not isinstance(result, dict):
+        return ""
+    if result.get("ok") is False:
+        err = result.get("error") if isinstance(result.get("error"), dict) else {}
+        return f"Fehler ({err.get('code')}): {err.get('message')}\n"
+    res = result.get("resource")
+    lines = [f"# Datenabruf: {res}"]
+    dataset = result.get("datasetId")
+    if dataset:
+        lines.append(f"- Dataset: {dataset}")
+    if result.get("fromIso") or result.get("toIso"):
+        lines.append(f"- Zeitraum (UTC): {result.get('fromIso') or '–'} – {result.get('toIso') or '–'}")
+    if res == "bars":
+        lines.append(f"- Bars: {result.get('count')} von {result.get('total')} (Offset {result.get('offset')})")
+        lines.append("")
+        lines.append("| Zeit (UTC) | O | H | L | C | V |")
+        lines.append("|---|---|---|---|---|---|")
+        for b in result.get("bars") or []:
+            lines.append(
+                f"| {_iso_time(b.get('time')) or '–'} | {_fmt(b.get('open'))} | {_fmt(b.get('high'))} | "
+                f"{_fmt(b.get('low'))} | {_fmt(b.get('close'))} | {_fmt(b.get('volume'), 0)} |"
+            )
+    elif res == "indicators":
+        lines.append(f"- Bars im Ausschnitt: {result.get('count')} von {result.get('totalBars')}")
+        for item in result.get("items") or []:
+            lines.append(
+                f"- {item.get('id')} · {item.get('label')}: Start {_fmt(item.get('first'), 4)}, "
+                f"Ende {_fmt(item.get('last'), 4)}, Min {_fmt(item.get('min'), 4)}, Max {_fmt(item.get('max'), 4)}"
+            )
+    elif res == "drawings":
+        if isinstance(result.get("drawing"), dict):
+            d = result["drawing"]
+            lines.append(f"- {d.get('ref') or ('Z' + str(int(d.get('index', 0)) + 1))} "
+                         f"{d.get('typeLabel') or d.get('type')} {d.get('points') or ''}".rstrip())
+        else:
+            lines.append(f"- Zeichnungen: {result.get('count')} von {result.get('total')}")
+            for d in result.get("items") or []:
+                lines.append(f"- {d.get('ref')} (Zeichnung {int(d.get('index', 0)) + 1}) "
+                             f"{d.get('typeLabel') or d.get('type')} {d.get('points') or ''}".rstrip())
+    elif res == "trades":
+        lines.append(f"- Trades: {result.get('count')} von {result.get('matched')} (gesamt {result.get('total')}, {result.get('closed')} geschlossen)")
+        perf = result.get("performance") or {}
+        if perf:
+            lines.append("- Kennzahlen: " + ", ".join(
+                f"{k}={v}" for k, v in sorted(perf.items())
+                if isinstance(v, (int, float, str, bool))
+            ))
+        for t in result.get("items") or []:
+            lines.append(
+                f"- {t.get('kind') or t.get('side') or 'trade'} {t.get('no', '')} @ "
+                f"{_fmt(t.get('price', t.get('entryPrice')))} profit={_fmt(t.get('profit'))}"
+            )
+    elif res in ("pine", "results"):
+        if result.get("names"):
+            for item in result["names"]:
+                lines.append(f"- {item.get('name')}: {len(item.get('datasets') or [])} Datasets")
+        if result.get("sweeps"):
+            for item in result["sweeps"]:
+                lines.append(f"- Sweep {item.get('name')}: {len(item.get('datasets') or [])} Datasets")
+        for item in result.get("datasets") or []:
+            summary = item.get("summary") if isinstance(item.get("summary"), dict) else {}
+            lines.append(f"- {item.get('datasetId')}: {summary or item.get('resultDir') or item}")
+    elif res == "sweeps":
+        if result.get("names"):
+            for item in result["names"]:
+                lines.append(f"- {item.get('name')}: {len(item.get('datasets') or [])} Datasets")
+        if result.get("rows") is not None:
+            lines.append(f"- Sweep {result.get('name')} ({result.get('datasetId')}): {result.get('count')} von {result.get('totalRows')} Varianten")
+            for row in result.get("rows") or []:
+                metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else {}
+                lines.append(
+                    f"- {row.get('variantId')}: {row.get('label')} · "
+                    f"netProfitPercent={metrics.get('netProfitPercent')}, maxDrawdownPercent={metrics.get('maxDrawdownPercent')}"
+                )
+    elif res == "datasets":
+        lines.append(f"- Datasets: {result.get('count')} von {result.get('total')}")
+        for item in result.get("datasets") or []:
+            lines.append(f"- {item.get('id')} · {item.get('symbol')} · {item.get('timeframe')} · {item.get('bars')} Bars")
+    elif res == "watchlist":
+        lines.append(f"- Symbole: {', '.join(result.get('symbols') or [])}")
+        lines.append(f"- Timeframes: {', '.join(result.get('timeframes') or [])}")
+        lines.append(f"- Passende Datasets: {result.get('count')}")
     return "\n".join(lines).rstrip() + "\n"

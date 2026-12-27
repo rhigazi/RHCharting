@@ -478,6 +478,12 @@ def cmd_context(args):
         params["dataset"] = args.dataset
     if getattr(args, "focus", False):
         params["focus"] = "true"
+    if getattr(args, "include", None):
+        params["include"] = args.include
+    if getattr(args, "context_from", None):
+        params["from"] = args.context_from
+    if getattr(args, "context_to", None):
+        params["to"] = args.context_to
     for key in ("bars", "drawings", "trades", "indicators"):
         value = getattr(args, f"context_{key}", None)
         if value is not None:
@@ -485,6 +491,42 @@ def cmd_context(args):
     if getattr(args, "context_focus_bars", None) is not None:
         params["focusBars"] = args.context_focus_bars
     path = "/api/agent/context?" + urllib.parse.urlencode(params)
+    status, raw, content_type = request_raw(args, "GET", path)
+    text = raw.decode("utf-8", "replace")
+    if args.format == "md" and status == 200:
+        print(text.rstrip("\n"))
+        return 0
+    try:
+        body = json.loads(text or "{}")
+    except Exception:
+        body = {"ok": False, "error": {"code": "HTTP_ERROR", "message": text[:500]}}
+    emit(body)
+    return 0 if status == 200 and isinstance(body, dict) and body.get("ok") else 1
+
+
+def cmd_data(args):
+    params = {"resource": args.resource, "format": args.format}
+    dataset = getattr(args, "data_dataset", None) or args.dataset
+    if dataset:
+        params["dataset"] = dataset
+    mapping = {
+        "from": args.from_value,
+        "to": args.to_value,
+        "mark": args.mark,
+        "limit": args.limit,
+        "offset": args.offset,
+        "ref": args.ref,
+        "id": args.id,
+        "name": args.name,
+        "symbol": args.symbol,
+        "timeframe": args.timeframe,
+        "kind": args.kind,
+        "side": args.side,
+    }
+    for key, value in mapping.items():
+        if value is not None and value != "":
+            params[key] = value
+    path = "/api/agent/data?" + urllib.parse.urlencode(params)
     status, raw, content_type = request_raw(args, "GET", path)
     text = raw.decode("utf-8", "replace")
     if args.format == "md" and status == 200:
@@ -625,13 +667,37 @@ def build_parser():
 
     p_context = sub.add_parser("context", help="Kompakten Chart-Kontext abrufen")
     p_context.add_argument("--format", choices=["json", "md"], default="json", help="Ausgabeformat (Default: json)")
-    p_context.add_argument("--focus", action="store_true", help="Nur markierten Fokus-Kontext + Ausschnitt-Screenshot senden")
-    p_context.add_argument("--bars", dest="context_bars", type=int, help="Maximale Anzahl letzte Bars (Default 20)")
+    p_context.add_argument("--focus", action="store_true", help="Nur Fokus-Metadaten (#N) + Ausschnitt-Screenshot senden")
+    p_context.add_argument("--include", help="Details explizit: bars,indicators,focusIndicators,drawings,trades,plugins,all")
+    p_context.add_argument("--from", dest="context_from", help="Startzeit für Bars (UTC ms oder ISO)")
+    p_context.add_argument("--to", dest="context_to", help="Endzeit für Bars (UTC ms oder ISO)")
+    p_context.add_argument("--bars", dest="context_bars", type=int, help="Maximale Anzahl letzte Bars (Default 20); impliziert include bars")
     p_context.add_argument("--focus-bars", dest="context_focus_bars", type=int, help="Maximale Anzahl Fokus-Bars (Default 200)")
-    p_context.add_argument("--drawings", dest="context_drawings", type=int, help="Maximale Anzahl Zeichnungen (Default 20)")
-    p_context.add_argument("--trades", dest="context_trades", type=int, help="Maximale Anzahl Trades (Default 10)")
-    p_context.add_argument("--indicators", dest="context_indicators", type=int, help="Maximale Anzahl Indikatoren (Default 20)")
+    p_context.add_argument("--drawings", dest="context_drawings", type=int, help="Maximale Anzahl Zeichnungen (Default 20); impliziert include drawings")
+    p_context.add_argument("--trades", dest="context_trades", type=int, help="Maximale Anzahl Trades (Default 10); impliziert include trades")
+    p_context.add_argument("--indicators", dest="context_indicators", type=int, help="Maximale Anzahl Indikatoren (Default 20); impliziert include indicators")
     p_context.set_defaults(func=cmd_context)
+
+    p_data = sub.add_parser("data", help="Gezielte Chart-/Analysedaten abrufen (Tool-first)")
+    p_data.add_argument("resource", choices=[
+        "bars", "indicators", "drawings", "trades", "pine", "results", "sweeps",
+        "datasets", "watchlist",
+    ], help="Datenressource")
+    p_data.add_argument("--dataset", dest="data_dataset", help="Ziel-Dataset (alternativ global vor dem Befehl)")
+    p_data.add_argument("--from", dest="from_value", help="Startzeit (UTC ms oder ISO-8601)")
+    p_data.add_argument("--to", dest="to_value", help="Endzeit (UTC ms oder ISO-8601)")
+    p_data.add_argument("--mark", help="Fokus-Markierung #N als Zeitraum-Selektor (z. B. 1 oder #1)")
+    p_data.add_argument("--limit", type=int, help="Maximale Trefferzahl")
+    p_data.add_argument("--offset", type=int, help="Offset/Paginierung")
+    p_data.add_argument("--ref", help="Zeichnung einzeln per Referenz (z. B. Z1)")
+    p_data.add_argument("--id", help="Zeichnung einzeln per ID")
+    p_data.add_argument("--name", help="Ergebnis-/Sweep-Name")
+    p_data.add_argument("--symbol", help="Symbol-Filter (Datasets)")
+    p_data.add_argument("--timeframe", help="Timeframe-Filter (Datasets)")
+    p_data.add_argument("--kind", help="Trade-Typ-Filter (z. B. entry/exit)")
+    p_data.add_argument("--side", help="Trade-Seiten-Filter (z. B. long/short)")
+    p_data.add_argument("--format", choices=["json", "md"], default="json", help="Ausgabeformat (Default: json)")
+    p_data.set_defaults(func=cmd_data)
 
     return parser
 

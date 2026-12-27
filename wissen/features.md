@@ -35,7 +35,7 @@ tags: [features, steuerung]
 - [KI-Screener & Watchlist](/features/ki-screener-watchlist.md) — Datasets nach Kriterien scannen und Treffer als Watchlist mit Chart-Link anzeigen · **in Umsetzung** · Priorität **mittel**
   - Aufgaben: [A8: KI-Screener und Watchlist](/aufgaben/a8-ki-screener-watchlist.md)
 - [Chart-Fokus & Markierungen](/features/chart-fokus.md) — gemeinsame nummerierte Pins/Rechtecke im Chart und fokussierter Analyse-Kontext mit Ausschnitt-Screenshot · **in Umsetzung** · Priorität **hoch**
-  - Aufgaben: [A10: Chart-Fokus-Markierungen (Pin & Rechteck)](/aufgaben/a10-chart-fokus-markierungen.md), [A11: Fokus-Kontext und Ausschnitt-Screenshot](/aufgaben/a11-fokus-kontext-screenshot.md), [A13: Fokus-Referenzen & Kontextqualität](/aufgaben/a13-fokus-referenzen-kontext.md), [A14: Screenshot-Anhang & Live-Fokusbild im Agenten-Dialog](/aufgaben/a14-screenshot-agent-anhang.md)
+  - Aufgaben: [A10: Chart-Fokus-Markierungen (Pin & Rechteck)](/aufgaben/a10-chart-fokus-markierungen.md), [A11: Fokus-Kontext und Ausschnitt-Screenshot](/aufgaben/a11-fokus-kontext-screenshot.md), [A13: Fokus-Referenzen & Kontextqualität](/aufgaben/a13-fokus-referenzen-kontext.md), [A14: Screenshot-Anhang & Live-Fokusbild im Agenten-Dialog](/aufgaben/a14-screenshot-agent-anhang.md), [A19: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps, Daten per Tools abrufen](/aufgaben/a19-tool-first-kontext.md)
 
 # Umgesetzte Features
 

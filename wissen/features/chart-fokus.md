@@ -19,6 +19,7 @@ gesamten Bildschirms.
 - [A11: Fokus-Kontext und Ausschnitt-Screenshot](/aufgaben/a11-fokus-kontext-screenshot.md)
 - [A13: Fokus-Referenzen & Kontextqualität](/aufgaben/a13-fokus-referenzen-kontext.md)
 - [A14: Screenshot-Anhang & Live-Fokusbild im Agenten-Dialog](/aufgaben/a14-screenshot-agent-anhang.md)
+- [A19: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps, Daten per Tools abrufen](/aufgaben/a19-tool-first-kontext.md)
 
 # Akzeptanz
 

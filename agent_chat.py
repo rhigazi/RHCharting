@@ -316,16 +316,35 @@ def build_prompt(message, context=None, permissions=None, screenshot_path=None):
     dataset = context.get("datasetId")
     if dataset:
         lines.append(f"Aktiver Datensatz: {dataset}")
+    lines.extend([
+        "Daten-Tools (tool-first): Der Chart-Kontext enthält nur kompakte Metadaten und Fokus-Grenzen #N. "
+        "Was du für die Analyse brauchst, holst du dir gezielt mit chartctl – nichts erfinden.",
+        f"- Bars/OHLCV: `python3 tools/chartctl.py data bars --dataset {dataset or '<id>'} --mark 1 --limit 200` "
+        "(oder `--from`/`--to` als UTC ms/ISO-8601)",
+        f"- Indikatoren: `python3 tools/chartctl.py data indicators --dataset {dataset or '<id>'} --mark 1`",
+        f"- Zeichnungen: `python3 tools/chartctl.py data drawings --dataset {dataset or '<id>'}` "
+        "(einzeln `--ref Z1` oder `--id …`)",
+        f"- Trades/Backtest: `python3 tools/chartctl.py data trades --dataset {dataset or '<id>'} --limit 50`",
+        "- Pine-Ergebnisse/Sweeps: `python3 tools/chartctl.py data results [--name NAME]` / "
+        "`python3 tools/chartctl.py data sweeps --name NAME`",
+        "- Screener/Watchlist/Datasets: `python3 tools/chartctl.py screen …`, "
+        "`chartctl data watchlist`, `chartctl data datasets`",
+        "- Chart-State/Screenshot: `chartctl state`, `chartctl shot --out PATH`; "
+        "Kontextdetails explizit mit `chartctl context --include bars,indicators,drawings,trades`",
+        "Fokus-Markierungen #N (Zeitgrenzen, Preisbereich, Bar-Anzahl) sind der Einstiegspunkt für gezielte Abfragen. "
+        "Lesender Datenzugriff auf alle Chart-/Analyse-Daten und Ergebnisse ist über chartctl erlaubt; "
+        "Software-Code, Secrets und generischer Shell bleiben gesperrt.",
+    ])
     focus = context.get("focus")
     if isinstance(focus, dict) and focus.get("requested"):
         if focus.get("active"):
             lines.append(
                 f"Fokus-Kontext: aktiv (nur markierte Bereiche #{', #'.join(str(n) for n in focus.get('numbers') or [])}; "
-                f"Vollkontext nicht enthalten)"
+                f"nur Metadaten, Vollchart-Daten nicht enthalten)"
             )
         else:
             lines.append(
-                "Fokus-Kontext: angefordert, aber keine Markierungen gesetzt – Vollkontext wird verwendet."
+                "Fokus-Kontext: angefordert, aber keine Markierungen gesetzt – normaler Kontext (nur Metadaten) wird verwendet."
             )
     available_numbers = []
     if isinstance(focus, dict) and focus.get("active"):

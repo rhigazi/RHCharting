@@ -4,6 +4,7 @@
 
 ## 2026-12-27
 
+- **Update** A19 (Tool-first Agentenkontext) umgesetzt: Standard-Kontext/Prompt nur noch Metadaten und Fokus-Grenzen `#N` statt Bulk-Tabellen; `chartctl data`/`GET /api/agent/data` für Bars, Indikatoren, Zeichnungen, Trades, Ergebnisse/Sweeps, Datasets/Watchlist mit Limit/Paginierung und Audit; Profil/UI-Hinweise angepasst; Tests grün; Aufgabe `zur Abnahme`.
 - **Update** A15 (Agenten-Chat leeren) Layout-Nachtrag umgesetzt: Kopfzeilen in Dialog/Pop-out umbrechen (`flex-wrap`), Session-Pill mit Ellipsis, Dialog-/Inhalts-Overflow begrenzt (`min-width: 0`, `overflow-wrap: anywhere`); CSS-/DOM-Check in `tests/test_chat_clear.py`, fokussierte Tests 24 passed; Aufgabe wieder `zur Abnahme`.
 - **Update** A17 (Agenten-Chat: Timeout/Prozessabbruch) umgesetzt: `RH_CHAT_TIMEOUT` (Default 600 s), Prozessgruppe per TERM/KILL beendet, Reader-Queue gegen verlorene Zeilen, Status `timeout` mit Teilantwort/Folgenachricht; Tests `tests/test_agent_chat.py` erweitert, `tests/` 94 passed; Aufgabe `zur Abnahme`.
 - **Update** A18 (Test-Isolation) umgesetzt: `tests/conftest.py` leitet `RH_AGENT_LOG_FILE` in `tmp_path`, Bridge-Isolationstests ergänzt; Repo-`.rhcharting/`-Dateien bleiben beim Testlauf hashgleich; Aufgabe `zur Abnahme`.

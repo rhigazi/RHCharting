@@ -2,8 +2,8 @@
 type: Task
 title: "A19: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps, Daten per Tools abrufen"
 description: "Der Agent bekommt im Chat nur kompakte Metadaten (Dataset, Fokus-Bereich #N mit Anfang/Ende, Preisbereich, Bar-Anzahl) statt kompletter OHLCV-/Indikator-/Trade-/Zeichnungs-Tabellen. Benötigte Details holt er sich selbst per erlaubter Tools aus dem System (Bars, Indikatoren, Trades, Zeichnungen, Pine-Ergebnisse, Screener, Chart-State)."
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-4-ki-kontext-analyse.md
@@ -107,4 +107,8 @@ lesender Zugriff auf alle Chart- und Analyse-Daten/Ergebnisse, **nicht** auf Sof
 
 # Ergebnisse
 
-*Noch keine.*
+- `agent_context.build_context`/`render_markdown`: Standard jetzt lean (Dataset-/Fokus-Metadaten `#N` mit ISO-Grenzen, Preisbereich, Bar-Anzahl, Summary, Tool-Hinweise; keine OHLCV-/Indikator-/Trade-/Zeichnungs-Tabellen). Details nur explizit per `include` (`bars`, `indicators`, `focusIndicators`, `drawings`, `trades`, `plugins`, `all`) bzw. `from`/`to`.
+- Tool-first-Datenabruf: neuer Endpoint `GET /api/agent/data` und `chartctl data <resource>` für `bars`, `indicators`, `drawings`, `trades`, `results`/`pine`, `sweeps`, `datasets`, `watchlist` (JSON + optional Markdown, Limit/Offset, klare Fehler); Markierungsselektor `--mark #N`; jeder Abruf wird im Agent-Log auditiert.
+- Chat-Prompt und `.opencode/agents/chart-analyst.md`: Daten-Tools mit Beispielen, `#N`-Grenzen als Einstiegspunkt; A12-Grenzen bleiben (Code/Secrets/generischer Shell gesperrt, Datenzugriff lesend über chartctl erlaubt, `chart.data.read` in der Allowlist).
+- UI: „nur Fokus“-Hinweis in `site/index.html`/`site/chat.html` auf Fokus-Metadaten + Tool-Abruf umgestellt; Fokus-Screenshot-Anhang aus A14 bleibt.
+- Tests: `python3 -m pytest tests/ -q` → 103 passed; volle PM-Suite (`app/tests/ tools/tests/`) 2457 passed, 1 vorbestehender Fehler in `test_tagesplan_bestand.py` (Datum `2026-12-14` nicht vorhanden, unabhängig von A19).

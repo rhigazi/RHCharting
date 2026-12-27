@@ -19,6 +19,7 @@ AGENT_MODE = "chart-only"
 ALLOWED_ACTIONS = (
     "chat.message",
     "chart.context",
+    "chart.data.read",
     "chart.focus.read",
     "chart.focus.write",
     "pine.run",
@@ -67,7 +68,7 @@ SOFTWARE_PATH_PREFIXES = (
     "AGENTS.md",
 )
 ALLOWED_CHART_TOOLS = {
-    "getstate", "screenshot", "context", "focus", "pine", "sweep", "screen",
+    "getstate", "screenshot", "context", "data", "focus", "pine", "sweep", "screen",
     "chartctl", "drawline", "drawing", "removedrawing", "setrange", "scrolltotime",
     "addindicator", "removeindicator", "setappearance", "settheme", "replay",
     "listcommands", "settimeframe", "rh",

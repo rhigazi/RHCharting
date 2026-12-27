@@ -86,12 +86,12 @@ def test_focus_aggregation_multiple_marks_and_limits(tmp_path):
     screenshot = make_png(tmp_path)
     ctx = agent_context.build_context(
         base, DATASET_ID, chart_state={"range": {"from": times[0], "to": times[-1]}},
-        focus=True, screenshot_path=str(screenshot),
+        focus=True, screenshot_path=str(screenshot), include=["bars"],
         limits={"bars": 2, "focusBars": 2, "drawings": 5, "trades": 5, "indicators": 5},
     )
     assert ctx["focus"]["requested"] is True and ctx["focus"]["active"] is True
     assert ctx["focus"]["markCount"] == 2 and ctx["focus"]["numbers"] == [1, 2]
-    assert ctx["focus"]["barCount"] == 2
+    assert ctx["focus"]["barCount"] == 3
     # Nur Bars im markierten Zeitraum (Pin + Rechteck), auf Limit 2 begrenzt
     assert [b["time"] for b in ctx["lastBars"]] == [times[4], times[5]]
     assert "Fokus-Bars auf die letzten 2 von 3 begrenzt" in " | ".join(ctx["notes"])
@@ -104,7 +104,7 @@ def test_focus_aggregation_multiple_marks_and_limits(tmp_path):
     assert pathlib.Path(shot["path"]).is_file()
     assert ctx["screenshotPath"] == shot["path"]
     md = agent_context.render_markdown(ctx)
-    assert "Fokusmodus: aktiv (2 Markierungen, 2 Bars)" in md
+    assert "Fokusmodus: aktiv (2 Markierungen, 3 Bars)" in md
     assert "Fokus-Screenshot:" in md
     assert "## Fokus-Markierungen (2)" in md
     assert "agent_token" not in json.dumps(ctx).lower()
@@ -112,24 +112,50 @@ def test_focus_aggregation_multiple_marks_and_limits(tmp_path):
     # Determinismus der Aggregation (ohne Dateipfad-Vergleich)
     again = agent_context.build_context(
         base, DATASET_ID, chart_state={"range": {"from": times[0], "to": times[-1]}},
-        focus=True, screenshot_path=str(screenshot),
+        focus=True, screenshot_path=str(screenshot), include=["bars"],
         limits={"bars": 2, "focusBars": 2, "drawings": 5, "trades": 5, "indicators": 5},
     )
     assert again["lastBars"] == ctx["lastBars"]
     assert again["focusMarks"] == ctx["focusMarks"]
 
 
-def test_focus_full_mark_bars_two_pins_span_and_markdown_summary(tmp_path):
+def test_a19_focus_default_lean_metadata_and_markdown_under_2000_chars(tmp_path):
     base, times, _ = make_fixture(tmp_path)
-    # Standard-Fokusbudget (200) enthält alle Bars des markierten Rechtecks + Pin
     ctx = agent_context.build_context(
         base, DATASET_ID, chart_state={"range": {"from": times[0], "to": times[-1]}},
         focus=True,
+    )
+    assert ctx["focus"]["active"] is True
+    assert ctx["focus"]["barCount"] == 3
+    assert ctx["focusMarks"][1]["barCount"] == 2
+    assert ctx["focusMarks"][0]["fromIso"] == "2025-12-25T22:10:00.000Z"
+    assert ctx["focusMarks"][1]["fromIso"].endswith("Z") and ctx["focusMarks"][1]["toIso"].endswith("Z")
+    assert ctx["focusMarks"][1]["summary"]["lastClose"] == 106
+    assert ctx["lastBars"] == []
+    assert ctx["indicators"] == [] and ctx["drawings"]["items"] == [] and ctx["trades"]["items"] == []
+    md = agent_context.render_markdown(ctx)
+    assert "#1 pin" in md and "#2 rect" in md
+    assert "Preisbereich" in md and "Bereich: Open 105" in md
+    assert "2025-12-25T22:10:00.000Z" in md
+    assert "| Zeit (UTC)" not in md and "Epoch ms" not in md
+    assert "## Daten-Tools (bei Bedarf)" in md
+    assert "data bars" in md and "data indicators" in md and "data drawings" in md
+    assert "agent_token" not in md.lower()
+    assert len(md) < 2000
+
+
+def test_focus_full_mark_bars_two_pins_span_and_markdown_summary(tmp_path):
+    base, times, _ = make_fixture(tmp_path)
+    # Standard-Fokusbudget (500) enthält alle Bars des markierten Rechtecks + Pin (explizit angefragt)
+    ctx = agent_context.build_context(
+        base, DATASET_ID, chart_state={"range": {"from": times[0], "to": times[-1]}},
+        focus=True, include=["bars"],
     )
     assert ctx["focus"]["barCount"] == 3
     assert [b["time"] for b in ctx["lastBars"]] == [times[2], times[4], times[5]]
     assert ctx["focusMarks"][0]["barCount"] == 1
     assert ctx["focusMarks"][1]["barCount"] == 2
+    assert len(ctx["focusMarks"][1]["bars"]) == 2
     assert ctx["focusMarks"][0]["summary"]["lastClose"] == 103
     assert ctx["focusIndicators"] == []  # Fixture hat keine Indikatorreihen
     md = agent_context.render_markdown(ctx)
@@ -137,14 +163,16 @@ def test_focus_full_mark_bars_two_pins_span_and_markdown_summary(tmp_path):
     assert "Bereich: Open 105, Close 106, Δ 0.95 %" in md
     assert "## Fokus-Markierungen (2)" in md
 
-    # Ohne Fokusmodus: Markierungs-Bars inkl. OHLCV-Tabelle im normalen Kontext
+    # Ohne Fokusmodus: auch die Markierungs-Details bleiben standardmäßig Metadaten
     normal = agent_context.build_context(base, DATASET_ID)
-    assert len(normal["focusMarks"][1]["bars"]) == 2
+    assert normal["focusMarks"][1]["barCount"] == 2
+    assert normal["focusMarks"][1]["bars"] == []
     normal_md = agent_context.render_markdown(normal)
-    assert "Bars im markierten Bereich:" in normal_md
-    assert f"| {times[4]} |" in normal_md
+    assert "Bars im markierten Bereich:" not in normal_md
+    assert f"| {times[4]} |" not in normal_md
+    assert "## Daten-Tools (bei Bedarf)" in normal_md
 
-    # Zwei Pins definieren die Spanne dazwischen (inkl. aller Bars)
+    # Zwei Pins definieren die Spanne dazwischen (inkl. aller Bars), explizit angefragt
     state_path = base / "state" / f"{DATASET_ID}.json"
     data = json.loads(state_path.read_text(encoding="utf-8"))
     data["focusMarks"] = [
@@ -152,12 +180,12 @@ def test_focus_full_mark_bars_two_pins_span_and_markdown_summary(tmp_path):
         {"id": "p2", "kind": "pin", "time": times[5], "price": 106},
     ]
     state_path.write_text(json.dumps(data), encoding="utf-8")
-    span = agent_context.build_context(base, DATASET_ID, focus=True)
+    span = agent_context.build_context(base, DATASET_ID, focus=True, include=["bars"])
     assert [b["time"] for b in span["lastBars"]] == times[1:6]
     assert span["focus"]["barCount"] == 5
 
 
-def test_focus_without_marks_falls_back_to_full_context(tmp_path):
+def test_focus_without_marks_falls_back_to_normal_metadata_context(tmp_path):
     base, times, _ = make_fixture(tmp_path, with_marks=False)
     screenshot = make_png(tmp_path)
     full = agent_context.build_context(base, DATASET_ID)
@@ -168,10 +196,11 @@ def test_focus_without_marks_falls_back_to_full_context(tmp_path):
     assert ctx["focus"]["markCount"] == 0
     assert "Keine Fokus-Markierungen" in ctx["focus"]["note"]
     assert "Keine Fokus-Markierungen" in " | ".join(ctx["notes"])
-    assert ctx["lastBars"] == full["lastBars"]
+    assert ctx["lastBars"] == full["lastBars"] == []
     assert "screenshotPath" not in ctx and "screenshot" not in ctx["focus"]
     md = agent_context.render_markdown(ctx)
-    assert "keine Markierungen – Vollkontext verwendet" in md
+    assert "keine Markierungen – normaler Kontext verwendet" in md
+    assert "| Zeit (UTC)" not in md
 
 
 def test_crop_fixture_image_exact_size_limits_and_invalid_image(tmp_path):
@@ -276,6 +305,9 @@ def test_chat_prompt_uses_focus_context_and_fallback(tmp_path):
     assert req["focus"] is True
     assert "Fokus-Kontext: aktiv" in req["prompt"]
     assert "## Fokus-Markierungen (2)" in req["prompt"]
+    assert "Daten-Tools (tool-first)" in req["prompt"]
+    assert "chartctl.py data bars" in req["prompt"]
+    assert "| Zeit (UTC)" not in req["prompt"]
     assert "Fokus-Screenshot" in req["prompt"]
     assert str(screenshot.with_name("chart-focus.png")) in req["prompt"]
     assert req["context"]["focus"]["active"] is True
@@ -298,8 +330,9 @@ def test_chat_prompt_uses_focus_context_and_fallback(tmp_path):
     wait_job(service2, started2["jobId"])
     prompt2 = adapter2.requests[0]["prompt"]
     assert "keine Markierungen gesetzt" in prompt2
-    assert "Vollkontext wird verwendet" in prompt2
-    assert "## Letzte Bars (8)" in prompt2
+    assert "normaler Kontext (nur Metadaten) wird verwendet" in prompt2
+    assert "## Daten-Tools (bei Bedarf)" in prompt2
+    assert "| Zeit (UTC)" not in prompt2
 
     # Provider ohne focus-Parameter (Alt-Signatur) bleibt kompatibel
     adapter3 = ScriptedAdapter()
@@ -365,7 +398,7 @@ def _env(monkeypatch):
 
 
 def test_focus_context_http_cli_and_chat_flag(tmp_path, monkeypatch):
-    base, _, _ = make_fixture(tmp_path)
+    base, times, _ = make_fixture(tmp_path)
     old_storage = serve.STORAGE
     monkeypatch.setattr(serve, "BASE", str(base))
     monkeypatch.setattr(serve, "STORAGE", storage.StorageManager(base))
@@ -379,12 +412,23 @@ def test_focus_context_http_cli_and_chat_flag(tmp_path, monkeypatch):
             assert status == 200
             body = json.loads(raw)
             assert body["focus"]["active"] is True
+            assert body["focus"]["barCount"] == 3
+            # Tool-first: Standard-Prompt ohne Bulk-Bars, aber #N-Metadaten
+            assert body["lastBars"] == []
+            assert body["focusMarks"][0]["time"] == times[2]
+            assert body["focusMarks"][1]["kind"] == "rect"
+            assert body["focusMarks"][1]["fromIso"].endswith("Z")
+            assert any("Fokus-Screenshot nicht verfügbar" in n for n in body["notes"])
+            status, raw = http_get(
+                srv.port, f"/api/agent/context?dataset={DATASET_ID}&focus=true&include=bars", headers,
+            )
+            assert status == 200
+            body = json.loads(raw)
             assert [b["time"] for b in body["lastBars"]] == [
                 body["focusMarks"][0]["time"],
                 body["focusMarks"][1]["t1"],
                 body["focusMarks"][1]["t2"],
             ]
-            assert any("Fokus-Screenshot nicht verfügbar" in n for n in body["notes"])
             status, raw = http_get(
                 srv.port, f"/api/agent/context?dataset={DATASET_ID}&focus=maybe", headers,
             )
@@ -398,6 +442,7 @@ def test_focus_context_http_cli_and_chat_flag(tmp_path, monkeypatch):
             assert proc.returncode == 0, proc.stderr + proc.stdout
             assert "Fokusmodus: aktiv" in proc.stdout
             assert "## Fokus-Markierungen (2)" in proc.stdout
+            assert "| Zeit (UTC)" not in proc.stdout
 
             seen = {}
 
@@ -437,6 +482,10 @@ def test_chat_frontend_focus_switch_and_html_markers():
     chat_html = (ROOT / "site" / "chat.html").read_text(encoding="utf-8")
     assert 'id="chat-focus" checked' in html and 'id="chat-focus" checked' in chat_html
     assert "nur Fokus" in html and "nur Fokus" in chat_html
+    # A19: Hinweistext beschreibt Fokus-Metadaten + Tool-Abruf statt Vollchart-Dump
+    for text in (html, chat_html):
+        assert "Fokus-Metadaten (#N)" in text
+        assert "bei Bedarf per Tool" in text
     code = r"""
 import { createChatPanel } from './site/agent-chat.mjs';
 const elements = {
@@ -479,14 +528,17 @@ def test_a13_drawings_referenced_as_z_and_readable_types(tmp_path):
         ["矩形", [times[2], 102.0], [times[4], 106.0], {}, {}],
     ]}
     state_path.write_text(json.dumps(data), encoding="utf-8")
-    ctx = agent_context.build_context(base, DATASET_ID, focus=True)
+    ctx = agent_context.build_context(base, DATASET_ID, focus=True, include=["drawings"])
     drawings = ctx["drawings"]["items"]
     assert [d["ref"] for d in drawings] == ["Z1", "Z2", "Z3"]
     assert [d["typeLabel"] for d in drawings] == ["Text", "Trendlinie", "Rechteck"]
-    md = agent_context.render_markdown(ctx)
-    assert "- Z1 (Zeichnung 1) Text" in md
-    assert "Z2 (Zeichnung 2) Trendlinie" in md
-    assert "Z3 (Zeichnung 3) Rechteck" in md
+    lean = agent_context.build_context(base, DATASET_ID, focus=True)
+    assert lean["drawings"]["count"] == 3 and lean["drawings"]["items"] == []
+    md = agent_context.render_markdown(lean)
+    # A19: keine vollständige Zeichnungsliste im Standard-Prompt, aber Tool-Hinweis + Zählung
+    assert "Zeichnungen: 3" in md
+    assert "data drawings" in md
+    assert "- Z1 (Zeichnung 1)" not in md
     assert "- #0" not in md and "- #1 Text" not in md
     assert "#1 pin" in md
     # Lesbare UTC-ISO-Zeit zusätzlich zu Epoch-Millisekunden
@@ -553,7 +605,12 @@ def test_a13_default_focus_budget_keeps_208_bars_and_truncates_above_limit(tmp_p
     assert agent_context.DEFAULT_LIMITS["focusBars"] >= 500
     assert agent_context.MAX_LIMITS["focusBars"] == 1000
     base, times = _make_long_fixture(tmp_path / "full208", 210)
-    ctx = agent_context.build_context(base, DATASET_ID, focus=True)
+    lean = agent_context.build_context(base, DATASET_ID, focus=True)
+    assert lean["focusMarks"][0]["barCount"] == 208
+    assert lean["focus"]["barCount"] == 208
+    assert lean["focusMarks"][0]["bars"] == [] and lean["lastBars"] == []
+    assert "| Zeit (UTC)" not in agent_context.render_markdown(lean)
+    ctx = agent_context.build_context(base, DATASET_ID, focus=True, include=["bars"])
     mark = ctx["focusMarks"][0]
     assert mark["barCount"] == 208
     assert len(mark["bars"]) == 208
@@ -565,10 +622,11 @@ def test_a13_default_focus_budget_keeps_208_bars_and_truncates_above_limit(tmp_p
     assert mark["summary"]["low"] == 99 + 1
 
     base2, _ = _make_long_fixture(tmp_path / "over", 600)
-    ctx2 = agent_context.build_context(base2, DATASET_ID, focus=True)
+    ctx2 = agent_context.build_context(base2, DATASET_ID, focus=True, include=["bars"])
     assert len(ctx2["focusMarks"][0]["bars"]) == 500
     assert ctx2["focusMarks"][0]["barCount"] == 598
-    assert ctx2["focus"]["barCount"] == 500
+    assert ctx2["focus"]["barCount"] == 598
+    assert len(ctx2["lastBars"]) == 500
     notes = " | ".join(ctx2["notes"])
     assert "Fokus-Bars" in notes and "gekürzt" in notes
     # Bereichs-Summary bleibt unverändert (alle 598 Bars)
