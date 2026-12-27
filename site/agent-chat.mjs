@@ -12,6 +12,10 @@ export function escapeHtml(value) {
 export function renderChatItems(items) {
   return (Array.isArray(items) ? items : []).map((item) => {
     const role = String(item.role || 'assistant');
+    if (role === 'status') {
+      return `<div class="chat-msg chat-tool" data-role="status"><span class="chat-tag">Status</span> `
+        + `${escapeHtml(item.text || '')}</div>`;
+    }
     if (role === 'tool') {
       const label = item.name || 'Tool';
       const status = item.status || 'running';
@@ -39,6 +43,7 @@ export function historyToItems(entries) {
     const role = entry.role;
     if (role === 'user' || role === 'assistant') out.push({ role, text: entry.text || '' });
     else if (role === 'tool') out.push({ role: 'tool', name: entry.name, status: entry.status });
+    else if (role === 'status') out.push({ role: 'status', text: entry.text || '' });
     else if (role === 'permission') out.push({ role: 'permission', text: entry.message || entry.text || '' });
     else if (role === 'error') out.push({ role: 'error', text: entry.message || entry.text || '' });
   }
@@ -101,6 +106,15 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
         state.sessionId = ev.sessionId || state.sessionId;
         paintSession();
         break;
+      case 'status': {
+        const text = String(ev.text || '');
+        const last = state.items[state.items.length - 1];
+        if (last && last.role === 'status') last.text = text;
+        else state.items.push({ role: 'status', text });
+        setStatus(text);
+        render();
+        break;
+      }
       case 'text': {
         const text = String(ev.text || '');
         if (!currentAssistant) {

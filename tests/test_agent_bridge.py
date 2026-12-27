@@ -201,6 +201,29 @@ def test_allow_destructive_env_bypasses_confirmation(monkeypatch):
     assert result["response"]["ok"] is True
 
 
+def test_broadcast_readonly_reaches_multiple_clients():
+    bridge = agent_bridge.AgentBridge(ROOT)
+    stale = bridge.register_client(dataset="ds-1")
+    live = bridge.register_client(dataset="ds-1")
+    holder = {}
+
+    def send():
+        holder["response"] = bridge.submit_command(
+            {"cmd": "getState"}, timeout=2.0, dataset="ds-1", broadcast=True
+        )
+
+    thread = threading.Thread(target=send)
+    thread.start()
+    msg_stale = stale.queue.get(timeout=2.0)
+    msg_live = live.queue.get(timeout=2.0)
+    assert msg_stale["id"] == msg_live["id"]
+    assert bridge.deliver_result(msg_live["id"], {"ok": True, "data": {"from": "live"}}) is True
+    thread.join(timeout=3)
+    response = holder["response"]
+    assert response["ok"] is True
+    assert response["result"]["data"] == {"from": "live"}
+
+
 def test_timeout_returns_error_and_cleans_pending():
     bridge = agent_bridge.AgentBridge(ROOT)
     client = bridge.register_client()

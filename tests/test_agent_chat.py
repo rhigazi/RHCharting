@@ -99,8 +99,12 @@ def test_adapter_streams_events_in_order_with_persistent_session(tmp_path):
     )
     assert started["ok"] is True and started["jobId"].startswith("chat-")
     events = wait_job(service, started["jobId"])
-    assert [e["type"] for e in events] == ["session", "text", "tool", "tool", "text", "done"]
-    assert events[0]["sessionId"] == "ses_chat000001"
+    assert [e["type"] for e in events if e["type"] != "status"] == ["session", "text", "tool", "tool", "text", "done"]
+    statuses = [e for e in events if e["type"] == "status"]
+    assert statuses[0]["text"] == "Kontext wird gesammelt …"
+    assert "Agent arbeitet" in statuses[1]["text"]
+    session_event = next(e for e in events if e["type"] == "session")
+    assert session_event["sessionId"] == "ses_chat000001"
     assert events[-2]["text"] == "!"
     assert events[-1]["status"] == "ok" and events[-1]["sessionId"] == "ses_chat000001"
     assert service.info()["sessionId"] == "ses_chat000001"
@@ -301,8 +305,9 @@ def test_chat_http_endpoints_stream_history_and_readonly(tmp_path, monkeypatch):
             elif line == "" and events and events[-1].get("type") == "done":
                 break
         conn.close()
-        assert [e["type"] for e in events] == ["session", "text", "tool", "done"]
-        assert events[1]["text"] == "Streaming-Antwort"
+        assert [e["type"] for e in events if e["type"] != "status"] == ["session", "text", "tool", "done"]
+        assert any(e["type"] == "status" and "Kontext wird gesammelt" in e["text"] for e in events)
+        assert next(e for e in events if e["type"] == "text")["text"] == "Streaming-Antwort"
 
         status, body = http_json(srv.port, "GET", "/api/chat/history?limit=10", headers=headers)
         assert status == 200 and body["ok"] is True
@@ -373,6 +378,8 @@ const busyWhileWaiting = panel.busy;
 const messageCall = fetches.find((f) => f.url.endsWith('/message'));
 const body = JSON.parse(messageCall.opts.body);
 lastSource.emit({ type: 'session', sessionId: 'ses_dom0000001' });
+lastSource.emit({ type: 'status', text: 'Agent arbeitet …' });
+const statusAfterEvent = elements.status.textContent;
 lastSource.emit({ type: 'text', text: 'Hallo <b>Welt</b>' });
 lastSource.emit({ type: 'tool', name: 'getState', status: 'running' });
 lastSource.emit({ type: 'tool', name: 'getState', status: 'done' });
@@ -396,7 +403,7 @@ elements.input.value = 'Nur erklären';
 const second = await panel.send();
 const secondBody = JSON.parse(fetches.filter((f) => f.url.endsWith('/message')).at(-1).opts.body);
 console.log(JSON.stringify({ historyHtml, sent, busyWhileWaiting, body, messageUrl: messageCall.url,
-  midHtml, doneStatus, closed, busyAfter, permHtml, permStatus, busyAfterPerm, secondBody }));
+  statusAfterEvent, midHtml, doneStatus, closed, busyAfter, permHtml, permStatus, busyAfterPerm, secondBody }));
 """
     proc = subprocess.run(
         ["node", "--input-type=module", "-e", code],
@@ -410,9 +417,11 @@ console.log(JSON.stringify({ historyHtml, sent, busyWhileWaiting, body, messageU
     assert out["body"]["message"] == "Wie ist der Chart?"
     assert out["body"]["dataset"] == "alpaca-stock_aapl_5m"
     assert out["body"]["permissions"] == {"read": True, "write": False, "execute": False}
+    assert out["statusAfterEvent"] == "Agent arbeitet …"
     assert "Hallo &lt;b&gt;Welt&lt;/b&gt;" in out["midHtml"]
     assert '<span class="chat-text">!</span>' in out["midHtml"]
     assert "<b>Welt</b>" not in out["midHtml"]
+    assert 'data-role="status"' in out["midHtml"]
     assert 'data-role="tool"' in out["midHtml"] and "getState" in out["midHtml"]
     assert out["doneStatus"] == "Bereit" and out["closed"] is True and out["busyAfter"] is False
     assert "Schreibrechte fehlen" in out["permHtml"]

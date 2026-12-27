@@ -461,14 +461,17 @@ def _chat_context_provider(dataset=None):
     chart_state = None
     screenshot_path = None
     if AGENT.client_count() > 0:
-        live = AGENT.submit_command({"cmd": "getState"}, timeout=2.0, dataset=ds)
+        live = AGENT.submit_command({"cmd": "getState"}, timeout=1.5, dataset=ds, broadcast=True)
         if live.get("ok") and isinstance(live.get("result"), dict) and live["result"].get("ok"):
             chart_state = live["result"].get("data")
-        shot = AGENT.submit_command({"cmd": "screenshot", "type": "image/png"}, timeout=5.0, dataset=ds)
-        if shot.get("ok") and isinstance(shot.get("result"), dict) and shot["result"].get("ok"):
-            data = shot["result"].get("data")
-            if isinstance(data, dict) and isinstance(data.get("path"), str):
-                screenshot_path = data["path"]
+            # Screenshot nur anfragen, wenn der Chart-Browser erreichbar ist (spart Timeouts).
+            shot = AGENT.submit_command(
+                {"cmd": "screenshot", "type": "image/png"}, timeout=4.0, dataset=ds, broadcast=True
+            )
+            if shot.get("ok") and isinstance(shot.get("result"), dict) and shot["result"].get("ok"):
+                data = shot["result"].get("data")
+                if isinstance(data, dict) and isinstance(data.get("path"), str):
+                    screenshot_path = data["path"]
     state_exists = os.path.exists(state_file(ds))
     ctx = agent_context.build_context(
         BASE, ds,
@@ -683,7 +686,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 }
                 chart_state = None
                 if AGENT.client_count() > 0:
-                    live = AGENT.submit_command({"cmd": "getState"}, timeout=2.0, dataset=dataset or None)
+                    live = AGENT.submit_command(
+                        {"cmd": "getState"}, timeout=1.5, dataset=dataset or None, broadcast=True
+                    )
                     if live.get("ok") and isinstance(live.get("result"), dict) and live["result"].get("ok"):
                         chart_state = live["result"].get("data")
                 workspace = load_state(dataset)
@@ -728,10 +733,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(404, agent_bridge.error_payload(
                     "JOB_NOT_FOUND", "Chat-Job nicht gefunden", "$.job"
                 ))
+            self.close_connection = True
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache, no-store")
-            self.send_header("Connection", "keep-alive")
+            self.send_header("Connection", "close")
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
             after = 0

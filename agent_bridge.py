@@ -351,7 +351,7 @@ class AgentBridge:
             return None
         return max(items, key=lambda c: c.connected_at)
 
-    def submit_command(self, command, timeout=None, dataset=None, confirm=False):
+    def submit_command(self, command, timeout=None, dataset=None, confirm=False, broadcast=False):
         bad = validate_command_envelope(command)
         if bad is not None:
             return bad
@@ -388,6 +388,13 @@ class AgentBridge:
                     "Kein Chart-Browser verbunden (Chart-Seite im Browser geöffnet?)",
                     "$",
                 )
+            targets = [client]
+            if broadcast and is_read_only_command(command):
+                items = list(self._clients.values())
+                if dataset:
+                    items = [c for c in items if c.dataset == str(dataset).strip()]
+                if items:
+                    targets = sorted(items, key=lambda c: c.connected_at, reverse=True)
             cmd_id = "cmd-" + uuid.uuid4().hex[:12]
             pending = {
                 "id": cmd_id,
@@ -395,14 +402,20 @@ class AgentBridge:
                 "event": threading.Event(),
                 "result": None,
                 "client": client.id,
+                "targets": [c.id for c in targets],
             }
             self._pending[cmd_id] = pending
-        try:
-            client.queue.put({"type": "command", "id": cmd_id, "command": command})
-        except Exception as exc:  # pragma: no cover - defensive
+        delivered = False
+        for target in targets:
+            try:
+                target.queue.put({"type": "command", "id": cmd_id, "command": command})
+                delivered = True
+            except Exception:  # pragma: no cover - defensive
+                continue
+        if not delivered:
             with self._lock:
                 self._pending.pop(cmd_id, None)
-            return error_payload("NO_CLIENT", f"Befehl konnte nicht zugestellt werden: {exc}", "$")
+            return error_payload("NO_CLIENT", "Befehl konnte nicht zugestellt werden", "$")
         if not pending["event"].wait(wait_sec):
             with self._lock:
                 self._pending.pop(cmd_id, None)

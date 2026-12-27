@@ -437,6 +437,8 @@ class ChatService:
         final_text = []
         self._append_history({"role": "user", "text": message, "datasetId": dataset})
         try:
+            self._emit(job_id, {"type": "status", "sessionId": self._session_id,
+                                "text": "Kontext wird gesammelt …"})
             ctx = context
             if ctx is None and self.context_provider is not None:
                 try:
@@ -454,6 +456,8 @@ class ChatService:
                 "context": ctx,
                 "permissions": permissions,
             }
+            self._emit(job_id, {"type": "status", "sessionId": self._session_id,
+                                "text": "Agent arbeitet … (erste Antwort kann einige Sekunden dauern)"})
             emitted_session = self._session_id
             try:
                 for raw in adapter.stream(request):
