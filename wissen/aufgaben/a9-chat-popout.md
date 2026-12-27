@@ -8,7 +8,7 @@ priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
 feature: /features/agent-chat-dialog.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel

@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Projektleitung gibt A9-A11 frei
+
+- **Aufgabe:** [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md)
+- **Kontext:** Die Projektleitung hat A9 (Chat-Pop-out), A10 (Chart-Fokus-Markierungen) und A11 (Fokus-Kontext und Ausschnitt-Screenshot) gemeinsam im Chat freigegeben.
+- **Entscheidung:** A9, A10 und A11 sind umgesetzt werden dürfen (`freigabe: true` in den jeweiligen Aufgaben-Dateien); Umsetzung erfolgt in einer zweiten Session, während hier weiter diskutiert wird.
+- **Begründung:** Ausdrücklicher Freigabe-Auftrag der Projektleitung im Chat.
+- **Auswirkung:** `wissen/aufgaben/a9-chat-popout.md`, `a10-chart-fokus-markierungen.md`, `a11-fokus-kontext-screenshot.md` auf `freigabe: true`; Tagesplan-Schritte 9-11 können auf `läuft` gesetzt werden.
+
 ## 2026-12-27: Eingebetteter Agent-Dialog über gekapselten OpenCode-CLI-Adapter
 
 - **Aufgabe:** [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md)

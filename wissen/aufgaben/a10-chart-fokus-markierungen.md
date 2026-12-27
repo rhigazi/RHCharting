@@ -8,7 +8,7 @@ priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-1-gemeinsam-am-chart.md
 feature: /features/chart-fokus.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel
