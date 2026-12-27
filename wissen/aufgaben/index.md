@@ -15,6 +15,7 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 - [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A10: Chart-Fokus-Markierungen (Pin & Rechteck)](/aufgaben/a10-chart-fokus-markierungen.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A11: Fokus-Kontext und Ausschnitt-Screenshot](/aufgaben/a11-fokus-kontext-screenshot.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
+- [A12: Agentenmodus-Rechtegrenzen (kein Software-Code, Chart/Pine erlaubt)](/aufgaben/a12-agentenmodus-rechte.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
 
 # Laufende Aufgaben
 
