@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Projektleitung gibt A23 (Lokales Backup/Sync ohne Cloud) frei
+
+- **Aufgabe:** [A23: Lokal speichern ohne Cloud – lokales Backup/Sync für State, Pine, Ergebnisse und Daten](/aufgaben/a23-lokales-backup.md)
+- **Kontext:** Lokales Arbeiten war bisher nur für den Workspace-State vorgesehen (`.rhcharting/state`); Daten/Pine/Ergebnisse wurden nur per Git-Sync gesichert. Die Projektleitung möchte lokal ohne GitHub/Google Drive sichern und wiederherstellen können.
+- **Entscheidung:** A23 ist umsetzbar (`freigabe: true`); die Worker-Session ergänzt ein lokales Backup-/Sync-Ziel, Restore, ZIP-Export/Import und einen lokalen Data-Sync-Modus (ohne Secrets).
+- **Begründung:** Ausdrücklicher Freigabe-Auftrag der Projektleitung im Chat („A23 freigegeben“).
+- **Auswirkung:** `wissen/aufgaben/a23-lokales-backup.md` auf `freigabe: true`, Aufgabenindex „Freigabe: ja“, Tagesplan-Schritt 23 startbar.
+
 ## 2026-12-27: Projektleitung gibt A22 (Pine-Studio-Dialog) frei
 
 - **Aufgabe:** [A22: Pine-Studio-Dialog – Pine-Skripte auswählen, bearbeiten, testen und Sweep starten](/aufgaben/a22-pine-studio-dialog.md)
