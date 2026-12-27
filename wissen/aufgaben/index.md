@@ -8,7 +8,7 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 - [A7: Strategie-Vergleich und Parameter-Sweep](/aufgaben/a7-strategie-vergleich-sweep.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A8: KI-Screener und Watchlist](/aufgaben/a8-ki-screener-watchlist.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A15: Agenten-Chat leeren / alles löschen (Verlauf, Session, Artefakte)](/aufgaben/a15-chat-leeren.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
-- [A16: Fehlalarm „Leerer oder ungültiger Shell-Befehl“ im Agentenmodus beheben](/aufgaben/a16-shell-permission-fehlalarm.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: ja
+- [A16: Fehlalarm „Leerer oder ungültiger Shell-Befehl“ im Agentenmodus beheben](/aufgaben/a16-shell-permission-fehlalarm.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 
 # Laufende Aufgaben
 

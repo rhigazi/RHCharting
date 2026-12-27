@@ -4,6 +4,7 @@
 
 ## 2026-12-27
 
+- **Update** A16 (Fehlalarm „Leerer oder ungültiger Shell-Befehl“ im Agentenmodus) umgesetzt: `parse_opencode_event` liest Tool-Input/-Output/-Summary aus `part.state` und reicht strukturierte Felder an den Guard weiter, `agent_policy._extract_fields` nutzt `input`, wiederholte Status-Events desselben Tool-Calls werden je `callId` dedupliziert; Tests `tests/test_agent_permissions.py` erweitert, `tests/` 89 passed; Aufgabe `zur Abnahme`.
 - **Update** A15 (Agenten-Chat leeren / alles löschen) umgesetzt: `ChatService.clear` (Verlauf/Session/Artefakte, OpenCode-Session-Delete tolerant, laufende Jobs verworfen), `POST /api/chat/clear`, UI-Aktion „Chat leeren“ mit Bestätigungsdialog/Aktionslog-Option und Fenster-Sync; Tests `tests/test_chat_clear.py`, `tests/` 85 passed, 1 skipped; Aufgabe `zur Abnahme`.
 - **Update** Projektleitung hat A1, A2, A4, A6 und A9–A14 abgenommen (`abgeschlossen`, Entscheidungslog); A3, A5, A7, A8 bleiben `zur Abnahme` (noch nicht getestet).
 - **Update** Projektleitung hat A15 (Chat leeren / alles löschen) freigegeben (`freigabe: true`, Entscheidungslog); Umsetzung durch Worker-Session.

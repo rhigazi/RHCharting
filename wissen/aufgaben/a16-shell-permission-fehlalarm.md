@@ -2,8 +2,8 @@
 type: Task
 title: "A16: Fehlalarm „Leerer oder ungültiger Shell-Befehl“ im Agentenmodus beheben"
 description: "OpenCode-Tool-Events für Shell-Befehle werden falsch normalisiert und vom A12-Guard als Permission-Fehler abgelehnt, obwohl der Agent erlaubte chartctl-Befehle erfolgreich ausführt. Normalisierung/Guard korrigieren, echte Sperren erhalten."
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
@@ -75,4 +75,17 @@ die Rechtegrenzen (A12) bleiben fail-closed gesperrt.
 
 # Ergebnisse
 
-*Noch keine.*
+- `parse_opencode_event` liest Tool-Input/-Output/-Summary aus `part.state` (mit Fallback auf
+  bisherige `part`-Felder) und reicht `callId`, `command`/`cmd`/`path` sowie `input` strukturiert
+  an den Guard weiter; `detail` bleibt gekürzt.
+- `agent_policy._extract_fields` übernimmt strukturierte `input`-Felder des Events; die
+  Chartctl-Allowlist und alle echten Sperren (`SHELL_BLOCKED`, `CODE_PATH_BLOCKED`,
+  `SECRET_BLOCKED`, `TOOL_BLOCKED`) bleiben unverändert fail-closed.
+- `ChatService._run_job` cached Tool-Entscheidungen je `callId`, sodass running/completed-Events
+  desselben Aufrufs keine wiederholten Permission-Fehler erzeugen.
+- Tests erweitert (`tests/test_agent_permissions.py`): reale OpenCode-Shapes für
+  `shell`/`bash`/`read`/`write`, erlaubte/verbotene Befehle und Pfade, End-to-End-Job ohne
+  Fehlalarm mit `done`-Status und Audit `allowed: true`, Dedupe bei gesperrtem Call;
+  `python3 -m pytest tests/ -q` → 89 passed.
+- Live-/Smoke-Check: Integration über Fake-Stream im realen Event-Shape; kein echter
+  OpenCode-CLI-Lauf im Test.

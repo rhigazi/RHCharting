@@ -200,6 +200,150 @@ def test_chat_guard_denies_code_edits_audits_everything_and_allows_chart_actions
     }
 
 
+def _real_tool_event(tool, state_input, *, status="completed", call_id=None, output=None):
+    state = {"status": status, "input": state_input}
+    if output is not None:
+        state["output"] = output
+    part = {"type": "tool", "tool": tool, "state": state}
+    if call_id:
+        part["callID"] = call_id
+    return {"type": "tool", "part": part}
+
+
+def test_real_opencode_tool_events_are_normalized_and_guarded(tmp_path):
+    allowed_cmd = "python3 tools/chartctl.py pine run --name test_sma"
+    ev = agent_chat.parse_opencode_event(
+        _real_tool_event("shell", {"command": allowed_cmd}, status="running", call_id="call_ok_1")
+    )[0]
+    assert ev["type"] == "tool" and ev["name"] == "shell" and ev["status"] == "running"
+    assert ev["callId"] == "call_ok_1"
+    assert ev["command"] == allowed_cmd
+    assert isinstance(ev["detail"], str) and allowed_cmd in ev["detail"]
+    decision = agent_policy.classify_tool_event(ev, tmp_path)
+    assert decision["allowed"] is True and decision["action"] == "shell"
+    assert decision["resource"] == allowed_cmd
+
+    bash_ev = agent_chat.parse_opencode_event(
+        _real_tool_event("bash", {"cmd": allowed_cmd}, output="ok")
+    )[0]
+    assert bash_ev["cmd"] == allowed_cmd
+    assert agent_policy.classify_tool_event(bash_ev, tmp_path)["allowed"] is True
+
+    read_ev = agent_chat.parse_opencode_event(
+        _real_tool_event("read", {"path": "pine/demo.pine"})
+    )[0]
+    assert read_ev["path"] == "pine/demo.pine"
+    assert agent_policy.classify_tool_event(read_ev, tmp_path)["allowed"] is True
+    denied_read = agent_chat.parse_opencode_event(
+        _real_tool_event("read", {"path": "serve.py"})
+    )[0]
+    assert agent_policy.classify_tool_event(denied_read, tmp_path)["code"] == "CODE_PATH_BLOCKED"
+
+    write_ev = agent_chat.parse_opencode_event(
+        _real_tool_event("write", {"path": "pine/demo.pine"})
+    )[0]
+    assert write_ev["path"] == "pine/demo.pine"
+    assert agent_policy.classify_tool_event(write_ev, tmp_path)["allowed"] is True
+    denied_write = agent_chat.parse_opencode_event(
+        _real_tool_event("write", {"path": "site/index.html"})
+    )[0]
+    assert agent_policy.classify_tool_event(denied_write, tmp_path)["code"] == "CODE_PATH_BLOCKED"
+
+    for bad_cmd in ("rm -rf pine", "python3 -c \"print(1)\"",
+                    "python3 tools/chartctl.py status; rm -rf pine",
+                    "python3 tools/chartctl.py status > out.txt"):
+        bad_ev = agent_chat.parse_opencode_event(
+            _real_tool_event("shell", {"command": bad_cmd})
+        )[0]
+        decision = agent_policy.classify_tool_event(bad_ev, tmp_path)
+        assert decision["allowed"] is False and decision["code"] == "SHELL_BLOCKED", bad_cmd
+
+    empty_ev = agent_chat.parse_opencode_event(_real_tool_event("shell", {}))[0]
+    empty_decision = agent_policy.classify_tool_event(empty_ev, tmp_path)
+    assert empty_decision["allowed"] is False and empty_decision["code"] == "SHELL_BLOCKED"
+    assert "Leerer oder ungültiger Shell-Befehl" in empty_decision["reason"]
+
+    summary_ev = agent_chat.parse_opencode_event({
+        "type": "tool",
+        "part": {"type": "tool", "tool": "shell",
+                 "state": {"status": "completed", "summary": "Lauf beendet"}},
+    })[0]
+    assert summary_ev["detail"] == "Lauf beendet"
+
+
+def test_chat_job_with_real_shell_events_stays_done_without_permission_error(tmp_path):
+    allowed_cmd = "python3 tools/chartctl.py pine run --name test_sma"
+
+    def script(request):
+        yield {"type": "session", "sessionId": "ses_a160000001"}
+        for st in ("running", "completed"):
+            for ev in agent_chat.parse_opencode_event(
+                _real_tool_event("shell", {"command": allowed_cmd}, status=st,
+                                 call_id="call_pine_1", output="ok")
+            ):
+                yield ev
+        for ev in agent_chat.parse_opencode_event(
+            {"type": "text", "part": {"type": "text", "text": "Pine-Lauf erfolgreich."}}
+        ):
+            yield ev
+        yield {"type": "done", "status": "done"}
+
+    adapter = ScriptedAdapter(script)
+    service = agent_chat.ChatService(
+        tmp_path / "chat", adapter=adapter,
+        context_provider=lambda ds: {"datasetId": "ds", "markdown": "# Kontext", "notes": []},
+    )
+    started = service.start_message(
+        "Führe pine run test_sma aus", dataset="ds", focus=False,
+        permissions={"read": True, "write": True, "execute": True},
+    )
+    events = wait_job(service, started["jobId"])
+    assert not any(e["type"] == "permission" for e in events)
+    tools = [e for e in events if e["type"] == "tool"]
+    assert [e["name"] for e in tools] == ["shell", "shell"]
+    assert [e["status"] for e in tools] == ["running", "completed"]
+    assert events[-1]["type"] == "done" and events[-1]["status"] == "done"
+    history = service.history(50)
+    assert not any(h["role"] == "permission" for h in history)
+    assistant = [h for h in history if h["role"] == "assistant"][-1]
+    assert assistant["status"] == "done"
+
+    audit_path = tmp_path / "chat" / ".rhcharting" / "agent_log.jsonl"
+    entries = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines() if line]
+    tool_entries = [e for e in entries if e["event"] == "chat.tool"]
+    assert len(tool_entries) == 2
+    assert all(e["allowed"] is True and e["resource"] == allowed_cmd for e in tool_entries)
+    assert any(e["event"] == "chat.done" and e["status"] == "done" for e in entries)
+
+
+def test_repeated_status_events_of_denied_call_do_not_repeat_permission_error(tmp_path):
+    def script(request):
+        yield {"type": "session", "sessionId": "ses_a160000002"}
+        for st in ("running", "completed"):
+            for ev in agent_chat.parse_opencode_event(
+                _real_tool_event("shell", {"command": "rm -rf pine"}, status=st,
+                                 call_id="call_bad_1", output="blocked")
+            ):
+                yield ev
+        for ev in agent_chat.parse_opencode_event(
+            {"type": "text", "part": {"type": "text", "text": "Befehl war gesperrt."}}
+        ):
+            yield ev
+
+    service = agent_chat.ChatService(
+        tmp_path / "chat", adapter=ScriptedAdapter(script),
+        context_provider=lambda ds: {"datasetId": "ds", "markdown": "# Kontext", "notes": []},
+    )
+    started = service.start_message("Lösche pine", dataset="ds", permissions={"execute": True})
+    events = wait_job(service, started["jobId"])
+    permission_events = [e for e in events if e["type"] == "permission"]
+    assert len(permission_events) == 1
+    assert permission_events[0]["permission"]["code"] == "SHELL_BLOCKED"
+    assert events[-1]["status"] == "permission_required"
+    history = service.history(50)
+    assert [h["role"] for h in history].count("permission") == 1
+
+
 def test_agent_mode_permission_labels_visible_without_code_option():
     for rel in ("site/index.html", "site/chat.html"):
         html = (ROOT / rel).read_text(encoding="utf-8")

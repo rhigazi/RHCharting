@@ -178,23 +178,30 @@ def check_shell_command(command):
                  "Generischer Shell-Zugriff gesperrt – nur python3 tools/chartctl.py … erlaubt")
 
 
+_FIELD_KEYS = ("path", "filePath", "file_path", "file", "target", "resource",
+               "command", "cmd")
+
+
 def _extract_fields(event):
     fields = {}
     if not isinstance(event, dict):
         return fields
-    for key in ("path", "filePath", "file_path", "file", "target", "resource",
-                "command", "cmd"):
+    for key in _FIELD_KEYS:
         if key in event and event[key] is not None:
             fields.setdefault(key, event[key])
+    if isinstance(event.get("input"), dict):
+        for key in _FIELD_KEYS:
+            if key in event["input"] and event["input"][key] is not None:
+                fields.setdefault(key, event["input"][key])
     detail = event.get("detail")
     if isinstance(detail, dict):
-        for key in ("path", "filePath", "file_path", "file", "target", "command", "cmd"):
-            if key in detail and key not in fields:
+        for key in _FIELD_KEYS:
+            if key in detail and detail[key] is not None and key not in fields:
                 fields[key] = detail[key]
         for nested in ("input", "args", "parameters"):
             if isinstance(detail.get(nested), dict):
-                for key in ("path", "filePath", "file_path", "file", "target", "command", "cmd"):
-                    if key in detail[nested] and key not in fields:
+                for key in _FIELD_KEYS:
+                    if key in detail[nested] and detail[nested][key] is not None and key not in fields:
                         fields[key] = detail[nested][key]
     elif isinstance(detail, str):
         text = detail.strip()
@@ -203,7 +210,7 @@ def _extract_fields(event):
         try:
             parsed = json.loads(text)
             if isinstance(parsed, dict):
-                for key in ("path", "filePath", "file_path", "file", "target", "command", "cmd"):
+                for key in _FIELD_KEYS:
                     if key in parsed and key not in fields:
                         fields[key] = parsed[key]
         except Exception:

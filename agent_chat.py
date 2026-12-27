@@ -217,16 +217,37 @@ def parse_opencode_event(obj):
         return out
     if "tool" in typ.lower() or str(part.get("type") or "").startswith("tool"):
         name = part.get("tool") or part.get("name") or typ or "tool"
-        state = part.get("state")
+        state = part.get("state") if isinstance(part.get("state"), dict) else {}
         status = "running"
-        if isinstance(state, dict) and isinstance(state.get("status"), str):
+        if isinstance(state.get("status"), str):
             status = state["status"]
         elif isinstance(part.get("status"), str):
             status = part["status"]
         elif "result" in typ.lower() or "end" in typ.lower() or "finish" in typ.lower():
             status = "done"
-        detail = part.get("input") or part.get("output") or part.get("summary")
+        input_data = state.get("input")
+        if input_data is None:
+            input_data = part.get("input")
+        output_data = state.get("output")
+        if output_data is None:
+            output_data = part.get("output")
+        summary_data = state.get("summary")
+        if summary_data is None:
+            summary_data = part.get("summary")
+        detail = input_data if input_data is not None else (
+            output_data if output_data is not None else summary_data
+        )
         ev = {"type": "tool", "name": str(name), "status": str(status)}
+        call_id = part.get("callID") or part.get("callId") or part.get("call_id")
+        if isinstance(call_id, str) and call_id.strip():
+            ev["callId"] = call_id.strip()
+        if input_data is not None:
+            ev["input"] = input_data
+            if isinstance(input_data, dict):
+                for key in ("command", "cmd", "path", "filePath", "file_path", "file",
+                            "target", "resource"):
+                    if key in input_data and input_data[key] is not None:
+                        ev[key] = input_data[key]
         if detail is not None:
             ev["detail"] = _brief(detail)
         out.append(ev)
@@ -819,6 +840,7 @@ class ChatService:
                  focus=False, generation=None):
         status = "ok"
         final_text = []
+        call_decisions = {}
 
         def stale():
             return generation is not None and generation != self._generation
@@ -913,7 +935,17 @@ class ChatService:
                         final_text.append(ev.get("text") or "")
                         emit(ev)
                     elif ev["type"] == "tool":
-                        decision = agent_policy.classify_tool_event(ev, self.base_dir)
+                        call_id = ev.get("callId")
+                        if not isinstance(call_id, str) or not call_id:
+                            call_id = None
+                        cached = call_decisions.get(call_id) if call_id else None
+                        repeated_denial = bool(cached is not None and not cached["allowed"])
+                        if cached is not None:
+                            decision = cached
+                        else:
+                            decision = agent_policy.classify_tool_event(ev, self.base_dir)
+                            if call_id:
+                                call_decisions[call_id] = decision
                         audit(
                             "chat.tool", tool=ev.get("name"), toolStatus=ev.get("status"),
                             allowed=decision["allowed"], action=decision.get("action"),
@@ -922,6 +954,8 @@ class ChatService:
                         )
                         if not decision["allowed"]:
                             status = "permission_required"
+                            if repeated_denial:
+                                continue
                             msg = decision.get("reason") or "Aktion im Agentenmodus nicht erlaubt"
                             self._append_history({"role": "permission", "message": msg,
                                                   "decision": "denied"}, generation)
