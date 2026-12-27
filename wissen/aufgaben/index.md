@@ -15,9 +15,9 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 - [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A10: Chart-Fokus-Markierungen (Pin & Rechteck)](/aufgaben/a10-chart-fokus-markierungen.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A11: Fokus-Kontext und Ausschnitt-Screenshot](/aufgaben/a11-fokus-kontext-screenshot.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
-- [A12: Agentenmodus-Rechtegrenzen (kein Software-Code, Chart/Pine erlaubt)](/aufgaben/a12-agentenmodus-rechte.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
-- [A13: Fokus-Referenzen & Kontextqualität (#N eindeutig, lesbare Zeiten, volle Fokus-Bars)](/aufgaben/a13-fokus-referenzen-kontext.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
-- [A14: Screenshot-Anhang & Live-Fokusbild im Agenten-Dialog](/aufgaben/a14-screenshot-agent-anhang.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
+- [A12: Agentenmodus-Rechtegrenzen (kein Software-Code, Chart/Pine erlaubt)](/aufgaben/a12-agentenmodus-rechte.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: ja
+- [A13: Fokus-Referenzen & Kontextqualität (#N eindeutig, lesbare Zeiten, volle Fokus-Bars)](/aufgaben/a13-fokus-referenzen-kontext.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: ja
+- [A14: Screenshot-Anhang & Live-Fokusbild im Agenten-Dialog](/aufgaben/a14-screenshot-agent-anhang.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: ja
 
 # Laufende Aufgaben
 

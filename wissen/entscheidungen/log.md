@@ -28,6 +28,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Persistenz gehört zum Datensatz und bleibt ohne Browser-Zustand testbar; serverseitiger Zuschnitt funktioniert auch mit vorhandenen Screenshots und ohne neue Abhängigkeit (Pillow ist installiert), Markierungen bleiben für Agent-API/CLI und UI dieselbe Wahrheit.
 - **Auswirkung:** `focus_marks.py` neu, `serve.py` (State/API/Route), `agent_context.py` (Markierungen/Fokus/Zuschnitt), `agent_chat.py` (`focus`-Flag/Prompt), `tools/chartctl.py`, `site/focus-marks.mjs`, `site/rh-commands.mjs`, `site/index.html`, `site/agent-chat.mjs`; Tests `tests/test_focus_marks.py`, `tests/test_focus_context.py`.
 
+## 2026-12-27: Projektleitung gibt A12-A14 frei
+
+- **Aufgabe:** [A12: Agentenmodus-Rechtegrenzen (kein Software-Code, Chart/Pine erlaubt)](/aufgaben/a12-agentenmodus-rechte.md)
+- **Kontext:** Die Projektleitung hat im Chat ausdrücklich alle offenen Aufgaben freigegeben: A12 (Rechtegrenzen), A13 (Fokus-Referenzen & Kontextqualität) und A14 (Screenshot-Anhang & Live-Fokusbild).
+- **Entscheidung:** A12, A13 und A14 sind umsetzbar (`freigabe: true`); die Umsetzung erfolgt in der Worker-Session, die Master-Session bleibt für Konzeption/Diskussion zuständig.
+- **Begründung:** Ausdrücklicher Freigabe-Auftrag der Projektleitung im Chat („alle Aufgaben sind hiermit freigegeben“).
+- **Auswirkung:** `wissen/aufgaben/a12-agentenmodus-rechte.md`, `a13-fokus-referenzen-kontext.md`, `a14-screenshot-agent-anhang.md` auf `freigabe: true`; Tagesplan-Schritte 12-14 sind startbar.
+
 ## 2026-12-27: Projektleitung gibt A9-A11 frei
 
 - **Aufgabe:** [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md)
