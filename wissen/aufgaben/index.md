@@ -15,6 +15,7 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 - [A20: KI-Konfiguration im UI – Provider, Modell und lokale KI einstellen](/aufgaben/a20-ki-konfiguration-ui.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A21: Weitere Coding-Agenten (pi, Claude Code, Codex) über ACP/acpx als gekapselte Adapter mit A12-Rechtegrenzen](/aufgaben/a21-weitere-agent-clis.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A22: Pine-Studio-Dialog – Pine-Skripte auswählen, bearbeiten, testen und Sweep starten](/aufgaben/a22-pine-studio-dialog.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
+- [A23: Lokal speichern ohne Cloud – lokales Backup/Sync für State, Pine, Ergebnisse und Daten](/aufgaben/a23-lokales-backup.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
 
 # Laufende Aufgaben
 
