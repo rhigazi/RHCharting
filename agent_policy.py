@@ -54,6 +54,7 @@ SOFTWARE_PATH_PREFIXES = (
     "agent_context.py",
     "agent_policy.py",
     "focus_marks.py",
+    "pine_files.py",
     "pine_loop.py",
     "pine_sweep.py",
     "screener.py",

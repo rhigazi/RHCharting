@@ -15,6 +15,7 @@ ohne manuellen Umbau im Chart — ohne Verlust bestehender Zeichnungen.
 # Aufgaben
 
 - [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md)
+- [A22: Pine-Studio-Dialog – Pine-Skripte auswählen, bearbeiten, testen und Sweep starten](/aufgaben/a22-pine-studio-dialog.md)
 
 # Akzeptanz
 

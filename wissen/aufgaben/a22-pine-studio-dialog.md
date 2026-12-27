@@ -2,8 +2,8 @@
 type: Task
 title: "A22: Pine-Studio-Dialog – Pine-Skripte auswählen, bearbeiten, testen und Sweep starten"
 description: "UI-Dialog in der Chart-Oberfläche für Pine-Skripte: Dateien unter pine/ auswählen, im Editor bearbeiten/speichern, gegen das aktive Dataset testen (run), Fehler/Ergebnisse sehen und optional einen Parameter-Sweep mit Vergleichstabelle starten und laden."
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-4-ki-kontext-analyse.md
@@ -97,4 +97,28 @@ Dateiliste, Editor, Testlauf, klarer Fehleranzeige und optionalem Parameter-Swee
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-27 umgesetzt:** Neues `pine_files.py` validiert Liste/Lesen/Speichern ausschließlich
+  für reguläre `pine/<slug>.pine`-Dateien (Slug `^[a-z0-9][a-z0-9_-]*$`, max. 64 Zeichen),
+  lehnt Pfad-Traversal, Unterordner, Symlinks und andere Endungen ab, prüft UTF-8 und
+  256-KiB-Limit und liefert `modified`/`kind`/`title`-Hinweise.
+- Geschützte Endpunkte in `serve.py`: `GET /api/pine/files`, `GET /api/pine/file?name=…`,
+  `POST`/`PUT /api/pine/file` (Token/Cookie-Auth wie Agent-Bridge, Read-only blockiert
+  Schreiben mit `403 READ_ONLY`); Lese-/Schreibaktionen inklusive Fehlern werden im
+  Agent-Aktionslog mit Zeit/Name/Ergebnis/Werten ohne Quelltext-Inhalt auditiert.
+  `agent_policy.py` führt `pine_files.py` als gesperrten Software-Code.
+- Neues `site/pine-studio.mjs` + Dialog `ƒ Pine` / „Pine-Studio“ in `site/index.html`
+  (unabhängig vom Chat): Dateiliste mit „Neues Skript“, Monospace-Editor, Slug-Namensfeld,
+  Ziel-Dataset-Auswahl (Default aktiver Chart-Datensatz), Speichern, „Speichern & Testen“ /
+  „Testen/Ausführen“, sichtbarer Laufstatus, Kennzahlen-/Plots-/Trades-Zusammenfassung,
+  klare Fehlerbox (auch `PINE_ERROR`), Warnung bei ungespeicherten Änderungen (Wechsel,
+  Schließen, Neues Skript) und Überschreib-Bestätigung; Test/Sweep nutzen unverändert
+  `/api/agent/pine` bzw. `/api/agent/pine/sweep[/load]` samt SSE-Reload.
+- Parameter-Sweep im Dialog: JSON-Grid mit Client-Prüfung auf max. 30 Läufe,
+  Vergleichstabelle mit Kennzahlen je Variante, sichtbaren Fehlern einzelner Varianten und
+  „Variante laden“.
+- Tests: `tests/test_pine_studio.py` (API-Liste/Lesen/Speichern/Auth/Traversal/Symlink/
+  Größenlimit/UTF-8/Read-only/Audit, Fake-Runner-Integration für `run`/`sweep`/`load`,
+  Node-DOM-Harness für Liste/Laden/Bearbeiten/ungespeicherte Änderungen/Überschreiben/
+  Teststart/Fehleranzeige/Sweep-Tabelle/Variante laden); `tests/` 121 passed; manueller
+  HTTP-Live-Check mit `pine/sma_cross.pine` (Liste → Laden → echter `openpinescript`-Lauf
+  mit Plots/Trades-Ergebnis) und kaputtem Skript (`PINE_ERROR` mit Meldung) erfolgreich.

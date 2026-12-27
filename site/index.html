@@ -132,6 +132,41 @@
   .ki-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 10px; }
   .ki-status { font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
   .ki-status.ok { color: #86efac; } .ki-status.warn { color: #fcd34d; } .ki-status.err { color: #fecaca; }
+  .pine-dialog { width: min(1080px, 96vw); }
+  .pine-grid { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 760px) { .pine-grid { grid-template-columns: 1fr; } }
+  .pine-side { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .pine-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .pine-files { display: flex; flex-direction: column; gap: 6px; max-height: 380px; overflow: auto; }
+  .pine-file { display: flex; flex-direction: column; gap: 2px; text-align: left; background: #0c1118; border: 1px solid #1c2431; color: #e6e8ee; border-radius: 8px; padding: 6px 8px; cursor: pointer; font: inherit; }
+  .pine-file:hover { border-color: #2a4a63; background: #111c28; }
+  .pine-file.active { border-color: #1d5878; background: #10293a; }
+  .pine-file-name { font-size: 12.5px; color: #bae6fd; overflow-wrap: anywhere; }
+  .pine-file-meta { font-size: 11px; color: #8b95a7; overflow-wrap: anywhere; }
+  .pine-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .pine-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .pine-name-row input { flex: 1; min-width: 140px; background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 8px; padding: 6px 10px; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .pine-name-row .pine-ext { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: #94a3b8; }
+  .pine-meta { font-size: 11.5px; color: #8b95a7; overflow-wrap: anywhere; }
+  .pine-editor { width: 100%; min-height: 260px; resize: vertical; background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 8px; padding: 8px 10px; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color-scheme: dark; tab-size: 4; }
+  .pine-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; font-size: 12px; color: #cbd5e1; }
+  .pine-actions label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+  .pine-actions select { max-width: 320px; background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 12px; }
+  .pine-error { margin-top: 4px; padding: 8px 10px; border: 1px solid #7f1d1d; background: #2a1215; color: #fecaca; border-radius: 8px; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pine-error[hidden] { display: none; }
+  .pine-result { min-width: 0; }
+  .pine-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin-top: 6px; }
+  .pine-metric { background: #0c1118; border: 1px solid #1c2431; border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 1px; }
+  .pine-metric .k { font-size: 10.5px; color: #8b95a7; text-transform: uppercase; letter-spacing: .3px; }
+  .pine-metric .v { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pine-result-detail { margin-top: 6px; font-size: 11.5px; color: #94a3b8; overflow-wrap: anywhere; }
+  .pine-sweep { border-top: 1px solid #1c2431; padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .pine-sweep textarea { width: 100%; min-height: 54px; resize: vertical; background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 8px; padding: 6px 10px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .pine-sweep-head { font-size: 12px; color: #cbd5e1; margin-bottom: 6px; overflow-wrap: anywhere; }
+  .pine-sweep-errors { margin-top: 6px; font-size: 12px; color: #fecaca; overflow-wrap: anywhere; }
+  .pine-sweep-errors ul { margin: 4px 0 0; padding-left: 18px; }
+  .pine-empty { font-size: 12px; padding: 6px 2px; }
+  .pine-sweep-status { font-size: 12px; color: #94a3b8; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -149,6 +184,7 @@
       <button type="button" class="btn" id="sync-github" title="Konfigurierten Speicher jetzt synchronisieren">☁ Sync</button>
       <button type="button" class="btn" id="storage-btn" title="Speicher-Backend konfigurieren (Lokal, GitHub, Google Drive)">⚙ Speicher</button>
       <button type="button" class="btn" id="chat-btn" title="Agent-Dialog mit Chart-Kontext öffnen">💬 Agent</button>
+      <button type="button" class="btn" id="pine-btn" title="Pine-Studio: Pine-Skripte auswählen, bearbeiten, testen und Sweep starten">ƒ Pine</button>
       <button type="button" class="btn" id="data-btn" title="Ticker verwalten und fehlende OHLCV-Daten abrufen">⬇ Daten</button>
       <button type="button" class="btn" id="export-signals" title="Workspace als JSON herunterladen">↗ JSON</button>
       <button type="button" class="btn" id="import-signals" title="Workspace aus JSON laden">↙ JSON</button>
@@ -249,6 +285,52 @@
     </div>
     <p class="note">Klick auf eine Zeile öffnet den passenden Datensatz im Chart. Der Scan läuft serverseitig über <code>POST /api/agent/screen</code> bzw. <code>chartctl screen</code>.</p>
   </section>
+
+  <dialog id="pine-dialog" class="data-dialog pine-dialog" aria-label="Pine-Studio">
+    <div class="dhead">
+      <h2>Pine-Studio</h2>
+      <span class="pill" id="pine-status">Bereit</span>
+      <button type="button" class="btn" id="pine-close">Schließen</button>
+    </div>
+    <div class="dbody">
+      <div class="pine-grid">
+        <div class="pine-side">
+          <div class="pine-side-head">
+            <label class="dl" style="margin:0">Pine-Skripte</label>
+            <button type="button" class="btn" id="pine-new">+ Neues Skript</button>
+          </div>
+          <div id="pine-files" class="pine-files"></div>
+        </div>
+        <div class="pine-main">
+          <label class="dl" for="pine-name">Dateiname (Slug)</label>
+          <div class="pine-name-row">
+            <input id="pine-name" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="z. B. sma_cross">
+            <span class="pine-ext">.pine</span>
+            <span id="pine-meta" class="pine-meta"></span>
+          </div>
+          <label class="dl" for="pine-editor">Quelltext</label>
+          <textarea id="pine-editor" class="pine-editor" spellcheck="false" wrap="off" aria-label="Pine-Quelltext"></textarea>
+          <div class="pine-actions">
+            <label>Ziel-Dataset <select id="pine-dataset" aria-label="Ziel-Dataset"></select></label>
+            <button type="button" class="btn" id="pine-save" title="Quelltext nach pine/&lt;name&gt;.pine speichern">💾 Speichern</button>
+            <button type="button" class="btn" id="pine-save-test" title="Quelltext speichern und gegen das gewählte Dataset testen">💾▶ Speichern &amp; Testen</button>
+            <button type="button" class="btn" id="pine-run" title="Quelltext speichern und ausführen (openpinescript)">▶ Testen/Ausführen</button>
+          </div>
+          <div id="pine-error" class="pine-error" role="alert" hidden></div>
+          <div id="pine-result" class="pine-result" aria-live="polite"></div>
+        </div>
+      </div>
+      <section class="pine-sweep" aria-label="Parameter-Sweep">
+        <label class="dl" for="pine-sweep-grid" style="margin:0">Parameter-Sweep (JSON-Grid, max. 30 Läufe)</label>
+        <textarea id="pine-sweep-grid" rows="2" spellcheck="false" placeholder='{"fast":[10,20],"slow":[30,40]}'></textarea>
+        <div class="pine-actions">
+          <button type="button" class="btn" id="pine-sweep-btn" title="Parameter-Grid als Varianten gegen das gewählte Dataset ausführen">Sweep starten</button>
+          <span id="pine-sweep-status" class="pine-sweep-status muted"></span>
+        </div>
+        <div id="pine-sweep-result" class="pine-result" aria-live="polite"></div>
+      </section>
+    </div>
+  </dialog>
 
   <dialog id="data-dialog" class="data-dialog" aria-label="Daten und Ticker">
     <div class="dhead">
@@ -443,6 +525,7 @@
 import { createUndoController } from './agent-actions.mjs';
 import { createWatchlistController, bindWatchlistClicks } from './watchlist-ui.mjs';
 import { createChatPanel, openChatPopout, createKiConfigDialog } from './agent-chat.mjs';
+import { createPineStudioController } from './pine-studio.mjs';
 import { normalizeFocusMarks } from './focus-marks.mjs';
 const params = new URLSearchParams(location.search);
 const setId = (params.get('set') || '').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -1769,6 +1852,39 @@ try {
   chat.loadHistory();
 } catch (e) {
   console.warn('[agent-chat] init', e);
+}
+
+// Pine-Studio (A22): Dateiliste/Editor/Testen/Sweep unabhängig vom Chat-Dialog
+try {
+  const pine = createPineStudioController({
+    fetchImpl: (url, opts) => fetch(url, opts),
+    confirmImpl: (message) => window.confirm(message),
+    datasetId,
+    elements: {
+      dialog: $('pine-dialog'), status: $('pine-status'), files: $('pine-files'),
+      meta: $('pine-meta'), nameInput: $('pine-name'), editor: $('pine-editor'),
+      datasetSelect: $('pine-dataset'), saveBtn: $('pine-save'),
+      saveTestBtn: $('pine-save-test'), runBtn: $('pine-run'), closeBtn: $('pine-close'),
+      newBtn: $('pine-new'), error: $('pine-error'), result: $('pine-result'),
+      sweepGrid: $('pine-sweep-grid'), sweepBtn: $('pine-sweep-btn'),
+      sweepStatus: $('pine-sweep-status'), sweepResult: $('pine-sweep-result'),
+    },
+  });
+  window.rhPineStudio = pine;
+  $('pine-btn').addEventListener('click', () => { pine.open(); });
+  $('pine-close').addEventListener('click', () => { pine.close(); });
+  $('pine-new').addEventListener('click', () => { pine.newScript(); });
+  $('pine-save').addEventListener('click', () => { pine.save(); });
+  $('pine-save-test').addEventListener('click', () => { pine.saveAndTest(); });
+  $('pine-run').addEventListener('click', () => { pine.run(); });
+  $('pine-sweep-btn').addEventListener('click', () => { pine.runSweep(); });
+  $('pine-files').addEventListener('click', (ev) => { pine.handleFileClick(ev); });
+  $('pine-sweep-result').addEventListener('click', (ev) => { pine.handleSweepClick(ev); });
+  $('pine-dialog').addEventListener('cancel', (ev) => {
+    if (!pine.confirmClose()) ev.preventDefault();
+  });
+} catch (e) {
+  console.warn('[pine-studio] init', e);
 }
 </script>
 </body>

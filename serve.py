@@ -8,6 +8,9 @@ Chart-Einstellungen und Analysen Browser-Refresh, Colab-Runtime-Neustarts und
 Gerätewechsel überleben.
 
 Endpoints:
+  GET  /api/pine/files      Pine-Skripte unter pine/ listen (Token/Cookie-Auth)
+  GET  /api/pine/file       Pine-Skript lesen (?name=slug)
+  POST /api/pine/file       Pine-Skript speichern (auch PUT; Slug, max. 256 KiB)
   GET  /api/state/<id>      Workspace-State lesen (fällt auf alte annotations/ zurück)
   POST /api/state/<id>      Workspace-State schreiben
   GET  /api/drawings/<id>   Legacy: nur drawings lesen
@@ -39,6 +42,7 @@ import agent_config
 import agent_context
 import data_service
 import focus_marks
+import pine_files
 import pine_loop
 import pine_sweep
 import screener
@@ -896,6 +900,46 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 "ok": True, "datasetId": dataset,
                 "marks": load_state(dataset).get("focusMarks") or [],
             })
+        if path == "/api/pine/files":
+            if not self._require_agent_auth():
+                return
+            try:
+                files = pine_files.list_files(BASE)
+                AGENT.log_entry(
+                    "pine", command={"cmd": "pine.files.list"},
+                    result={"ok": True, "count": len(files)},
+                )
+                return self._json(200, {"ok": True, "files": files})
+            except pine_files.PineFileError as e:
+                AGENT.log_entry(
+                    "pine", command={"cmd": "pine.files.list"},
+                    result={"ok": False, "error": {"code": e.code, "message": e.message}},
+                )
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/pine/file":
+            if not self._require_agent_auth():
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            raw_name = (qs.get("name") or [""])[0][:120]
+            try:
+                res = pine_files.read_file(BASE, raw_name)
+                AGENT.log_entry(
+                    "pine",
+                    command={"cmd": "pine.file.read", "name": res["name"]},
+                    result={"ok": True, "bytes": res["size"]},
+                )
+                return self._json(200, res)
+            except pine_files.PineFileError as e:
+                AGENT.log_entry(
+                    "pine",
+                    command={"cmd": "pine.file.read", "name": raw_name},
+                    result={"ok": False, "error": {"code": e.code, "message": e.message}},
+                )
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$.name"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
         if path == "/api/chat/config":
             if not self._require_agent_auth():
                 return
@@ -1033,6 +1077,60 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, load_state(ident).get("drawings") or {"version": 3, "drawings": []})
         return super().do_GET()
 
+    def _handle_pine_file_save(self):
+        if not self._require_agent_auth():
+            return
+        if AGENT.is_read_only():
+            AGENT.log_entry(
+                "pine", command={"cmd": "pine.file.save"},
+                result={"ok": False, "error": {"code": "READ_ONLY",
+                                                "message": "Speichern ist im Read-only-Modus nicht erlaubt"}},
+            )
+            return self._json(403, agent_bridge.error_payload(
+                "READ_ONLY", "Speichern ist im Read-only-Modus nicht erlaubt", "$"
+            ))
+        data = None
+        try:
+            data = self._read_json()
+            if not isinstance(data, dict):
+                raise ValueError("expected a JSON object")
+            name = data.get("name")
+            source = data.get("source")
+            res = pine_files.save_file(BASE, name, source)
+            AGENT.log_entry(
+                "pine",
+                command={"cmd": "pine.file.save", "name": res["name"]},
+                result={"ok": True, "bytes": res["size"], "created": res["created"]},
+            )
+            return self._json(200, res)
+        except pine_files.PineFileError as e:
+            AGENT.log_entry(
+                "pine",
+                command={"cmd": "pine.file.save", "name": data.get("name") if isinstance(data, dict) else None},
+                result={"ok": False, "error": {"code": e.code, "message": e.message}},
+            )
+            return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+        except OverflowError as e:
+            AGENT.log_entry(
+                "pine", command={"cmd": "pine.file.save"},
+                result={"ok": False, "error": {"code": "TOO_LARGE", "message": str(e)}},
+            )
+            return self._json(413, agent_bridge.error_payload("TOO_LARGE", str(e), "$"))
+        except ValueError as e:
+            AGENT.log_entry(
+                "pine", command={"cmd": "pine.file.save"},
+                result={"ok": False, "error": {"code": "VALIDATION", "message": str(e)}},
+            )
+            return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+        except Exception as e:
+            return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+
+    def do_PUT(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/pine/file":
+            return self._handle_pine_file_save()
+        return self._json(404, agent_bridge.error_payload("NOT_FOUND", "unknown endpoint", "$"))
+
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/api/agent/register":
@@ -1082,6 +1180,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
             except Exception as e:
                 return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/pine/file":
+            return self._handle_pine_file_save()
         if path == "/api/agent/pine":
             if not self._require_agent_auth():
                 return
