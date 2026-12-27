@@ -5,6 +5,7 @@
 ## 2026-12-27
 
 - **Creation** A15 (Agenten-Chat leeren / alles löschen: Verlauf + gespeicherte History + OpenCode-Session + chatbezogene Bild-/Kontextartefakte entfernen, laufende Anfragen verwerfen, Bestätigungsdialog, Aktionslog optional, Chart-Zustand/Secrets unberührt; `freigabe: false`).
+- **Update** A12 (Agentenmodus-Rechtegrenzen) umgesetzt: neues Profil `chart-analyst`, `agent_policy.py`-Allowlist für Pfade/Secrets/Shell/Tool-Events, Code-Edit-Ablehnung mit Audit-Log, UI-Labels „Chart lesen/Chart anpassen/Pine ausführen“; Tests `tests/test_agent_permissions.py`, `tests/` 78 passed, 1 skipped; Aufgabe `zur Abnahme`.
 - **Update** A14 (Screenshot-Anhang & Live-Fokusbild) umgesetzt: `--file`-Bildanhang im OpenCode-Adapter, Attachment-Event/Vorschau in Chat/Pop-out, Vollbild-Fallback bei Crop-Fehler, Prompt-Hinweis ohne Bild; Tests grün; Aufgabe `zur Abnahme`.
 - **Update** A13 (Fokus-Referenzen & Kontextqualität) umgesetzt: `#N` nur für Fokus-Markierungen, Zeichnungen als `Z1…` mit lesbaren Typen, Schutz-Hinweis bei fehlender Markierung, `focusBars`-Default 500, UTC-ISO-Zeiten in JSON/Markdown; Tests grün; Aufgabe `zur Abnahme`.
 - **Update** Projektleitung hat A12–A14 freigegeben (`freigabe: true`, Entscheidungslog); Umsetzung durch Worker-Session.

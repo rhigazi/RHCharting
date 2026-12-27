@@ -2,8 +2,8 @@
 type: Task
 title: "A12: Agentenmodus-Rechtegrenzen (kein Software-Code, Chart/Pine erlaubt)"
 description: Harte Berechtigungsgrenze für den Agenten im Chart-Dialog: Software-Code und generischer Shell-/Dateizugriff verboten; erlaubt sind Chart-Ausschnitte, Pine schreiben/ausführen und gescopte Chart-Anpassungen.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
@@ -60,4 +60,26 @@ Chart-Anpassungen vornehmen und Änderungsvorschläge als Text liefern.
 
 # Ergebnisse
 
-*Noch keine.*
+- Neu: `agent_policy.py` (fail-closed Server-Allowlist: erlaubte Aktionen, Schreib-/Lesepfade
+  nur `pine/`, `results/`, `state/`, `.rhcharting/state/`; Software-Code-Pfade und
+  Secrets/.env/Token-Dateien gesperrt; Shell nur `python3 tools/chartctl.py …` ohne
+  Metazeichen; Tool-Event-Klassifizierung).
+- Neu: `.opencode/agents/chart-analyst.md` (eigenes Agentenprofil mit Deny-Basis, erlaubten
+  `pine/`/`results/`/Chart-State-Pfaden, gescoptem chartctl-Shell und expliziten Code-/Secret-
+  Sperren; Prompt-Regel: Code-Änderungen nur als Textvorschlag). `OpenCodeCliAdapter` nutzt
+  dieses Profil standardmäßig (`--agent chart-analyst`).
+- `agent_chat.py`: Server-Guard prüft jedes Tool-Event (`edit`/`write`/`read`/`bash`/`glob` …)
+  gegen die Allowlist, lehnt Code-Edits an `serve.py`/`site/*` mit Permission-Event ab und
+  protokolliert alle Chat-/Tool-/Permission-Aktionen ins Audit-Log
+  (`.rhcharting/agent_log.jsonl`). `permissions.code` u. ä. werden abgelehnt; `info()` liefert
+  `agentMode: chart-only`, erlaubte Aktionen und Labels.
+- UI (`site/index.html`, `site/chat.html`): Berechtigungen klar benannt „Chart lesen“,
+  „Chart anpassen“, „Pine ausführen“; Hinweis „nur Chart/Pine – kein Software-Code“; keine
+  Option „Code ändern“.
+- Tests: neu `tests/test_agent_permissions.py` (Profil, Pfad-/Secret-/Shell-Allowlist,
+  Chat-Guard mit Code-Edit-Ablehnung, erlaubter Chart-Aktion, Audit-Log, UI-Labels).
+  `python3 -m pytest tests/ -q` → 78 passed, 1 skipped.
+- Live-Check: `serve.py` neu gestartet (Port 8765), aktiver Chart-Tab per Polling wieder
+  verbunden; `/api/agent/context?dataset=alpaca-stock_dia_15m&focus=true` liefert aktiven
+  Fokus-Kontext, sichtbaren Bereich (ISO) und Screenshot; `/api/chat/config` meldet
+  `agentMode=chart-only`. Kein Chart-Tab geschlossen.

@@ -48,10 +48,11 @@
   </header>
   <div class="chat-perms">
     <span>Berechtigungen</span>
-    <label><input type="checkbox" id="chat-perm-read" checked> lesen</label>
-    <label><input type="checkbox" id="chat-perm-write"> schreiben</label>
-    <label><input type="checkbox" id="chat-perm-execute"> ausführen</label>
+    <label title="Chart-Kontext, Fokus-Markierungen und Screenshot lesen"><input type="checkbox" id="chat-perm-read" checked> Chart lesen</label>
+    <label title="Chart-Anpassungen wie Zeichnungen, Indikatoren und Fokus-Markierungen (kein Software-Code)"><input type="checkbox" id="chat-perm-write"> Chart anpassen</label>
+    <label title="Pine-Skripte schreiben/ausführen und Parameter-Sweeps starten"><input type="checkbox" id="chat-perm-execute"> Pine ausführen</label>
     <label title="Nur die gesetzten Fokus-Markierungen und den markierten Ausschnitt senden"><input type="checkbox" id="chat-focus" checked> nur Fokus</label>
+    <span class="muted" title="Agentenmodus: Software-Code und Secrets bleiben gesperrt">nur Chart/Pine – kein Software-Code</span>
     <span id="chat-status" class="muted">Bereit</span>
   </div>
   <div id="chat-log" class="chat-log" aria-live="polite"></div>
@@ -59,7 +60,7 @@
     <textarea id="chat-input" rows="2" maxlength="8000" placeholder="Frage zum Chart … (Enter sendet, Shift+Enter neue Zeile)"></textarea>
     <button type="submit" class="btn" id="chat-send">Senden</button>
   </form>
-  <p class="note" id="chat-context-note">Teilt Session und Verlauf mit dem Chart-Dialog. Der Kontext kommt vom aktiven Chart-Tab; Tokens/Secrets bleiben außerhalb des Clients. Antworten können je nach Frage einige Sekunden dauern – Fortschritt und Laufzeit werden angezeigt.</p>
+  <p class="note" id="chat-context-note">Teilt Session und Verlauf mit dem Chart-Dialog. Der Kontext kommt vom aktiven Chart-Tab; Tokens/Secrets bleiben außerhalb des Clients. Agentenmodus: nur Chart/Pine – Software-Code bleibt gesperrt. Antworten können je nach Frage einige Sekunden dauern – Fortschritt und Laufzeit werden angezeigt.</p>
 </div>
 <script type="module">
 import { createChatPanel } from './agent-chat.mjs';

@@ -25,7 +25,7 @@ tags: [features, steuerung]
 - [Pine-Strategie-Loop](/features/pine-strategie-loop.md) — Pine schreiben, backtesten und Plots/Trades live in den Chart laden · **in Umsetzung** · Priorität **hoch**
   - Aufgaben: [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md)
 - [Eingebetteter Agent-Dialog](/features/agent-chat-dialog.md) — Chat-Panel mit persistenter Session, Kontext und Berechtigungen · **in Umsetzung** · Priorität **mittel**
-  - Aufgaben: [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md)
+  - Aufgaben: [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md), [A12: Agentenmodus-Rechtegrenzen (kein Software-Code, Chart/Pine erlaubt)](/aufgaben/a12-agentenmodus-rechte.md)
 - [Agent-Aktionslog und Undo](/features/agent-aktionslog.md) — sichtbare Historie, Undo und Bestätigungen für Agent-Aktionen · **in Umsetzung** · Priorität **mittel**
   - Aufgaben: [A5: Agent-Aktionslog, Undo und Bestätigungen](/aufgaben/a5-agent-aktionslog.md)
 - [KI-Kontext & Chart-Analyse](/features/ki-kontext-analyse.md) — kompakter Chart-Kontext als Grundlage für Analyse und Dialog · **in Umsetzung** · Priorität **hoch**

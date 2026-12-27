@@ -21,6 +21,8 @@ import time
 import uuid
 from datetime import datetime, timezone
 
+import agent_policy
+
 SESSION_RE = re.compile(r"^ses_[A-Za-z0-9]{6,80}$")
 MAX_MESSAGE_CHARS = 8000
 MAX_PROMPT_CHARS = 48000
@@ -59,6 +61,13 @@ def normalize_permissions(raw):
         return dict(DEFAULT_PERMISSIONS)
     if not isinstance(raw, dict):
         raise ChatError("VALIDATION", "permissions muss ein JSON-Objekt sein", 400)
+    for forbidden in ("code", "codeWrite", "code_write", "software", "filesystem"):
+        if raw.get(forbidden):
+            raise ChatError(
+                "VALIDATION",
+                f"permissions.{forbidden} ist im Agentenmodus nicht erlaubt (nur Chart/Pine)",
+                400,
+            )
     out = dict(DEFAULT_PERMISSIONS)
     for key in ("read", "write", "execute"):
         if key in raw:
@@ -256,10 +265,17 @@ def build_prompt(message, context=None, permissions=None, screenshot_path=None):
         "Frage/Auftrag des Nutzers:",
         message.strip(),
         "",
+        "Agentenmodus (Chart-Dialog): ausschließlich Chart- und Pine-Aktionen erlaubt.",
+        "Software-Code (serve.py, site/*, tools/*, app/*, tests/, Doku) darf niemals geändert oder "
+        "gelesen werden; bei Code-Änderungswunsch nur einen Vorschlag als Text liefern.",
+        "Schreibpfade nur pine/, results/ und Chart-State; Secrets/.env/Token-Dateien sind gesperrt.",
+        "Erlaubte Aktionen: Chart-Kontext/Fokus, Pine-Loop/Sweep, Screener/Fokus-Markierungen "
+        "und gescopte rh.*/chartctl-Chart-Befehle.",
+        "",
         "Berechtigungen (vom Menschen im Chart-Dialog gesetzt):",
-        f"- lesen: {'ja' if permissions['read'] else 'nein'}",
-        f"- schreiben: {'ja' if permissions['write'] else 'nein'}",
-        f"- ausführen: {'ja' if permissions['execute'] else 'nein'}",
+        f"- lesen: {'ja' if permissions['read'] else 'nein'} (Chart lesen)",
+        f"- schreiben: {'ja' if permissions['write'] else 'nein'} (Chart anpassen)",
+        f"- ausführen: {'ja' if permissions['execute'] else 'nein'} (Pine ausführen)",
     ]
     if not permissions["write"] or not permissions["execute"]:
         lines.append(
@@ -357,7 +373,7 @@ class OpenCodeCliAdapter:
         self.executable = executable or os.environ.get("RH_CHAT_OPENCODE_BIN", "opencode")
         self.timeout = float(timeout)
         self.model = model or os.environ.get("RH_CHAT_MODEL") or None
-        self.agent = agent or os.environ.get("RH_CHAT_AGENT") or None
+        self.agent = agent or os.environ.get("RH_CHAT_AGENT") or "chart-analyst"
         self._supports_images = supports_images
         if self._supports_images is None and os.environ.get("RH_CHAT_IMAGES") in ("0", "false", "no"):
             self._supports_images = False
@@ -511,7 +527,8 @@ class MockChatAdapter:
 class ChatService:
     """Persistente Session, Job-Queue, Streaming-Events und Verlauf."""
 
-    def __init__(self, base_dir=".", adapter=None, context_provider=None, history_path=None):
+    def __init__(self, base_dir=".", adapter=None, context_provider=None, history_path=None,
+                 audit_path=None):
         self.base_dir = base_dir
         self.adapter = adapter or OpenCodeCliAdapter(base_dir)
         self.context_provider = context_provider
@@ -522,8 +539,24 @@ class ChatService:
         self._permissions = dict(DEFAULT_PERMISSIONS)
         self.history_path = history_path or os.path.join(base_dir, ".rhcharting", "chat_history.json")
         self.session_path = os.path.join(os.path.dirname(self.history_path), "chat_session.json")
+        self.audit_path = audit_path or os.path.join(
+            os.path.dirname(self.history_path), "agent_log.jsonl",
+        )
+        self._audit_lock = threading.Lock()
         self._history = []
         self._load()
+
+    def _audit(self, event, **fields):
+        entry = {"at": _now_iso(), "event": event, **fields}
+        try:
+            os.makedirs(os.path.dirname(self.audit_path), exist_ok=True)
+            line = json.dumps(entry, ensure_ascii=False, default=str)
+            with self._audit_lock:
+                with open(self.audit_path, "a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+        except OSError:
+            pass
+        return entry
 
     # -- Persistenz -----------------------------------------------------------
 
@@ -587,6 +620,13 @@ class ChatService:
                 "adapter": getattr(self.adapter, "name", self.adapter.__class__.__name__),
                 "sessionId": self._session_id,
                 "permissions": dict(self._permissions),
+                "agentMode": agent_policy.AGENT_MODE,
+                "allowedActions": list(agent_policy.ALLOWED_ACTIONS),
+                "permissionLabels": {
+                    "read": "Chart lesen",
+                    "write": "Chart anpassen",
+                    "execute": "Pine ausführen",
+                },
                 "historyPath": "chat_history.json",
             }
 
@@ -625,6 +665,8 @@ class ChatService:
         if not isinstance(focus, bool):
             raise ChatError("VALIDATION", "focus muss true/false sein", 400)
         perms = normalize_permissions(permissions if permissions is not None else self._permissions)
+        self._audit("chat.message", dataset=dataset, focus=bool(focus), permissions=perms,
+                    messageLength=len(message))
         with self._lock:
             self._permissions = perms
             self._save_state()
@@ -703,6 +745,10 @@ class ChatService:
                     job_ref["attachment"] = attachment if attachment.get("sent") else None
             self._emit(job_id, {"type": "status", "sessionId": self._session_id,
                                 "text": "Agent arbeitet … (erste Antwort kann einige Sekunden dauern)"})
+            self._audit("chat.attachment", dataset=dataset, sent=bool(attachment.get("sent")),
+                        status=attachment.get("status"), kind=attachment.get("kind"),
+                        width=attachment.get("width"), height=attachment.get("height"),
+                        reason=attachment.get("reason"))
             if attachment.get("sent"):
                 self._emit(job_id, {"type": "attachment", "sessionId": self._session_id,
                                     "attachment": public_attachment})
@@ -728,15 +774,40 @@ class ChatService:
                         final_text.append(ev.get("text") or "")
                         self._emit(job_id, ev)
                     elif ev["type"] == "tool":
+                        decision = agent_policy.classify_tool_event(ev, self.base_dir)
+                        self._audit(
+                            "chat.tool", tool=ev.get("name"), toolStatus=ev.get("status"),
+                            allowed=decision["allowed"], action=decision.get("action"),
+                            resource=decision.get("resource"), code=decision.get("code"),
+                            reason=decision.get("reason"),
+                        )
+                        if not decision["allowed"]:
+                            status = "permission_required"
+                            msg = decision.get("reason") or "Aktion im Agentenmodus nicht erlaubt"
+                            self._append_history({"role": "permission", "message": msg,
+                                                  "decision": "denied"})
+                            self._emit(job_id, {
+                                "type": "permission", "sessionId": self._session_id,
+                                "permission": {
+                                    "action": decision.get("action") or "tool",
+                                    "message": msg, "decision": "denied",
+                                    "code": decision.get("code"),
+                                },
+                                "message": msg,
+                            })
+                            continue
                         self._append_history({"role": "tool", "name": ev.get("name"),
                                               "status": ev.get("status")})
                         self._emit(job_id, ev)
                     elif ev["type"] == "permission":
                         status = "permission_required"
+                        perm_msg = ev.get("message") or (ev.get("permission") or {}).get("message")
+                        perm_decision = (ev.get("permission") or {}).get("decision", "required")
+                        self._audit("chat.permission", message=perm_msg, decision=perm_decision)
                         self._append_history({
                             "role": "permission",
-                            "message": ev.get("message") or (ev.get("permission") or {}).get("message"),
-                            "decision": (ev.get("permission") or {}).get("decision", "required"),
+                            "message": perm_msg,
+                            "decision": perm_decision,
                         })
                         self._emit(job_id, ev)
                     elif ev["type"] == "error":
@@ -761,9 +832,11 @@ class ChatService:
             text = "".join(final_text)
             if text:
                 self._append_history({"role": "assistant", "text": text, "status": status})
+            self._audit("chat.done", status=status, textLength=len(text))
         except Exception as exc:  # Adapter-/unerwarteter Fehler -> sichtbares Event
             status = "error"
             message_text = str(exc) or exc.__class__.__name__
+            self._audit("chat.error", code="CHAT_ERROR", message=message_text[:240])
             self._append_history({"role": "error", "message": message_text[:800], "code": "CHAT_ERROR"})
             self._emit(job_id, {"type": "error", "code": "CHAT_ERROR", "message": message_text[:800]})
         finally:
