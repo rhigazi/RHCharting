@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Projektleitung gibt A20 (KI-Konfiguration) und A21 (ACP/acpx-Agenten) frei
+
+- **Aufgabe:** [A20: KI-Konfiguration im UI – Provider, Modell und lokale KI einstellen](/aufgaben/a20-ki-konfiguration-ui.md)
+- **Kontext:** Es fehlte ein Konfigurationsdialog für andere KI-Modelle/Provider (OpenAI/Codex-Modelle, lokale OpenAI-kompatible KI). Für weitere Coding-Agenten (pi Coding Agent, Claude Code, Codex CLI) soll der in der A4-Diskussion vorgesehene ACP-Weg über `acpx` genutzt werden (`acpx` derzeit nicht installiert, Node v22.23.5 vorhanden).
+- **Entscheidung:** A20 und A21 sind freigegeben (`freigabe: true`); A20 baut den KI-Dialog mit sicherem Secret-Speicher und Verbindungstest, A21 den `AcpxAdapter` für beliebige ACP-fähige Coding-Agenten mit serverseitigem A12-Tool-/Permission-Guard. `OpenCodeCliAdapter` bleibt Standard; `acpx` wird als gepinnte Abhängigkeit eingebunden.
+- **Begründung:** Ausdrücklicher Freigabe-Auftrag der Projektleitung im Chat („freigegeben“).
+- **Auswirkung:** `wissen/aufgaben/a20-ki-konfiguration-ui.md` und `a21-weitere-agent-clis.md` auf `freigabe: true`, Aufgabenindex „Freigabe: ja“, Tagesplan-Schritte 20/21 startbar.
+
 ## 2026-12-27: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps
 
 - **Aufgabe:** [A19: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps, Daten per Tools abrufen](/aufgaben/a19-tool-first-kontext.md)
