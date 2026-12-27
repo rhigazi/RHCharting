@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 from bundle_io import write_dataset as write_bundle_dataset
 import agent_bridge
 import agent_chat
+import agent_config
 import agent_context
 import data_service
 import focus_marks
@@ -899,6 +900,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if not self._require_agent_auth():
                 return
             return self._json(200, CHAT.info())
+        if path == "/api/chat/providers":
+            if not self._require_agent_auth():
+                return
+            try:
+                return self._json(200, CHAT.providers_payload())
+            except agent_config.ConfigError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except agent_chat.ChatError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
         if path == "/api/chat/history":
             if not self._require_agent_auth():
                 return
@@ -1253,6 +1265,61 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(200, info)
             except agent_chat.ChatError as e:
                 return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/chat/config":
+            if not self._require_agent_auth():
+                return
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                info = CHAT.save_config(data)
+                return self._json(200, info)
+            except agent_config.ConfigError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except agent_chat.ChatError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/chat/config/test":
+            if not self._require_agent_auth():
+                return
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                result = CHAT.test_config(data)
+                return self._json(200, result)
+            except agent_config.ConfigError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except agent_chat.ChatError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/chat/cancel":
+            if not self._require_agent_auth():
+                return
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                result = CHAT.cancel_job(data.get("jobId"))
+                return self._json(200, result)
+            except agent_chat.ChatError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
             except ValueError as e:
                 return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
             except Exception as e:

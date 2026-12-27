@@ -2,8 +2,8 @@
 type: Task
 title: "A21: Weitere Coding-Agenten (pi, Claude Code, Codex) über ACP/acpx als gekapselte Adapter mit A12-Rechtegrenzen"
 description: "Beliebige ACP-fähige Coding-Agenten wie pi Coding Agent, Claude Code oder Codex CLI über das ACP-Paket acpx einheitlich anbinden: AcpxAdapter hinter dem AgentAdapter-Vertrag, normalisierte Events für Server-Guard/Allowlist (A12), Konfiguration/Auswahl im KI-Dialog (A20), Timeout/Abbruch/Bild/Session/Clear kompatibel."
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
@@ -101,4 +101,20 @@ Fokus-Kontext) müssen weiter funktionieren oder klar dokumentiert degradiert se
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-27 umgesetzt:** `acpx` `0.27.4` als npm-Abhängigkeit gepinnt (`package.json`/
+  `package-lock.json`, Node ≥ 22.13), Startweg `npm install`; `AcpxAdapter` in `agent_chat.py`
+  und Node-Bridge `acpx_bridge.mjs` (nutzt `acpx/runtime`, persistente ACP-Sessions, Streaming,
+  Timeout/Abbruch über Prozessgruppe, `delete_session`, Bildanhang optional/transparent).
+- Serverseitiger A12-Permission-Guard: `acpx_policy.py` ruft `agent_policy.classify_acp_tool_call`
+  für ACP-ToolCalls/Permission-Requests (Allowlist: Chart/Pine, `python3 tools/chartctl.py …`
+  ohne Metazeichen, Schreibpfade `pine/`/`results/`/State; Code/Secrets/generische Shell/Tools
+  gesperrt; Dialog-Berechtigungen beachtet); Bridge startet Agenten mit reduzierter Umgebung
+  (`agentProcessEnvAllow`, keine Server-Secrets) und deny-all-Grundmodus. Tool-/Permission-
+  Aktionen werden auditiert; Secrets bleiben in Audit/Antworten/Logs außen vor.
+- KI-Dialog aus A20 bietet Adapter-/Agent-Auswahl (pi Coding Agent, Claude Code, Codex CLI,
+  weiterer ACP-Befehl) inkl. CLI-Pfad, Modell/Provider/API-Key, Bildschalter und Healthmeldungen
+  („acpx nicht installiert“, „Claude Code nicht gefunden“); Verbindungstest meldet Status ohne
+  Serverblockade.
+- Tests: `tests/test_acpx_adapter.py` (Fake-ACP-Bridge-Streaming, Session-Persistenz, Clear,
+  Permission-Ablehnung mit Audit, Timeout/Abbruch-Prozessgruppe, Healthcheck, Policy-Skript);
+  `tests/` grün; README um Voraussetzungen/Fähigkeiten/Grenzen je ACP-Agent ergänzt.

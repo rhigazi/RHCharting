@@ -23,6 +23,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
+import agent_config
 import agent_policy
 
 SESSION_RE = re.compile(r"^ses_[A-Za-z0-9]{6,80}$")
@@ -30,8 +31,9 @@ MAX_MESSAGE_CHARS = 8000
 MAX_PROMPT_CHARS = 48000
 MAX_HISTORY = 300
 DEFAULT_PERMISSIONS = {"read": True, "write": False, "execute": False}
-DEFAULT_CHAT_TIMEOUT = 600.0
-CHAT_TIMEOUT_ENV = "RH_CHAT_TIMEOUT"
+DEFAULT_CHAT_TIMEOUT = agent_config.DEFAULT_CHAT_TIMEOUT
+CHAT_TIMEOUT_ENV = agent_config.CHAT_TIMEOUT_ENV
+ACPX_SESSION_PREFIX = "ses_acpx"
 CHAT_TERM_GRACE = 2.0
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 TEXT_ONLY_MODEL_PATTERNS = (
@@ -334,6 +336,9 @@ def build_prompt(message, context=None, permissions=None, screenshot_path=None):
         "Fokus-Markierungen #N (Zeitgrenzen, Preisbereich, Bar-Anzahl) sind der Einstiegspunkt für gezielte Abfragen. "
         "Lesender Datenzugriff auf alle Chart-/Analyse-Daten und Ergebnisse ist über chartctl erlaubt; "
         "Software-Code, Secrets und generischer Shell bleiben gesperrt.",
+        "Effiziente Sweeps: Parameter-Grids bündeln (ein Sweep-Aufruf mit mehreren Varianten) statt vieler "
+        "Einzel-Sweeps mit gleichem Namen; vorhandene Ergebnisse/Sweeps zuerst prüfen und identische Läufe "
+        "nicht wiederholen.",
     ])
     focus = context.get("focus")
     if isinstance(focus, dict) and focus.get("requested"):
@@ -477,9 +482,11 @@ class OpenCodeCliAdapter:
     """Persistente Sessions über `opencode run --format json` (gekapselter Adapter)."""
 
     name = "opencode-cli"
+    accepts_cancel_event = True
 
     def __init__(self, base_dir=".", executable=None, timeout=None, model=None, agent=None,
-                 supports_images=None, delete_timeout=20.0):
+                 supports_images=None, delete_timeout=20.0, extra_env=None,
+                 standalone=False, provider=None):
         self.base_dir = base_dir
         self.executable = executable or os.environ.get("RH_CHAT_OPENCODE_BIN", "opencode")
         if timeout is None:
@@ -491,9 +498,15 @@ class OpenCodeCliAdapter:
         self.delete_timeout = float(delete_timeout)
         self.model = model or os.environ.get("RH_CHAT_MODEL") or None
         self.agent = agent or os.environ.get("RH_CHAT_AGENT") or "chart-analyst"
+        self.provider = provider or (self.model.split("/", 1)[0] if self.model and "/" in self.model else None)
+        self.extra_env = {str(k): str(v) for k, v in (extra_env or {}).items()}
+        self.standalone = bool(standalone)
         self._supports_images = supports_images
         if self._supports_images is None and os.environ.get("RH_CHAT_IMAGES") in ("0", "false", "no"):
             self._supports_images = False
+
+    def _env(self):
+        return {**os.environ, **self.extra_env} if self.extra_env else None
 
     def image_support(self):
         if self._supports_images is not None:
@@ -514,6 +527,7 @@ class OpenCodeCliAdapter:
             proc = subprocess.run(
                 cmd, cwd=self.base_dir, capture_output=True, text=True,
                 stdin=subprocess.DEVNULL, timeout=self.delete_timeout,
+                env=self._env(),
             )
         except subprocess.TimeoutExpired:
             return {"ok": False, "message": "Zeitüberschreitung beim Löschen der Agent-Session"}
@@ -553,7 +567,10 @@ class OpenCodeCliAdapter:
                     "message": f"Bildanhang nicht möglich: {reason or 'Modell ohne Bildunterstützung'}",
                 }
                 attachments = []
+        cancel_event = request.get("cancelEvent")
         cmd = [self.executable, "run", "--format", "json"]
+        if self.standalone:
+            cmd.append("--standalone")
         if session_id:
             cmd.extend(["--session", session_id])
         if permissions.get("write") or permissions.get("execute"):
@@ -571,7 +588,8 @@ class OpenCodeCliAdapter:
         try:
             proc = subprocess.Popen(
                 cmd, cwd=self.base_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                stdin=subprocess.DEVNULL, text=True, bufsize=1, **popen_kwargs,
+                stdin=subprocess.DEVNULL, text=True, bufsize=1, env=self._env(),
+                **popen_kwargs,
             )
         except OSError as exc:
             yield {"type": "error", "code": "ADAPTER_UNAVAILABLE", "message": f"OpenCode-CLI nicht startbar: {exc}"}
@@ -579,6 +597,7 @@ class OpenCodeCliAdapter:
         deadline = time.time() + self.timeout
         emitted_error = False
         timed_out = False
+        cancelled = False
         rc = None
         session_seen = None
         lines = queue.Queue()
@@ -596,6 +615,12 @@ class OpenCodeCliAdapter:
         reader.start()
         try:
             while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelled = True
+                    _terminate_process_group(proc)
+                    emitted_error = True
+                    yield {"type": "error", "code": "CANCELLED", "message": "Vom Nutzer abgebrochen"}
+                    break
                 remaining = deadline - time.time()
                 if remaining <= 0:
                     timed_out = True
@@ -632,7 +657,7 @@ class OpenCodeCliAdapter:
                     if event.get("type") == "error":
                         emitted_error = True
                     yield event
-            if not timed_out:
+            if not timed_out and not cancelled:
                 try:
                     rc = proc.wait(timeout=2)
                 except Exception:
@@ -656,6 +681,366 @@ class OpenCodeCliAdapter:
                     yield {
                         "type": "error", "code": "ADAPTER_ERROR",
                         "message": _brief(stderr or f"OpenCode-CLI endete mit Code {rc}", 800),
+                    }
+        finally:
+            _terminate_process_group(proc)
+            try:
+                reader.join(timeout=1.0)
+            except Exception:
+                pass
+            try:
+                proc.stdout.close()
+            except Exception:
+                pass
+            try:
+                proc.stderr.close()
+            except Exception:
+                pass
+
+
+def _redact_secrets(text, secrets):
+    value = str(text or "")
+    for secret in secrets or []:
+        if isinstance(secret, str) and secret:
+            value = value.replace(secret, "***")
+    return value
+
+
+def _acp_update_text(content):
+    if isinstance(content, dict):
+        if content.get("type") == "text" and isinstance(content.get("text"), str):
+            return content["text"]
+        if isinstance(content.get("content"), list):
+            return "".join(_acp_update_text(part) for part in content["content"])
+    if isinstance(content, list):
+        return "".join(_acp_update_text(part) for part in content)
+    return ""
+
+
+def parse_acp_event(obj, permissions=None, base_dir="."):
+    """Normalisiert ACP-/acpx-Bridge-Events zu Chat-Events (ohne sessionId)."""
+    if not isinstance(obj, dict):
+        return []
+    if "jsonrpc" in obj or "method" in obj:
+        method = str(obj.get("method") or "")
+        params = obj.get("params") if isinstance(obj.get("params"), dict) else {}
+        if method == "session/update":
+            update = params.get("update") if isinstance(params.get("update"), dict) else {}
+            kind = str(update.get("sessionUpdate") or "")
+            if kind == "agent_message_chunk":
+                text = _acp_update_text(update.get("content"))
+                return [{"type": "text", "text": text}] if text else []
+            if kind in ("tool_call", "tool_call_update"):
+                return [agent_policy.acp_tool_call_to_event(update)]
+            return []
+        if method == "session/request_permission":
+            tool_call = params.get("toolCall") if isinstance(params.get("toolCall"), dict) else {}
+            decision = agent_policy.classify_acp_tool_call(tool_call, base_dir, permissions=permissions)
+            allowed = bool(decision.get("allowed"))
+            message = "ACP-Berechtigung serverseitig erlaubt" if allowed else (
+                decision.get("reason") or "Aktion im Agentenmodus nicht erlaubt"
+            )
+            call_id = tool_call.get("toolCallId") or tool_call.get("callId")
+            out = {
+                "type": "permission",
+                "permission": {
+                    "action": decision.get("action") or "tool",
+                    "message": message,
+                    "decision": "allowed" if allowed else "denied",
+                    "code": decision.get("code"),
+                    "resource": decision.get("resource"),
+                },
+                "message": message,
+            }
+            if isinstance(call_id, str) and call_id.strip():
+                out["callId"] = call_id.strip()
+            return [out]
+        if method == "session/prompt":
+            return []
+        return []
+    typ = str(obj.get("type") or "")
+    if typ == "text_delta":
+        if obj.get("stream") == "thought":
+            return []
+        text = obj.get("text")
+        return [{"type": "text", "text": text}] if isinstance(text, str) and text else []
+    if typ in ("tool_call", "tool_call_update"):
+        return [agent_policy.acp_tool_call_to_event(obj)]
+    if typ in ("session", "text", "tool", "attachment"):
+        return [obj]
+    if typ == "permission":
+        return [obj]
+    if typ == "error":
+        return [{
+            "type": "error",
+            "code": obj.get("code") or "ACP_ERROR",
+            "message": _brief(str(obj.get("message") or "ACP-Fehler"), 800),
+        }]
+    if typ in ("status", "done"):
+        return []
+    return []
+
+
+class AcpxAdapter:
+    """ACP-Agenten über das npm-Paket `acpx` (A21), mit A12-Permission-Guard."""
+
+    name = "acpx"
+    accepts_cancel_event = True
+
+    def __init__(self, base_dir=".", node_bin=None, bridge_path=None, agent="pi",
+                 cli_path="", model="", base_url="", api_key="", timeout=None,
+                 supports_images=None, state_dir=None, delete_timeout=20.0,
+                 policy_script=None):
+        self.base_dir = base_dir
+        self.node_bin = node_bin or os.environ.get("RH_ACPX_NODE_BIN") or "node"
+        root = os.path.dirname(os.path.abspath(__file__))
+        self.bridge_path = (
+            bridge_path
+            or os.environ.get("RH_ACPX_BRIDGE")
+            or os.path.join(root, "acpx_bridge.mjs")
+        )
+        self.agent = agent or "pi"
+        self.cli_path = cli_path or ""
+        self.model = model or None
+        self.base_url = base_url or ""
+        self.api_key = api_key or ""
+        self.state_dir = state_dir or os.environ.get("RH_ACPX_STATE_DIR") or None
+        self.policy_script = policy_script or os.path.join(root, "acpx_policy.py")
+        self.delete_timeout = float(delete_timeout)
+        if timeout is None:
+            self.timeout = _chat_timeout_from_env()
+        else:
+            self.timeout = float(timeout)
+            if not math.isfinite(self.timeout) or self.timeout <= 0:
+                self.timeout = _chat_timeout_from_env()
+        self._supports_images = supports_images
+
+    def image_support(self):
+        if self._supports_images is True:
+            return True, None
+        if self._supports_images is False:
+            return False, "Bildunterstützung für diesen ACP-Agenten deaktiviert"
+        return False, "Bildunterstützung für ACP-Agenten nicht konfiguriert (im KI-Dialog aktivierbar)"
+
+    def _bridge_request(self, **fields):
+        state_dir = self.state_dir
+        if not state_dir:
+            try:
+                state_dir = os.path.join(
+                    str(agent_config.config_path(self.base_dir).parent), "acpx_state"
+                )
+            except Exception:
+                state_dir = os.path.join(
+                    os.path.expanduser("~"), ".config", "rhcharting", "acpx_state"
+                )
+        payload = {
+            "baseDir": self.base_dir,
+            "agent": self.agent,
+            "cliPath": self.cli_path,
+            "model": self.model or "",
+            "baseUrl": self.base_url or "",
+            "apiKey": self.api_key or "",
+            "stateDir": state_dir,
+            "policyScript": self.policy_script,
+        }
+        payload.update(fields)
+        return payload
+
+    def _run_bridge(self, payload, timeout):
+        cmd = [self.node_bin, self.bridge_path]
+        popen_kwargs = {}
+        if os.name == "posix":
+            popen_kwargs["start_new_session"] = True
+        proc = subprocess.Popen(
+            cmd, cwd=self.base_dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, bufsize=1, **popen_kwargs,
+        )
+        try:
+            proc.stdin.write(json.dumps(payload, ensure_ascii=False))
+            proc.stdin.close()
+        except Exception:
+            pass
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _terminate_process_group(proc)
+            try:
+                out, err = proc.communicate(timeout=1)
+            except Exception:
+                out, err = "", ""
+        return proc.returncode, out or "", err or "", proc
+
+    def delete_session(self, session_id):
+        if not isinstance(session_id, str) or not SESSION_RE.match(session_id):
+            return {"ok": False, "message": "Ungültige Session-ID"}
+        payload = self._bridge_request(op="delete", sessionId=session_id)
+        try:
+            rc, out, err, _proc = self._run_bridge(payload, self.delete_timeout)
+        except OSError as exc:
+            return {"ok": False, "message": f"acpx-Bridge nicht startbar: {_redact_secrets(exc, [self.api_key])}"}
+        for line in reversed((out or "").splitlines()):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except Exception:
+                continue
+            if isinstance(obj, dict) and "ok" in obj:
+                return {"ok": bool(obj.get("ok")),
+                        "message": _brief(str(obj.get("message") or ""), 240) or "acpx-Session gelöscht"}
+        detail = _redact_secrets((err or out or "").strip(), [self.api_key])
+        return {"ok": rc == 0,
+                "message": _brief(detail, 240) or f"acpx-Bridge endete mit Code {rc}"}
+
+    def stream(self, request):
+        session_id = request.get("sessionId")
+        if not isinstance(session_id, str) or not SESSION_RE.match(session_id):
+            session_id = ACPX_SESSION_PREFIX + uuid.uuid4().hex[:16]
+        permissions = normalize_permissions(request.get("permissions"))
+        raw_attachments = request.get("attachments") if isinstance(request.get("attachments"), list) else []
+        attachments = []
+        for item in raw_attachments:
+            path = item.get("path") if isinstance(item, dict) else item
+            if not isinstance(path, str) or not path.strip():
+                yield {"type": "error", "code": "ATTACHMENT_MISSING", "message": "Bildanhang ohne gültigen Pfad"}
+                continue
+            abs_path = os.path.abspath(path.strip())
+            if not os.path.isfile(abs_path):
+                yield {"type": "error", "code": "ATTACHMENT_MISSING", "message": f"Bildanhang fehlt: {abs_path}"}
+                continue
+            if os.path.splitext(abs_path)[1].lower() not in IMAGE_EXTENSIONS:
+                yield {"type": "error", "code": "ATTACHMENT_MISSING", "message": f"Kein Bildformat: {abs_path}"}
+                continue
+            attachments.append({"path": abs_path, "mimeType": _image_file_meta(abs_path)["mimeType"]})
+        if attachments:
+            supported, reason = self.image_support()
+            if not supported:
+                yield {
+                    "type": "error", "code": "IMAGE_UNSUPPORTED",
+                    "message": f"Bildanhang nicht möglich: {reason or 'Agent ohne Bildunterstützung'}",
+                }
+                attachments = []
+        payload = self._bridge_request(
+            op="prompt", sessionId=session_id,
+            prompt=request.get("prompt") or "",
+            permissions=permissions,
+            attachments=attachments,
+        )
+        cancel_event = request.get("cancelEvent")
+        cmd = [self.node_bin, self.bridge_path]
+        popen_kwargs = {}
+        if os.name == "posix":
+            popen_kwargs["start_new_session"] = True
+        try:
+            proc = subprocess.Popen(
+                cmd, cwd=self.base_dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, text=True, bufsize=1, **popen_kwargs,
+            )
+        except OSError as exc:
+            yield {
+                "type": "error", "code": "ADAPTER_UNAVAILABLE",
+                "message": f"acpx-Bridge nicht startbar: {_redact_secrets(exc, [self.api_key])}",
+            }
+            return
+        try:
+            proc.stdin.write(json.dumps(payload, ensure_ascii=False))
+            proc.stdin.close()
+        except Exception:
+            pass
+        deadline = time.time() + self.timeout
+        emitted_error = False
+        timed_out = False
+        cancelled = False
+        session_emitted = False
+        lines = queue.Queue()
+
+        def read_stdout():
+            try:
+                for raw_line in proc.stdout:
+                    lines.put(raw_line)
+            except Exception:
+                pass
+            finally:
+                lines.put(None)
+
+        reader = threading.Thread(target=read_stdout, daemon=True)
+        reader.start()
+        try:
+            yield {"type": "session", "sessionId": session_id}
+            session_emitted = True
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelled = True
+                    _terminate_process_group(proc)
+                    emitted_error = True
+                    yield {"type": "error", "code": "CANCELLED", "message": "Vom Nutzer abgebrochen"}
+                    break
+                remaining = deadline - time.time()
+                if remaining <= 0:
+                    timed_out = True
+                    _terminate_process_group(proc)
+                    emitted_error = True
+                    yield {"type": "error", "code": "TIMEOUT", "message": "Zeitüberschreitung der Agent-Antwort"}
+                    break
+                try:
+                    line = lines.get(timeout=min(0.2, remaining))
+                except queue.Empty:
+                    if proc.poll() is not None:
+                        try:
+                            line = lines.get(timeout=0.05)
+                        except queue.Empty:
+                            break
+                    else:
+                        continue
+                if line is None:
+                    break
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except Exception:
+                    continue
+                if isinstance(obj, dict) and obj.get("type") == "session":
+                    sid = obj.get("sessionId")
+                    if isinstance(sid, str) and SESSION_RE.match(sid) and sid != session_id:
+                        session_id = sid
+                        yield {"type": "session", "sessionId": sid}
+                    continue
+                for event in parse_acp_event(obj, permissions=permissions, base_dir=self.base_dir):
+                    ev = dict(event)
+                    if ev.get("type") == "session" and ev.get("sessionId") == session_id and session_emitted:
+                        continue
+                    if ev.get("type") == "error":
+                        emitted_error = True
+                    ev["sessionId"] = session_id
+                    yield ev
+            if not timed_out and not cancelled:
+                try:
+                    proc.wait(timeout=2)
+                except Exception:
+                    pass
+                _terminate_process_group(proc)
+            stderr = ""
+            try:
+                stderr = (proc.stderr.read() or "").strip()
+            except Exception:
+                pass
+            if not emitted_error and proc.returncode not in (0, None):
+                safe_err = _redact_secrets(stderr, [self.api_key])
+                lowered = safe_err.lower()
+                if any(word in lowered for word in ("permission", "denied", "approval", "forbidden")):
+                    yield {
+                        "type": "permission",
+                        "permission": {"action": "tool", "message": _brief(safe_err or "Berechtigung erforderlich"),
+                                       "decision": "required"},
+                        "message": _brief(safe_err or "Berechtigung erforderlich"),
+                    }
+                else:
+                    yield {
+                        "type": "error", "code": "ADAPTER_ERROR",
+                        "message": _brief(safe_err or f"acpx-Bridge endete mit Code {proc.returncode}", 800),
                     }
         finally:
             _terminate_process_group(proc)
@@ -701,14 +1086,24 @@ class ChatService:
     """Persistente Session, Job-Queue, Streaming-Events und Verlauf."""
 
     def __init__(self, base_dir=".", adapter=None, context_provider=None, history_path=None,
-                 audit_path=None, artifact_dir=None):
+                 audit_path=None, artifact_dir=None, config_path=None, adapter_factory=None):
         self.base_dir = base_dir
-        self.adapter = adapter or OpenCodeCliAdapter(base_dir)
+        self.config_store = agent_config.ConfigStore(base_dir, config_path)
+        self.config = self.config_store.load()
+        self._adapter_factory = adapter_factory
+        self._fixed_adapter = adapter is not None and adapter_factory is None
+        if adapter is not None:
+            self.adapter = adapter
+        elif adapter_factory is not None:
+            self.adapter = adapter_factory(self.config)
+        else:
+            self.adapter = self._build_adapter(self.config)
         self.context_provider = context_provider
         self.artifact_dir = artifact_dir
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
         self._jobs = {}
+        self._cancel_events = {}
         self._generation = 0
         self._session_id = None
         self._permissions = dict(DEFAULT_PERMISSIONS)
@@ -720,6 +1115,59 @@ class ChatService:
         self._audit_lock = threading.Lock()
         self._history = []
         self._load()
+
+    def _acpx_state_dir(self):
+        try:
+            base = agent_config.config_path(self.base_dir, self.config_store._explicit_path).parent
+        except agent_config.ConfigError:
+            base = os.path.join(os.path.expanduser("~"), ".config", "rhcharting")
+        return os.path.join(str(base), "acpx_state")
+
+    def _build_adapter(self, config):
+        cfg = config if isinstance(config, dict) else agent_config.default_config()
+        timeout = agent_config.effective_timeout(cfg)
+        adapter_id = cfg.get("adapter") or "opencode"
+        if adapter_id == "acpx":
+            acpx = cfg.get("acpx") if isinstance(cfg.get("acpx"), dict) else {}
+            supports_images = acpx.get("supportsImages")
+            if supports_images is None:
+                supports_images = cfg.get("supportsImages")
+            return AcpxAdapter(
+                self.base_dir,
+                agent=acpx.get("agent") or "pi",
+                cli_path=acpx.get("cliPath") or "",
+                model=acpx.get("model") or "",
+                base_url=acpx.get("baseUrl") or "",
+                api_key=acpx.get("apiKey") or "",
+                timeout=timeout,
+                supports_images=supports_images,
+                state_dir=self._acpx_state_dir(),
+            )
+        local = cfg.get("local") if isinstance(cfg.get("local"), dict) else {}
+        provider = cfg.get("provider") or ""
+        model = cfg.get("model") or None
+        extra_env = {}
+        standalone = False
+        if provider == agent_config.LOCAL_PROVIDER_ID or (
+            isinstance(model, str) and model.startswith(agent_config.LOCAL_PROVIDER_ID + "/")
+        ):
+            provider = agent_config.LOCAL_PROVIDER_ID
+            if local.get("baseUrl") and local.get("model"):
+                provider_file = self.config_store.write_opencode_provider_config(cfg)
+                extra_env["OPENCODE_CONFIG"] = str(provider_file)
+                standalone = True
+                model = f"{agent_config.LOCAL_PROVIDER_ID}/{local.get('model')}"
+            else:
+                model = model or None
+        return OpenCodeCliAdapter(
+            self.base_dir,
+            timeout=timeout,
+            model=model,
+            supports_images=cfg.get("supportsImages"),
+            extra_env=extra_env,
+            standalone=standalone,
+            provider=provider or None,
+        )
 
     def _audit(self, event, **fields):
         entry = {"at": _now_iso(), "event": event, **fields}
@@ -792,9 +1240,17 @@ class ChatService:
 
     def info(self):
         with self._lock:
+            cfg_info = agent_config.adapter_public_info(self.config)
+            supports_images, images_reason = adapter_image_support(self.adapter)
             return {
                 "ok": True,
                 "adapter": getattr(self.adapter, "name", self.adapter.__class__.__name__),
+                "adapterLabel": cfg_info.get("adapterLabel"),
+                "provider": cfg_info.get("provider") or "",
+                "model": getattr(self.adapter, "model", None) or cfg_info.get("model") or "",
+                "agent": cfg_info.get("agent"),
+                "supportsImages": bool(supports_images),
+                "supportsImagesReason": images_reason,
                 "sessionId": self._session_id,
                 "permissions": dict(self._permissions),
                 "agentMode": agent_policy.AGENT_MODE,
@@ -810,7 +1266,91 @@ class ChatService:
                     else None
                 ),
                 "historyPath": "chat_history.json",
+                "config": agent_config.public_config(self.config),
             }
+
+    def providers_payload(self):
+        payload = agent_config.providers_payload(self.config, self.base_dir)
+        actual_adapter = getattr(self.adapter, "name", self.adapter.__class__.__name__)
+        payload["active"]["adapter"] = actual_adapter
+        if isinstance(getattr(self.adapter, "timeout", None), (int, float)):
+            payload["active"]["timeoutSeconds"] = float(self.adapter.timeout)
+        supports_images, images_reason = adapter_image_support(self.adapter)
+        payload["active"]["supportsImages"] = bool(supports_images)
+        payload["active"]["supportsImagesReason"] = images_reason
+        return payload
+
+    def test_config(self, payload):
+        preview = agent_config.merge_config(self.config, payload, self.base_dir)
+        result = agent_config.test_connection(preview, self.base_dir)
+        cfg_info = agent_config.adapter_public_info(preview)
+        self._audit(
+            "chat.config.test", adapter=preview.get("adapter"), provider=cfg_info.get("provider"),
+            model=cfg_info.get("model"), ok=bool(result.get("ok")),
+        )
+        return result
+
+    def save_config(self, payload):
+        old_cfg = self.config
+        old_info = agent_config.adapter_public_info(old_cfg)
+        new_cfg = agent_config.merge_config(old_cfg, payload, self.base_dir)
+        self.config_store.save(new_cfg)
+        new_info = agent_config.adapter_public_info(new_cfg)
+        if not self._fixed_adapter:
+            try:
+                new_adapter = (
+                    self._adapter_factory(new_cfg) if self._adapter_factory is not None
+                    else self._build_adapter(new_cfg)
+                )
+            except Exception as exc:
+                # Konfiguration wurde gespeichert; Fehler beim Adapterbau klar melden.
+                raise ChatError("CONFIG_BUILD", f"Adapter konnte nicht erstellt werden: {exc}", 500)
+        else:
+            new_adapter = self.adapter
+        with self._lock:
+            self.config = new_cfg
+            self.adapter = new_adapter
+            if (
+                old_info.get("adapter") != new_info.get("adapter")
+                or old_info.get("agent") != new_info.get("agent")
+            ):
+                self._session_id = None
+                self._save_state()
+        old_local = old_cfg.get("local") if isinstance(old_cfg.get("local"), dict) else {}
+        new_local = new_cfg.get("local") if isinstance(new_cfg.get("local"), dict) else {}
+        old_acpx = old_cfg.get("acpx") if isinstance(old_cfg.get("acpx"), dict) else {}
+        new_acpx = new_cfg.get("acpx") if isinstance(new_cfg.get("acpx"), dict) else {}
+        self._audit(
+            "chat.config", adapter=new_cfg.get("adapter"), provider=new_info.get("provider"),
+            model=new_info.get("model"), timeoutSeconds=agent_config.effective_timeout(new_cfg),
+            supportsImages=new_cfg.get("supportsImages"),
+            localBaseUrl=new_local.get("baseUrl") or "",
+            acpxAgent=new_acpx.get("agent") or "",
+            acpxCliPath=new_acpx.get("cliPath") or "",
+            localKeyChanged=bool(old_local.get("apiKey")) != bool(new_local.get("apiKey"))
+            or old_local.get("apiKey") != new_local.get("apiKey"),
+            acpxKeyChanged=bool(old_acpx.get("apiKey")) != bool(new_acpx.get("apiKey"))
+            or old_acpx.get("apiKey") != new_acpx.get("apiKey"),
+        )
+        return self.info()
+
+    def cancel_job(self, job_id):
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise ChatError("VALIDATION", "jobId fehlt", 400)
+        job_id = job_id.strip()
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                raise ChatError("JOB_NOT_FOUND", "Chat-Job nicht gefunden", 404)
+            if job.get("done"):
+                return {"ok": True, "jobId": job_id, "cancelled": False, "done": True,
+                        "status": job.get("status")}
+            event = self._cancel_events.get(job_id)
+            if event is not None:
+                event.set()
+            job["cancelRequested"] = True
+        self._audit("chat.cancel", jobId=job_id)
+        return {"ok": True, "jobId": job_id, "cancelled": True, "done": False, "status": "running"}
 
     def reset_session(self):
         with self._lock:
@@ -846,6 +1386,12 @@ class ChatService:
         warnings = []
         with self._lock:
             old_session = self._session_id
+            for cancel_event in list(self._cancel_events.values()):
+                try:
+                    cancel_event.set()
+                except Exception:
+                    pass
+            self._cancel_events.clear()
             self._generation += 1
             self._session_id = None
             self._history = []
@@ -936,9 +1482,11 @@ class ChatService:
             job = {
                 "id": job_id, "events": [], "done": False, "status": "running",
                 "sessionId": self._session_id, "createdAt": _now_iso(),
-                "attachment": None, "generation": generation,
+                "attachment": None, "generation": generation, "cancelRequested": False,
             }
             self._jobs[job_id] = job
+            cancel_event = threading.Event()
+            self._cancel_events[job_id] = cancel_event
             # alte Jobs begrenzen (nur Speicher)
             if len(self._jobs) > 40:
                 for old in list(self._jobs)[:-40]:
@@ -947,7 +1495,7 @@ class ChatService:
         thread = threading.Thread(
             target=self._run_job,
             args=(job_id, message, dataset, perms, context, screenshot_path,
-                  adapter or self.adapter, focus, generation),
+                  adapter or self.adapter, focus, generation, cancel_event),
             daemon=True,
         )
         thread.start()
@@ -965,10 +1513,11 @@ class ChatService:
             self._cond.notify_all()
 
     def _run_job(self, job_id, message, dataset, permissions, context, screenshot_path, adapter,
-                 focus=False, generation=None):
+                 focus=False, generation=None, cancel_event=None):
         status = "ok"
         final_text = []
         call_decisions = {}
+        denied_calls = set()
 
         def stale():
             return generation is not None and generation != self._generation
@@ -1015,7 +1564,10 @@ class ChatService:
                 "focus": bool(focus),
                 "attachments": attachments,
                 "attachment": attachment,
+                "timeoutSeconds": getattr(adapter, "timeout", None),
             }
+            if getattr(adapter, "accepts_cancel_event", False):
+                request["cancelEvent"] = cancel_event
             public_attachment = {k: v for k, v in attachment.items()
                                  if k not in ("attachment", "requestedPath")}
             if attachment.get("sent"):
@@ -1072,6 +1624,20 @@ class ChatService:
                             decision = cached
                         else:
                             decision = agent_policy.classify_tool_event(ev, self.base_dir)
+                            if decision.get("allowed"):
+                                action = decision.get("action")
+                                if action == "edit" and not permissions.get("write", False):
+                                    decision = {
+                                        "allowed": False, "action": "edit", "resource": decision.get("resource"),
+                                        "code": "PERMISSION_REQUIRED",
+                                        "reason": "Schreiben/Ändern ist im Chart-Dialog nicht freigegeben",
+                                    }
+                                elif action == "read" and not permissions.get("read", True):
+                                    decision = {
+                                        "allowed": False, "action": "read", "resource": decision.get("resource"),
+                                        "code": "PERMISSION_REQUIRED",
+                                        "reason": "Lesen ist im Chart-Dialog nicht freigegeben",
+                                    }
                             if call_id:
                                 call_decisions[call_id] = decision
                         audit(
@@ -1082,6 +1648,10 @@ class ChatService:
                         )
                         if not decision["allowed"]:
                             status = "permission_required"
+                            if call_id and call_id in denied_calls:
+                                continue
+                            if call_id:
+                                denied_calls.add(call_id)
                             if repeated_denial:
                                 continue
                             msg = decision.get("reason") or "Aktion im Agentenmodus nicht erlaubt"
@@ -1089,6 +1659,7 @@ class ChatService:
                                                   "decision": "denied"}, generation)
                             emit({
                                 "type": "permission", "sessionId": self._session_id,
+                                "callId": call_id,
                                 "permission": {
                                     "action": decision.get("action") or "tool",
                                     "message": msg, "decision": "denied",
@@ -1101,10 +1672,20 @@ class ChatService:
                                               "status": ev.get("status")}, generation)
                         emit(ev)
                     elif ev["type"] == "permission":
-                        status = "permission_required"
                         perm_msg = ev.get("message") or (ev.get("permission") or {}).get("message")
                         perm_decision = (ev.get("permission") or {}).get("decision", "required")
-                        audit("chat.permission", message=perm_msg, decision=perm_decision)
+                        perm_call_id = ev.get("callId") or (ev.get("permission") or {}).get("callId")
+                        audit("chat.permission", message=perm_msg, decision=perm_decision,
+                              action=(ev.get("permission") or {}).get("action"),
+                              resource=(ev.get("permission") or {}).get("resource"),
+                              code=(ev.get("permission") or {}).get("code"))
+                        if perm_decision == "allowed":
+                            continue
+                        if perm_call_id and perm_call_id in denied_calls:
+                            continue
+                        if perm_call_id:
+                            denied_calls.add(perm_call_id)
+                        status = "permission_required"
                         self._append_history({
                             "role": "permission",
                             "message": perm_msg,
@@ -1113,7 +1694,12 @@ class ChatService:
                         emit(ev)
                     elif ev["type"] == "error":
                         code = ev.get("code")
-                        status = "timeout" if code == "TIMEOUT" else "error"
+                        if code == "TIMEOUT":
+                            status = "timeout"
+                        elif code == "CANCELLED":
+                            status = "cancelled"
+                        else:
+                            status = "error"
                         self._append_history({"role": "error", "message": ev.get("message"),
                                               "code": code}, generation)
                         emit(ev)
@@ -1141,6 +1727,8 @@ class ChatService:
                         pass
             if stale():
                 return
+            if cancel_event is not None and cancel_event.is_set() and status == "ok":
+                status = "cancelled"
             text = "".join(final_text)
             if text:
                 self._append_history({"role": "assistant", "text": text, "status": status}, generation)
@@ -1154,6 +1742,8 @@ class ChatService:
             self._append_history({"role": "error", "message": message_text[:800], "code": "CHAT_ERROR"}, generation)
             emit({"type": "error", "code": "CHAT_ERROR", "message": message_text[:800]})
         finally:
+            with self._lock:
+                self._cancel_events.pop(job_id, None)
             if stale():
                 with self._cond:
                     self._cond.notify_all()

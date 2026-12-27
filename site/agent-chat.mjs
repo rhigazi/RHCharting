@@ -13,11 +13,25 @@ export function renderProgressHtml(progress) {
   if (!progress) return '';
   const sec = Math.max(0, Math.floor((Date.now() - (progress.startedAt || Date.now())) / 1000));
   const label = String(progress.label || 'Agent arbeitet …');
-  const extra = sec >= 20 ? ' · läuft noch' : '';
+  const parts = [`${label} · ${sec}s`];
+  const timeoutSeconds = Number(progress.timeoutSeconds);
+  if (Number.isFinite(timeoutSeconds) && timeoutSeconds > 0) {
+    const remaining = Math.max(0, Math.floor(timeoutSeconds - sec));
+    if (sec >= timeoutSeconds * 0.8) {
+      parts.push(`noch ${remaining}s – Abbrechen möglich`);
+    } else if (sec >= 20) {
+      parts.push('läuft noch');
+    }
+  } else if (sec >= 20) {
+    parts.push('läuft noch');
+  }
+  if (progress.lastTool && progress.lastTool.name) {
+    parts.push(`letzter Schritt: ${progress.lastTool.name}`);
+  }
   return `<div class="chat-msg chat-progress" data-role="progress" aria-live="polite">`
     + `<span class="chat-spinner" aria-hidden="true"></span>`
     + `<span class="chat-tag">Arbeitet</span> `
-    + `<span class="chat-progress-text">${escapeHtml(label)} · ${sec}s${extra}</span></div>`;
+    + `<span class="chat-progress-text">${escapeHtml(parts.join(' · '))}</span></div>`;
 }
 
 export function renderChatItems(items) {
@@ -116,7 +130,10 @@ export function openChatPopout({
 
 export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetId, apiBase = '/api/chat', syncChannel = null }) {
   const els = elements || {};
-  const state = { items: [], busy: false, sessionId: null, source: null, progress: null };
+  const state = {
+    items: [], busy: false, sessionId: null, source: null, progress: null,
+    timeoutSeconds: null, jobId: null,
+  };
   let currentAssistant = null;
   let progressTimer = null;
   let epoch = 0;
@@ -162,7 +179,9 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
     }, 500);
   };
   const startProgress = (label = 'Anfrage wird gesendet …') => {
-    state.progress = { label, startedAt: Date.now() };
+    state.progress = {
+      label, startedAt: Date.now(), timeoutSeconds: state.timeoutSeconds, lastTool: null,
+    };
     ensureProgressTimer();
     setStatus(label);
     render();
@@ -181,6 +200,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
   const setBusy = (busy) => {
     state.busy = !!busy;
     if (els.send) els.send.disabled = !!busy;
+    if (els.cancel) els.cancel.disabled = !busy;
   };
   const closeSource = () => {
     if (state.source && typeof state.source.close === 'function') {
@@ -196,8 +216,10 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
     closeSource();
     state.items = [];
     state.sessionId = null;
+    state.jobId = null;
     state.busy = false;
     if (els.send) els.send.disabled = false;
+    if (els.cancel) els.cancel.disabled = true;
     setStatus(message, tone);
     paintSession();
     render();
@@ -279,6 +301,9 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
       case 'tool':
         currentAssistant = null;
         state.items.push({ role: 'tool', name: ev.name, status: ev.status });
+        if (state.progress) {
+          state.progress.lastTool = { name: ev.name || 'Tool', status: ev.status || 'running' };
+        }
         render();
         break;
       case 'attachment':
@@ -302,10 +327,12 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
         break;
       case 'done':
         currentAssistant = null;
+        state.jobId = null;
         finishProgress();
         setBusy(false);
         if (ev.status === 'permission_required') setStatus('Berechtigung erforderlich – Session bleibt offen', 'warn');
         else if (ev.status === 'timeout') setStatus('Zeitüberschreitung – Antwort unvollständig', 'warn');
+        else if (ev.status === 'cancelled') setStatus('Abgebrochen – Antwort unvollständig', 'warn');
         else if (ev.status === 'error') setStatus('Fehler bei der Agent-Antwort', 'err');
         else setStatus('Bereit', 'ok');
         closeSource();
@@ -329,6 +356,9 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
       }
       state.sessionId = body.sessionId || null;
       state.permissions = body.permissions || {};
+      if (Number.isFinite(Number(body.timeoutSeconds))) {
+        state.timeoutSeconds = Number(body.timeoutSeconds);
+      }
       applyPermissions(state.permissions);
       paintSession();
       return body;
@@ -402,6 +432,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
       state.sessionId = body.sessionId;
       paintSession();
     }
+    state.jobId = body.jobId || null;
     if (typeof EventSourceCtor === 'function') {
       const url = apiBase + '/events?job=' + encodeURIComponent(body.jobId || '');
       const source = new EventSourceCtor(url);
@@ -496,6 +527,30 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
       return { ok: false, error: { code: 'NETWORK', message: String(err) } };
     }
   };
+  const cancel = async () => {
+    const jobId = state.jobId;
+    if (!state.busy || !jobId) return { ok: false, error: { code: 'NO_JOB', message: 'Kein laufender Auftrag' } };
+    try {
+      const resp = await fetchImpl(apiBase + '/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId }),
+        credentials: 'same-origin',
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp || !resp.ok || !body || body.ok !== true) {
+        const errMsg = (body && body.error && body.error.message) || ('HTTP ' + ((resp && resp.status) || '?'));
+        setStatus('Abbruch fehlgeschlagen: ' + errMsg, 'err');
+        return body && typeof body === 'object' ? body : { ok: false };
+      }
+      setStatus('Abbruch angefordert …', 'warn');
+      return body;
+    } catch (err) {
+      setStatus('Abbruch fehlgeschlagen: ' + (err && err.message ? err.message : String(err)), 'err');
+      return { ok: false, error: { code: 'NETWORK', message: String(err) } };
+    }
+  };
+
   const cancelClear = () => { closeClearDialog(); };
   const confirmClear = async () => {
     const includeLog = !!(els.clearIncludeLog && els.clearIncludeLog.checked);
@@ -524,9 +579,245 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
   };
 
   return {
-    state, send, handleEvent, loadConfig, loadHistory, resetSession,
+    state, send, cancel, handleEvent, loadConfig, loadHistory, resetSession,
     clearChat, openClearDialog, closeClearDialog, cancelClear, confirmClear,
     setStatus, render, closeSource, dispose,
     get busy() { return state.busy; },
+  };
+}
+
+export function createKiConfigDialog({
+  fetchImpl,
+  elements,
+  onSaved,
+} = {}) {
+  const els = elements || {};
+  const apiBase = '/api/chat';
+  const state = { loaded: null, busy: false, lastTest: null };
+  const text = (el, value) => { if (el) el.textContent = String(value == null ? '' : value); };
+  const valueOf = (el, fallback = '') => (el && typeof el.value === 'string' ? el.value : fallback);
+  const checked = (el) => !!(el && el.checked);
+  const setStatus = (message, tone = '') => {
+    if (!els.status) return;
+    els.status.textContent = String(message || '');
+    if (els.status.classList) {
+      els.status.classList.remove('ok', 'warn', 'err');
+      if (tone) els.status.classList.add(tone);
+    }
+  };
+  const setDialogOpen = (open) => {
+    const dlg = els.dialog;
+    if (!dlg) return;
+    if (open) {
+      if (typeof dlg.showModal === 'function') {
+        try { if (!dlg.open) dlg.showModal(); } catch { /* ignore */ }
+      } else if (typeof dlg.setAttribute === 'function') {
+        dlg.setAttribute('open', '');
+      }
+    } else if (typeof dlg.close === 'function') {
+      try { dlg.close(); } catch { /* ignore */ }
+    } else if (typeof dlg.removeAttribute === 'function') {
+      dlg.removeAttribute('open');
+    }
+  };
+  const renderSummary = (body) => {
+    if (!els.summary || !body || !body.active) return;
+    const active = body.active;
+    const parts = [
+      `Adapter: ${active.adapterLabel || active.adapter || '–'}`,
+      `Agent: ${active.agent || active.agentLabel || '–'}`,
+      `Provider: ${active.provider || '–'}`,
+      `Modell: ${active.model || '–'}`,
+      `Timeout: ${active.timeoutSeconds != null ? active.timeoutSeconds + ' s' : '–'}${active.timeoutFromEnv ? ' (ENV)' : ''}`,
+      `Bild: ${active.supportsImages ? 'ja' : 'nein'}${active.supportsImagesReason ? ' (' + active.supportsImagesReason + ')' : ''}`,
+    ];
+    els.summary.innerHTML = parts.map((p) => `<span class="ki-summary-item">${escapeHtml(p)}</span>`).join(' · ');
+  };
+  const renderModels = (providers) => {
+    const select = els.modelSelect;
+    if (!select) return;
+    const current = valueOf(els.modelInput) || (state.loaded && state.loaded.config && state.loaded.config.model) || '';
+    const opts = ['<option value="">Bitte Modell wählen …</option>'];
+    const grouped = providers && typeof providers === 'object' ? providers : {};
+    for (const [provider, list] of Object.entries(grouped)) {
+      opts.push(`<optgroup label="${escapeHtml(provider)}">`);
+      for (const model of Array.isArray(list) ? list : []) {
+        opts.push(`<option value="${escapeHtml(model)}">${escapeHtml(model)}</option>`);
+      }
+      opts.push('</optgroup>');
+    }
+    opts.push('<option value="__manual__">Manuelle Eingabe …</option>');
+    select.innerHTML = opts.join('');
+    const known = Object.values(grouped).some((list) => Array.isArray(list) && list.includes(current));
+    select.value = known ? current : (current ? '__manual__' : '');
+  };
+  const setSecretField = (input, clearBox, hasKey, masked, label) => {
+    if (input) {
+      input.value = '';
+      input.placeholder = hasKey ? `gespeichert (${masked || '••••'}) – leer lassen zum Behalten` : 'nicht gesetzt';
+    }
+    if (clearBox) clearBox.checked = false;
+    const note = label;
+    if (note) text(note, hasKey ? `API-Key gespeichert (${masked || 'maskiert'})` : 'Kein API-Key gespeichert');
+  };
+  const renderConfig = (body) => {
+    state.loaded = body;
+    const cfg = (body && body.config) || {};
+    const local = cfg.local || {};
+    const acpx = cfg.acpx || {};
+    renderSummary(body);
+    if (els.adapter) els.adapter.value = cfg.adapter || 'opencode';
+    if (els.acpxAgent) els.acpxAgent.value = acpx.agent || 'pi';
+    if (els.acpxCliPath) els.acpxCliPath.value = acpx.cliPath || '';
+    if (els.acpxModel) els.acpxModel.value = acpx.model || '';
+    if (els.acpxBaseUrl) els.acpxBaseUrl.value = acpx.baseUrl || '';
+    if (els.localBaseUrl) els.localBaseUrl.value = local.baseUrl || '';
+    if (els.localModel) els.localModel.value = local.model || '';
+    if (els.providerMode) {
+      els.providerMode.value = (cfg.provider === 'rh-local' || String(cfg.model || '').startsWith('rh-local/')) ? 'rh-local' : '';
+    }
+    if (els.modelInput) els.modelInput.value = cfg.model || '';
+    if (els.timeout) els.timeout.value = cfg.timeoutSeconds != null ? String(cfg.timeoutSeconds) : '';
+    if (els.images) els.images.value = cfg.supportsImages === true ? 'true' : (cfg.supportsImages === false ? 'false' : '');
+    renderModels(body && body.providers);
+    setSecretField(els.localApiKey, els.localClearKey, !!local.hasApiKey, local.apiKeyMasked, els.localKeyNote);
+    setSecretField(els.acpxApiKey, els.acpxClearKey, !!acpx.hasApiKey, acpx.apiKeyMasked, els.acpxKeyNote);
+    if (els.health) {
+      const health = body && body.health && body.health.acpx;
+      const msg = health && health.message ? health.message : '';
+      text(els.health, msg);
+      if (els.health.classList) {
+        els.health.classList.remove('ok', 'warn', 'err');
+        if (msg) els.health.classList.add(health && health.ok ? 'ok' : 'warn');
+      }
+    }
+  };
+  const collectPayload = () => {
+    const mode = valueOf(els.providerMode, '') || '';
+    const modelRaw = valueOf(els.modelInput, '').trim();
+    const localModel = valueOf(els.localModel, '').trim();
+    const payload = {
+      adapter: valueOf(els.adapter, 'opencode'),
+      timeoutSeconds: valueOf(els.timeout, ''),
+      supportsImages: valueOf(els.images, '') === '' ? null : valueOf(els.images, '') === 'true',
+      local: {
+        baseUrl: valueOf(els.localBaseUrl, '').trim(),
+        model: localModel,
+      },
+      acpx: {
+        agent: valueOf(els.acpxAgent, 'pi'),
+        cliPath: valueOf(els.acpxCliPath, '').trim(),
+        model: valueOf(els.acpxModel, '').trim(),
+        baseUrl: valueOf(els.acpxBaseUrl, '').trim(),
+      },
+    };
+    if (mode === 'rh-local') {
+      payload.provider = 'rh-local';
+      payload.model = localModel ? ('rh-local/' + localModel) : '';
+    } else if (modelRaw) {
+      payload.model = modelRaw;
+      if (modelRaw.includes('/')) payload.provider = modelRaw.split('/', 1)[0];
+    }
+    const localKey = valueOf(els.localApiKey, '');
+    if (localKey) payload.local.apiKey = localKey;
+    if (checked(els.localClearKey)) payload.local.clearApiKey = true;
+    const acpxKey = valueOf(els.acpxApiKey, '');
+    if (acpxKey) payload.acpx.apiKey = acpxKey;
+    if (checked(els.acpxClearKey)) payload.acpx.clearApiKey = true;
+    const acpxImages = valueOf(els.acpxImages, '');
+    if (acpxImages !== '') payload.acpx.supportsImages = acpxImages === 'true';
+    return payload;
+  };
+  const load = async () => {
+    try {
+      const resp = await fetchImpl(apiBase + '/providers', { cache: 'no-store', credentials: 'same-origin' });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp || !resp.ok || !body || body.ok !== true) {
+        const msg = (body && body.error && body.error.message) || ('HTTP ' + ((resp && resp.status) || '?'));
+        setStatus('KI-Konfiguration nicht ladbar: ' + msg, 'err');
+        return null;
+      }
+      renderConfig(body);
+      setStatus('KI-Konfiguration geladen.', '');
+      return body;
+    } catch (err) {
+      setStatus('KI-Konfiguration nicht erreichbar: ' + (err && err.message ? err.message : String(err)), 'err');
+      return null;
+    }
+  };
+  const open = async () => {
+    setDialogOpen(true);
+    return load();
+  };
+  const close = () => {
+    if (els.localApiKey) els.localApiKey.value = '';
+    if (els.acpxApiKey) els.acpxApiKey.value = '';
+    setDialogOpen(false);
+  };
+  const cancel = () => {
+    close();
+    if (state.loaded) renderConfig(state.loaded);
+    return state.loaded;
+  };
+  const test = async () => {
+    const payload = collectPayload();
+    setStatus('Verbindung wird getestet …', 'warn');
+    try {
+      const resp = await fetchImpl(apiBase + '/config/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        credentials: 'same-origin',
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp || !resp.ok) {
+        const msg = (body && body.error && body.error.message) || ('HTTP ' + ((resp && resp.status) || '?'));
+        setStatus('Test fehlgeschlagen: ' + msg, 'err');
+        return body && typeof body === 'object' ? body : { ok: false };
+      }
+      state.lastTest = body;
+      setStatus(body.ok ? ('Verbindung ok: ' + (body.message || '')) : ('Test fehlgeschlagen: ' + (body.message || 'unbekannt')), body.ok ? 'ok' : 'err');
+      return body;
+    } catch (err) {
+      setStatus('Test fehlgeschlagen: ' + (err && err.message ? err.message : String(err)), 'err');
+      return { ok: false, message: String(err) };
+    }
+  };
+  const save = async () => {
+    const payload = collectPayload();
+    setStatus('Speichere KI-Konfiguration …', 'warn');
+    try {
+      const resp = await fetchImpl(apiBase + '/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        credentials: 'same-origin',
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp || !resp.ok || !body || body.ok !== true) {
+        const msg = (body && body.error && body.error.message) || ('HTTP ' + ((resp && resp.status) || '?'));
+        setStatus('Speichern fehlgeschlagen: ' + msg, 'err');
+        return body && typeof body === 'object' ? body : { ok: false };
+      }
+      if (els.localApiKey) els.localApiKey.value = '';
+      if (els.acpxApiKey) els.acpxApiKey.value = '';
+      const cfg = body.config || {};
+      setSecretField(els.localApiKey, els.localClearKey, !!(cfg.local && cfg.local.hasApiKey),
+        cfg.local && cfg.local.apiKeyMasked, els.localKeyNote);
+      setSecretField(els.acpxApiKey, els.acpxClearKey, !!(cfg.acpx && cfg.acpx.hasApiKey),
+        cfg.acpx && cfg.acpx.apiKeyMasked, els.acpxKeyNote);
+      await load();
+      close();
+      setStatus('KI-Konfiguration gespeichert.', 'ok');
+      if (typeof onSaved === 'function') onSaved(body);
+      return body;
+    } catch (err) {
+      setStatus('Speichern fehlgeschlagen: ' + (err && err.message ? err.message : String(err)), 'err');
+      return { ok: false, error: { code: 'NETWORK', message: String(err) } };
+    }
+  };
+  return {
+    state, open, close, cancel, load, test, save, collectPayload,
+    setStatus, renderConfig,
   };
 }

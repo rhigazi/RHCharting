@@ -240,6 +240,124 @@ def _extract_command(event, fields):
     return ""
 
 
+def _acp_raw_input(tool_call):
+    if not isinstance(tool_call, dict):
+        return {}
+    raw = tool_call.get("rawInput")
+    if raw is None:
+        raw = tool_call.get("input")
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str):
+        text = raw.strip()
+        if text.startswith("{"):
+            try:
+                parsed = json.loads(text)
+                if isinstance(parsed, dict):
+                    return parsed
+            except Exception:
+                pass
+        return {"command": text}
+    if isinstance(raw, list):
+        return {"command": " ".join(str(v) for v in raw)}
+    return {}
+
+
+def _acp_tool_kind(tool_call):
+    kind = str((tool_call or {}).get("kind") or "").strip().lower()
+    if kind in ("edit", "delete", "move", "write", "patch"):
+        return "edit"
+    if kind in ("read", "search"):
+        return "read"
+    if kind in ("execute", "terminal", "shell"):
+        return "execute"
+    return kind or "other"
+
+
+def acp_tool_call_to_event(tool_call):
+    """Mappt einen ACP-ToolCall auf ein normalisiertes Chat-Tool-Event."""
+    call = tool_call if isinstance(tool_call, dict) else {}
+    kind = _acp_tool_kind(call)
+    raw = _acp_raw_input(call)
+    title = str(call.get("title") or "").strip()
+    title_lower = title.lower()
+    # ACP-Adapter liefern teils nur Titel/RawInput statt eines Kinds.
+    if kind == "other":
+        if raw.get("command") or raw.get("cmd"):
+            kind = "execute"
+        elif title_lower.startswith(("read ", "open ", "view ", "cat ")):
+            kind = "read"
+        elif title_lower.startswith(("write ", "edit ", "patch ", "create ", "delete ", "move ")):
+            kind = "edit"
+    if kind == "read":
+        name = "read"
+    elif kind == "edit":
+        name = "edit"
+    elif kind == "execute":
+        name = "bash"
+    else:
+        name = title or kind
+    ev = {
+        "type": "tool",
+        "name": name,
+        "status": str(call.get("status") or "running"),
+    }
+    call_id = call.get("toolCallId") or call.get("callId") or call.get("id")
+    if isinstance(call_id, str) and call_id.strip():
+        ev["callId"] = call_id.strip()
+    if title:
+        ev["title"] = title[:240]
+    if raw:
+        ev["input"] = raw
+        for key in ("path", "filePath", "file_path", "file", "target", "resource",
+                    "command", "cmd"):
+            if key in raw and raw[key] is not None:
+                ev[key] = raw[key]
+    return ev
+
+
+def classify_acp_tool_call(tool_call, base_dir=".", permissions=None):
+    """Prüft einen ACP-ToolCall/Permission-Request serverseitig (A12/A21)."""
+    event = acp_tool_call_to_event(tool_call)
+    name = str(event.get("name") or "").strip().lower()
+    raw = _acp_raw_input(tool_call)
+    kind = _acp_tool_kind(tool_call)
+    # Permission-Grenzen des Dialogs zusätzlich zur Allowlist beachten.
+    if isinstance(permissions, dict):
+        if kind == "read" and not permissions.get("read", True):
+            return _deny("read", None, "PERMISSION_REQUIRED",
+                         "Lesen ist im Chart-Dialog nicht freigegeben")
+        if kind == "edit" and not permissions.get("write", False):
+            return _deny("edit", None, "PERMISSION_REQUIRED",
+                         "Schreiben/Ändern ist im Chart-Dialog nicht freigegeben")
+        if kind == "execute" and not permissions.get("execute", False):
+            command = _extract_command(event, raw)
+            if re.search(r"chartctl\.py\s+pine\b", command):
+                return _deny("shell", None, "PERMISSION_REQUIRED",
+                             "Pine-Ausführen ist im Chart-Dialog nicht freigegeben")
+    if kind == "read":
+        target = _extract_target(event, raw)
+        if not target:
+            return _deny("read", None, "PATH_BLOCKED",
+                         "Dateizugriff ohne Pfad im Agentenmodus nicht erlaubt")
+        decision = check_read_path(target, base_dir)
+        if decision["allowed"]:
+            return decision
+        return decision
+    if kind == "edit":
+        target = _extract_target(event, raw)
+        if not target:
+            return _deny("edit", None, "PATH_BLOCKED",
+                         "Edit ohne Zielpfad im Agentenmodus nicht erlaubt")
+        return check_write_path(target, base_dir)
+    if kind == "execute":
+        command = _extract_command(event, raw)
+        return check_shell_command(command)
+    # Unbekannte/andere ACP-Tools (fetch, search, delete, move, …) bleiben gesperrt.
+    return _deny(name or "tool", None, "TOOL_BLOCKED",
+                 f"Tool '{name or kind}' im Agentenmodus nicht erlaubt")
+
+
 def classify_tool_event(event, base_dir="."):
     """Prüft ein gemeldetes Agent-Tool-Event gegen die Server-Allowlist."""
     name = str((event or {}).get("name") or "").strip().lower()

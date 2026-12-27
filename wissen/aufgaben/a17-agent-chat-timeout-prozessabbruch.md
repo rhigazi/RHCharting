@@ -2,7 +2,7 @@
 type: Task
 title: "A17: Agenten-Chat: Timeout und Prozessabbruch sauber behandeln"
 description: "Langlaufende Agenten-Aufträge überschreiten das feste 120-s-Timeout; nach TIMEOUT liefen Kindprozesse weiter und führten Chart-/Pine-Aktionen aus. Timeout angemessen/konfigurierbar machen, gesamte Prozessgruppe beenden, Status/Teilantwort sauber behandeln."
-task_status: in Umsetzung
+task_status: zur Abnahme
 phase: Abnahme
 priority: hoch
 assigned_to: ai
@@ -109,3 +109,9 @@ Chart-/Pine-Aufträge sinnvoll zulassen und bei echten Timeouts/Abbruch zuverlä
   realistischen Default (≥ 1800 s), manuellen Abbrechen-Button, Timeout-Warnung und
   effiziente Sweep-Nutzung im Agentenprofil erweitert; Status wieder `in Umsetzung`.
 
+- **2026-12-27 (Praxis-Nachtrag umgesetzt):** Standard-Timeout auf 1800 s erhöht (ENV
+  `RH_CHAT_TIMEOUT` bleibt vorrangig), `POST /api/chat/cancel` + „Abbrechen“-Button beenden die
+  laufende Prozessgruppe sofort (TERM/KILL), Teilantwort bleibt mit Status `cancelled` erhalten;
+  UI zeigt Laufzeit, letzten Tool-Schritt und ab 80 % des Timeouts „läuft noch … – Abbrechen
+  möglich“; Agentenprofil/Prompt raten zu gebündelten Parameter-Grids und vorhandenen Ergebnissen.
+  Tests in `tests/test_ki_config.py` (`test_a17_*`), `tests/` grün.

@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: KI-Konfiguration außerhalb des Repos und ACP-Bridge mit serverseitigem Permission-Callback
+
+- **Aufgabe:** [A20: KI-Konfiguration im UI – Provider, Modell und lokale KI einstellen](/aufgaben/a20-ki-konfiguration-ui.md), [A21: Weitere Coding-Agenten (pi, Claude Code, Codex) über ACP/acpx als gekapselte Adapter mit A12-Rechtegrenzen](/aufgaben/a21-weitere-agent-clis.md)
+- **Kontext:** A20/A21 sollen Modell-/Provider-Auswahl und weitere Coding-Agenten ermöglichen, ohne Secrets im Repo/Client zu platzieren oder die A12-Allowlist zu umgehen.
+- **Entscheidung:** Die KI-Konfiguration liegt außerhalb des Repos (`~/.config/rhcharting/chat_config.json`, ENV `RH_CHAT_CONFIG`, Rechte `0600`), Secrets werden nur maskiert ausgeliefert/auditiert; lokale OpenAI-kompatible KI wird über eine externe OpenCode-Provider-Datei (`opencode-local.json`) angebunden. ACP-Agenten laufen über die Node-Bridge `acpx_bridge.mjs` mit `acpx/runtime` (Version `0.27.4` gepinnt); Permission-Requests der Agenten werden nicht pauschal freigegeben, sondern über `acpx_policy.py` an `agent_policy.classify_acp_tool_call` (Server-Allowlist inkl. Dialog-Berechtigungen) delegiert, Agenten starten mit reduzierter Umgebung und die Bridge läuft in der Prozessgruppe des Python-Adapters (A17).
+- **Begründung:** Externe, restriktive Datei verhindert Secret-Leaks ins Repo; der In-Process-Permission-Callback von `acpx/runtime` ist der einzige Weg, auch erlaubte Chart-/Pine-Aufrufe gezielt zuzulassen und alles andere fail-closed abzulehnen, statt pauschal `--approve-all` zu setzen.
+- **Auswirkung:** Neue Dateien `agent_config.py`, `acpx_bridge.mjs`, `acpx_policy.py`; Änderungen an `agent_chat.py`, `agent_policy.py`, `serve.py`, `site/agent-chat.mjs`, `site/index.html`, `site/chat.html`, `package.json`/`package-lock.json`, README, Tests; A20/A21/A17 auf `zur Abnahme`.
+
 ## 2026-12-27: Projektleitung gibt A20 (KI-Konfiguration) und A21 (ACP/acpx-Agenten) frei
 
 - **Aufgabe:** [A20: KI-Konfiguration im UI – Provider, Modell und lokale KI einstellen](/aufgaben/a20-ki-konfiguration-ui.md)

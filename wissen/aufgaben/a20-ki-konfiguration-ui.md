@@ -2,8 +2,8 @@
 type: Task
 title: "A20: KI-Konfiguration im UI – Provider, Modell und lokale KI einstellen"
 description: "Konfigurationsdialog für den Agenten-Chat: Provider/Modell wählen (OpenAI/Codex-Modelle über OpenCode-Provider, lokale OpenAI-kompatible KI wie Ollama/LM Studio), Base-URL/Key sicher speichern, Verbindung testen, aktive Auswahl anzeigen – ohne Secrets im Client/Repo und ohne Lockerung der A12-Rechtegrenzen."
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
@@ -101,4 +101,21 @@ werden. Der bestehende gekapselte OpenCode-CLI-Adapter bleibt der Transport; wei
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-27 umgesetzt:** Neues Modul `agent_config.py` mit validierter Konfiguration außerhalb
+  des Repos (`~/.config/rhcharting/chat_config.json`, ENV `RH_CHAT_CONFIG`, Rechte `0600`),
+  Secret-Maskierung/Keep-Clear-Logik und Datei-Schutz (kein Secret in Antworten/Logs/Audit).
+- Endpunkte `GET /api/chat/providers` (Modelle gruppiert aus `opencode models`, aktive Auswahl,
+  Health, maskierte Config), `POST /api/chat/config` (Runtime-Wechsel, Audit `chat.config`) und
+  `POST /api/chat/config/test` (OpenCode-Modellcheck, lokaler Fake-OpenAI-kompatibler Test mit
+  klaren Fehlermeldungen, acpx/Agent-CLI-Health); Chat-Panel `info()` liefert Adapter/Provider/
+  Modell/Timeout/Bildstatus und maskierte Config.
+- KI-Dialog `⚙ KI` in `site/index.html` und `site/chat.html` (`createKiConfigDialog` in
+  `site/agent-chat.mjs`): Adapter-/Agent-Auswahl (A21 vorbereitet), Modellliste + manuelle
+  Eingabe, lokale Base-URL/Modell/API-Key (Passwortfeld, nie Klartext im Client), Timeout,
+  Bildunterstützung, Verbindungstest/Speichern/Abbrechen, maskierte Key-Anzeige.
+- Lokale OpenAI-kompatible KI wird als externe OpenCode-Provider-Konfiguration
+  (`opencode-local.json`, `0600`) über `OPENCODE_CONFIG`/`--standalone` angebunden; klare Fehler
+  bei fehlendem Provider/Key/Modell; laufende Jobs bleiben unberührt.
+- Tests: `tests/test_ki_config.py` (Validierung, Maskierung, Dateirechte, HTTP/Auth/Audit,
+  Runtime-Wechsel, lokaler Fake-OpenAI-Server, OpenCode-Adapter-Flags, UI-DOM-Harness);
+  `tests/` grün.

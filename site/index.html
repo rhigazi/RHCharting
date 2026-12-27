@@ -122,6 +122,16 @@
   .focus-note { flex: 1; min-width: 140px; background: #101820; border: 1px solid #263449; color: #e6e8ee; border-radius: 6px; padding: 3px 7px; font: inherit; font-size: 12px; }
   .focus-del { background: #2a1215; border-color: #7f1d1d; color: #fecaca; }
   .focus-hint { margin: 6px 0 0; color: #8b95a7; font-size: 12px; }
+  .ki-dialog { background: #10151d; color: #e6e8ee; border: 1px solid #223047; border-radius: 12px; padding: 14px 16px; width: min(720px, 94vw); max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto; }
+  .ki-dialog::backdrop { background: rgba(2, 6, 14, .68); }
+  .ki-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 12px; margin: 10px 0; }
+  .ki-grid label, .ki-grid fieldset { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #cbd5e1; min-width: 0; }
+  .ki-grid fieldset { border: 1px solid #223047; border-radius: 8px; padding: 8px; margin: 0; }
+  .ki-grid input, .ki-grid select { background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 6px; padding: 5px 7px; font: inherit; font-size: 12px; min-width: 0; }
+  .ki-summary { font-size: 11.5px; color: #94a3b8; overflow-wrap: anywhere; }
+  .ki-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 10px; }
+  .ki-status { font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
+  .ki-status.ok { color: #86efac; } .ki-status.warn { color: #fcd34d; } .ki-status.err { color: #fecaca; }
 </style>
 </head>
 <body>
@@ -353,6 +363,7 @@
       <button type="button" class="btn" id="chat-popout" title="Chat in einem eigenen Fenster/Tab öffnen (Chart bleibt sichtbar)">↗ Eigenes Fenster</button>
       <button type="button" class="btn" id="chat-reset" title="Neue persistente Agent-Session starten">↺ Neu</button>
       <button type="button" class="btn" id="chat-clear" title="Chatverlauf, Agent-Session und Chat-Bilder endgültig löschen">🗑 Chat leeren</button>
+      <button type="button" class="btn" id="chat-ki" title="KI-Konfiguration: Adapter, Provider, Modell und lokale KI einstellen">⚙ KI</button>
       <button type="button" class="btn" id="chat-close">Schließen</button>
     </div>
     <div class="dbody">
@@ -369,8 +380,46 @@
       <form id="chat-form" class="chat-form">
         <textarea id="chat-input" rows="2" maxlength="8000" placeholder="Frage zum Chart … (Enter sendet, Shift+Enter neue Zeile)"></textarea>
         <button type="submit" class="btn" id="chat-send">Senden</button>
+        <button type="button" class="btn" id="chat-cancel" title="Laufenden Agentenauftrag abbrechen (Teilantwort bleibt sichtbar)" disabled>■ Abbrechen</button>
       </form>
       <p class="note" style="margin:0">Chart-Kontext und Screenshot des aktiven Datensatzes werden serverseitig mitgeschickt; Tokens/Secrets bleiben außerhalb des Chats. Antworten können einige Sekunden dauern – Fortschritt und Laufzeit werden angezeigt.</p>
+    </div>
+  </dialog>
+
+  <dialog id="ki-dialog" class="ki-dialog" aria-label="KI-Konfiguration">
+    <div class="dhead"><h2>KI-Konfiguration</h2></div>
+    <div id="ki-summary" class="ki-summary"></div>
+    <div class="ki-grid">
+      <label>Adapter <select id="ki-adapter"><option value="opencode">OpenCode CLI</option><option value="acpx">ACP (acpx)</option></select></label>
+      <label>Provider / Modus <select id="ki-provider-mode"><option value="">OpenCode-Provider / Modell</option><option value="rh-local">Lokale KI (OpenAI-kompatibel)</option></select></label>
+      <label>Modellliste <select id="ki-model-select"></select></label>
+      <label>Modell (provider/model, optional #variant) <input id="ki-model" type="text" autocomplete="off" spellcheck="false" placeholder="z. B. opencode-go/deepseek-v4.1-flash"></label>
+      <label>Timeout (Sekunden) <input id="ki-timeout" type="number" min="10" max="86400" step="1"></label>
+      <label>Bildunterstützung <select id="ki-images"><option value="">automatisch</option><option value="true">ja</option><option value="false">nein</option></select></label>
+      <fieldset><legend>Lokale KI (OpenAI-kompatibel)</legend>
+        <label>Base-URL <input id="ki-local-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11434/v1"></label>
+        <label>Modellname <input id="ki-local-model" type="text" autocomplete="off" spellcheck="false" placeholder="z. B. llama3"></label>
+        <label>API-Key (optional, nie im Klartext) <input id="ki-local-key" type="password" autocomplete="new-password"></label>
+        <span id="ki-local-key-note" class="muted"></span>
+        <label style="flex-direction:row;align-items:center;gap:6px"><input id="ki-local-clear" type="checkbox"> Gespeicherten Key löschen</label>
+      </fieldset>
+      <fieldset><legend>ACP-Agent (acpx)</legend>
+        <label>Agent <select id="ki-acpx-agent"><option value="pi">pi Coding Agent</option><option value="claude">Claude Code</option><option value="codex">Codex CLI</option><option value="custom">Weiterer ACP-Agent</option></select></label>
+        <label>CLI-Pfad/Befehl (optional) <input id="ki-acpx-cli" type="text" autocomplete="off" spellcheck="false" placeholder="z. B. claude oder /pfad/zum/agent"></label>
+        <label>Modell/Provider <input id="ki-acpx-model" type="text" autocomplete="off" spellcheck="false"></label>
+        <label>Base-URL (optional) <input id="ki-acpx-url" type="url" autocomplete="off" spellcheck="false"></label>
+        <label>API-Key (optional, nie im Klartext) <input id="ki-acpx-key" type="password" autocomplete="new-password"></label>
+        <span id="ki-acpx-key-note" class="muted"></span>
+        <label style="flex-direction:row;align-items:center;gap:6px"><input id="ki-acpx-clear" type="checkbox"> Gespeicherten Key löschen</label>
+        <label>Bildunterstützung ACP <select id="ki-acpx-images"><option value="">nicht aktiviert</option><option value="true">ja</option><option value="false">nein</option></select></label>
+        <span id="ki-acpx-health" class="muted"></span>
+      </fieldset>
+    </div>
+    <div id="ki-status" class="ki-status" aria-live="polite"></div>
+    <div class="ki-actions">
+      <button type="button" class="btn" id="ki-test">Verbindung testen</button>
+      <button type="button" class="btn" id="ki-save">Speichern</button>
+      <button type="button" class="btn" id="ki-cancel">Abbrechen</button>
     </div>
   </dialog>
 
@@ -393,7 +442,7 @@
 <script type="module">
 import { createUndoController } from './agent-actions.mjs';
 import { createWatchlistController, bindWatchlistClicks } from './watchlist-ui.mjs';
-import { createChatPanel, openChatPopout } from './agent-chat.mjs';
+import { createChatPanel, openChatPopout, createKiConfigDialog } from './agent-chat.mjs';
 import { normalizeFocusMarks } from './focus-marks.mjs';
 const params = new URLSearchParams(location.search);
 const setId = (params.get('set') || '').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -1659,12 +1708,36 @@ try {
     datasetId,
     elements: {
       log: $('chat-log'), status: $('chat-status'), session: $('chat-session'),
-      input: $('chat-input'), send: $('chat-send'),
+      input: $('chat-input'), send: $('chat-send'), cancel: $('chat-cancel'),
       permRead: $('chat-perm-read'), permWrite: $('chat-perm-write'), permExecute: $('chat-perm-execute'),
       focusMode: $('chat-focus'), clearDialog: $('chat-clear-dialog'), clearIncludeLog: $('chat-clear-log'),
     },
   });
   window.rhChat = chat;
+  const ki = createKiConfigDialog({
+    fetchImpl: (url, opts) => fetch(url, opts),
+    elements: {
+      dialog: $('ki-dialog'), summary: $('ki-summary'), status: $('ki-status'),
+      adapter: $('ki-adapter'), providerMode: $('ki-provider-mode'),
+      modelSelect: $('ki-model-select'), modelInput: $('ki-model'),
+      timeout: $('ki-timeout'), images: $('ki-images'),
+      localBaseUrl: $('ki-local-url'), localModel: $('ki-local-model'),
+      localApiKey: $('ki-local-key'), localClearKey: $('ki-local-clear'), localKeyNote: $('ki-local-key-note'),
+      acpxAgent: $('ki-acpx-agent'), acpxCliPath: $('ki-acpx-cli'), acpxModel: $('ki-acpx-model'),
+      acpxBaseUrl: $('ki-acpx-url'), acpxApiKey: $('ki-acpx-key'), acpxClearKey: $('ki-acpx-clear'),
+      acpxKeyNote: $('ki-acpx-key-note'), acpxImages: $('ki-acpx-images'), health: $('ki-acpx-health'),
+    },
+    onSaved: () => { chat.loadConfig(); chat.setStatus('KI-Konfiguration gespeichert', 'ok'); },
+  });
+  window.rhKiConfig = ki;
+  $('chat-ki').addEventListener('click', () => { ki.open(); });
+  $('ki-test').addEventListener('click', () => { ki.test(); });
+  $('ki-save').addEventListener('click', () => { ki.save(); });
+  $('ki-cancel').addEventListener('click', () => { ki.cancel(); });
+  $('ki-model-select').addEventListener('change', (ev) => {
+    const val = ev && ev.target ? ev.target.value : '';
+    if (val && val !== '__manual__') $('ki-model').value = val;
+  });
   $('chat-btn').addEventListener('click', () => {
     const dlg = $('chat-dialog');
     if (dlg && typeof dlg.showModal === 'function') {
@@ -1685,6 +1758,7 @@ try {
   });
   $('chat-reset').addEventListener('click', () => { chat.resetSession(); });
   $('chat-clear').addEventListener('click', () => { chat.openClearDialog(); });
+  $('chat-cancel').addEventListener('click', () => { chat.cancel(); });
   $('chat-clear-cancel').addEventListener('click', () => { chat.cancelClear(); });
   $('chat-clear-confirm').addEventListener('click', () => { chat.confirmClear(); });
   $('chat-form').addEventListener('submit', (ev) => { ev.preventDefault(); chat.send(); });
