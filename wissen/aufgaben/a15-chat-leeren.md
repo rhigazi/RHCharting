@@ -2,7 +2,7 @@
 type: Task
 title: "A15: Agenten-Chat leeren / alles löschen (Verlauf, Session, Artefakte)"
 description: "Agenten-Chat im Chart und Pop-out vollständig leeren: sichtbaren und gespeicherten Verlauf löschen, persistente Agent-/OpenCode-Session entfernen, chatbezogene Bild-/Kontextartefakte aufräumen und laufende Anfragen verwerfen – Chart-Zustand und Secrets bleiben unberührt."
-task_status: zur Abnahme
+task_status: in Umsetzung
 phase: Abnahme
 priority: mittel
 assigned_to: ai
@@ -56,6 +56,19 @@ danach sauber mit einer leeren, neuen Session starten.
   Adapter-Fehler tolerant, laufender Job wird verworfen, `includeLog`), HTTP-Endpunkt
   (Auth, leerer Verlauf/config, Secrets/Chart-State unberührt), Node-DOM-Harness (Button,
   Bestätigung/Abbrechen, leerer Zustand, Bildstatus weg, zweites Fenster synchronisiert).
+
+- **Praxis-Nachtrag 2026-12-27 (Layout):** Die erweiterte Kopfzeile des Agent-Dialogs
+  (Session-Pill + „Eigenes Fenster“ + „Neu“ + „Chat leeren“ + „Schließen“) passt bei schmalem
+  Dialog/Fenster nicht mehr auf eine Zeile: „Schließen“ wird rechts abgeschnitten, unten
+  erscheint eine horizontale Scrollbar. Ergänzend gilt:
+  - Kopfzeile (`.dhead`/Topbar) in eingebettetem Dialog (`site/index.html`) und Pop-out
+    (`site/chat.html`) bricht bei schmalen Viewports sauber um (`flex-wrap`, Schließen bleibt
+    sichtbar/klickbar), Session-Pill darf kürzen (Ellipsis), keine horizontale Scrollbar im
+    Dialog, Dialog bleibt innerhalb des Viewports (Breite/Höhe begrenzt).
+  - Lange Inhalte (Tool-Zeilen, Nachrichten, URLs) brechen um (`min-width: 0`,
+    `overflow-wrap: anywhere`), statt den Dialog horizontal zu sprengen.
+  - Tests: CSS-/DOM-Harness prüft Umbruch/Overflow-Regeln; manueller Check bei ~380–620 px
+    Breite (Dialog-Breite und Pop-out) – alle Buttons sichtbar, kein horizontaler Scroll.
 
 # Prüfplan
 
@@ -121,3 +134,8 @@ danach sauber mit einer leeren, neuen Session starten.
   `python3 -m pytest tests/ -q` → 85 passed, 1 skipped.
 - Live-/Smoke-Check: HTTP-Integrationstest gegen temporären `serve.py`-Handler (kein echter
   OpenCode-CLI-Lauf im Test); manueller Browser-Check mit aktivem Chart-Tab offen.
+- **2026-12-27 (Praxis-Nachtrag, PM):** Screenshot-Befund Projektleitung: Kopfzeile im
+  Agent-Dialog rechts abgeschnitten („Schließen“ halb sichtbar), horizontale Scrollbar. Aufgabe
+  um responsives Kopfzeilen-/Overflow-Layout für Dialog und Pop-out erweitert; Status wieder
+  `in Umsetzung`.
+
