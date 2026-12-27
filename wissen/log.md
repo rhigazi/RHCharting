@@ -4,6 +4,7 @@
 
 ## 2026-12-27
 
+- **Creation** A13 (Fokus-Referenzen & Kontextqualität: #N eindeutig, fehlende Markierung melden/klären, ISO-Zeiten, `focusBars` ≥ 500) und A14 (Screenshot-Anhang & Live-Fokusbild: Bild als Anhang an den Agenten, Fallback, UI-Transparenz) aus der Praxis-Diskussion angelegt (`freigabe: false`).
 - **Update** Praxis-Feedback nachgetragen: A1 um Polling-Transport (`/api/agent/register`/`poll`) für den Colab-Proxy, A4 um Fortschrittsanzeige/SSE-Abschluss, A10 um Einmal-Markieren/Anfasser, A11 um vollständigen Fokus-Kontext/Ausschnitt-Screenshot und Pin-Spannen erweitert; neu **Creation** A12 (Agentenmodus-Rechtegrenzen: kein Software-Code, Chart/Pine erlaubt, `freigabe: false`).
 - **Update** A9 (Chat-Pop-out), A10 (Chart-Fokus-Markierungen) und A11 (Fokus-Kontext/Ausschnitt-Screenshot) umgesetzt: eigenständige `site/chat.html` mit Cookie-Auth und Popup-Blocker-Hinweis; `focusMarks` im Workspace-State, `site/focus-marks.mjs`, `/api/agent/focus`, `chartctl focus` und `rh.focus.*`; Fokus-Kontext mit PNG-Zuschnitt und Chat-Schalter „nur Fokus“; Tests `tests/test_chat_popout.py`, `tests/test_focus_marks.py`, `tests/test_focus_context.py`; alle drei Aufgaben `zur Abnahme`, Feature `chart-fokus` auf `in Umsetzung`.
 - **Creation** A9 (Chat-Pop-out), A10 (Chart-Fokus-Markierungen Pin/Rechteck) und A11 (Fokus-Kontext + Ausschnitt-Screenshot) samt Feature `chart-fokus.md` angelegt (alle `offen`, `freigabe: false`); Tagesplan um Schritte 9–11 ergänzt.
