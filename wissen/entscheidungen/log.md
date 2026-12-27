@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Projektleitung gibt A16 (Shell-Permission-Fehlalarm) frei
+
+- **Aufgabe:** [A16: Fehlalarm „Leerer oder ungültiger Shell-Befehl“ im Agentenmodus beheben](/aufgaben/a16-shell-permission-fehlalarm.md)
+- **Kontext:** Nach A12 zeigte der Chat bei erfolgreichen `chartctl`-Aufrufen (Pine-Lauf) fälschlich Permission-Fehler, weil `parse_opencode_event` den Tool-Input nicht aus `part.state.input` liest; zusätzlich fehlte dem laufenden Server nach A15 der Clear-Endpunkt (404, inzwischen durch Neustart behoben).
+- **Entscheidung:** A16 ist umsetzbar (`freigabe: true`); die Worker-Session behebt Normalisierung/Guard, die A12-Rechtegrenzen bleiben unverändert fail-closed.
+- **Begründung:** Ausdrücklicher Freigabe-Auftrag der Projektleitung im Chat („A16 freigegeben“).
+- **Auswirkung:** `wissen/aufgaben/a16-shell-permission-fehlalarm.md` auf `freigabe: true`, Aufgabenindex „Freigabe: ja“, Tagesplan-Schritt 16 startbar.
+
 ## 2026-12-27: Projektleitung nimmt A3 (Pine-Strategie-Loop) ab
 
 - **Aufgabe:** [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md)
