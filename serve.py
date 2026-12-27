@@ -494,6 +494,8 @@ def _chat_context_provider(dataset=None, focus=False):
         "datasetId": ds,
         "markdown": agent_context.render_markdown(ctx),
         "screenshotPath": out_screenshot,
+        "focusMarks": ctx.get("focusMarks") or [],
+        "focusNumbers": [m.get("number") for m in (ctx.get("focusMarks") or []) if isinstance(m, dict)],
         "focus": focus_info,
         "notes": ctx.get("notes") or [],
     }

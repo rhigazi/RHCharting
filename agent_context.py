@@ -14,15 +14,60 @@ import json
 import math
 import os
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pine_loop
 from focus_marks import clean_focus_marks
 
-DEFAULT_LIMITS = {"bars": 20, "focusBars": 200, "drawings": 20, "trades": 10, "indicators": 20}
+DEFAULT_LIMITS = {"bars": 20, "focusBars": 500, "drawings": 20, "trades": 10, "indicators": 20}
 MAX_LIMITS = {"bars": 200, "focusBars": 1000, "drawings": 200, "trades": 100, "indicators": 50}
 DATASET_RE = pine_loop.DATASET_RE
 MAX_FOCUS_SCREENSHOT_BYTES = 2 * 1024 * 1024
+
+# Rohe Zeichnungstypen (u. a. chinesische Chart-Typen) lesbar übersetzen.
+DRAWING_TYPE_LABELS = {
+    "horizontal": "Horizontale Linie",
+    "horizontal_line": "Horizontale Linie",
+    "rectangle": "Rechteck",
+    "rect": "Rechteck",
+    "trendline": "Trendlinie",
+    "trend_line": "Trendlinie",
+    "ray": "Strahl",
+    "arrow": "Pfeil",
+    "channel": "Kanal",
+    "fibonacci": "Fibonacci",
+    "text": "Text",
+    "文字": "Text",
+    "趋势线": "Trendlinie",
+    "矩形": "Rechteck",
+    "水平线": "Horizontale Linie",
+    "射线": "Strahl",
+    "箭头": "Pfeil",
+    "通道": "Kanal",
+    "斐波那契": "Fibonacci",
+    "FiboRH": "Fibonacci (FiboRH)",
+    "trend channel": "Kanal",
+}
+
+
+def _iso_time(value):
+    """Epoch-Millisekunden als UTC-ISO-Zeit (mit Millisekunden), sonst None."""
+    number = _num(value)
+    if number is None:
+        return None
+    try:
+        dt = datetime.fromtimestamp(number / 1000.0, tz=timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def _drawing_type_label(kind):
+    raw = str(kind or "").strip()
+    if not raw:
+        return "Zeichnung"
+    return DRAWING_TYPE_LABELS.get(raw) or DRAWING_TYPE_LABELS.get(raw.lower()) or raw
 
 
 class ContextError(Exception):
@@ -229,7 +274,12 @@ def _compact_drawing(item, index):
     if isinstance(item, (list, tuple)):
         kind = str(item[0]) if item else "drawing"
         points = [p for p in item[1:3] if isinstance(p, (list, tuple)) and len(p) >= 2]
-        out = {"index": index, "type": kind}
+        out = {
+            "index": index,
+            "ref": f"Z{index + 1}",
+            "type": kind,
+            "typeLabel": _drawing_type_label(kind),
+        }
         if points:
             out["points"] = [
                 [_round(p[0], 0), _round(p[1], 4)] for p in points
@@ -245,12 +295,18 @@ def _compact_drawing(item, index):
                 out["meta"] = meta
         return out
     if isinstance(item, dict):
-        out = {"index": index, "type": str(item.get("type") or item.get("kind") or "drawing")}
+        kind = str(item.get("type") or item.get("kind") or "drawing")
+        out = {
+            "index": index,
+            "ref": f"Z{index + 1}",
+            "type": kind,
+            "typeLabel": _drawing_type_label(kind),
+        }
         for key in ("points", "price", "time", "color", "label", "text"):
             if key in item:
                 out[key] = item[key]
         return out
-    return {"index": index, "type": "unknown"}
+    return {"index": index, "ref": f"Z{index + 1}", "type": "unknown", "typeLabel": "Unbekannt"}
 
 
 def _collect_drawings(workspace_state, limit, notes):
@@ -457,10 +513,13 @@ def _collect_focus_marks(marks, dataset_id, bars, bar_budget, notes):
         }
         if mark["kind"] == "pin":
             item["time"] = mark["time"]
+            item["timeIso"] = _iso_time(mark["time"])
             item["price"] = mark["price"]
         else:
             item["t1"] = mark["t1"]
             item["t2"] = mark["t2"]
+            item["t1Iso"] = _iso_time(mark["t1"])
+            item["t2Iso"] = _iso_time(mark["t2"])
             item["p1"] = mark["p1"]
             item["p2"] = mark["p2"]
         mark_bars = _bars_for_mark(mark, bars)
@@ -744,11 +803,18 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
         range_out = compact_chart.get("range")
 
     focus_items = _collect_focus_marks(marks, dataset_id, bars, lim["focusBars"], notes)
+    range_iso = None
+    if isinstance(range_out, dict):
+        range_iso = {
+            "from": _iso_time(range_out.get("from")),
+            "to": _iso_time(range_out.get("to")),
+        }
     context = {
         "ok": True,
         "datasetId": dataset_id,
         "dataset": _safe_meta(meta, dataset_id),
         "range": range_out,
+        "rangeIso": range_iso,
         "liveState": compact_chart,
         "priceSummary": _price_summary(bars),
         "lastBars": [x for x in (_compact_bar(b) for b in shown_bars) if x is not None],
@@ -789,14 +855,18 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
             context["priceSummary"] = _price_summary(focus_bars) if focus_bars else None
             context["lastBars"] = [x for x in (_compact_bar(b) for b in focus_bars) if x is not None]
             context["focusIndicators"] = _focus_indicator_stats(payload, bars, focus_bars)
+            focus_from = min(mark_times) if mark_times else None
+            focus_to = max(mark_times) if mark_times else None
             focus_info = {
                 "requested": True,
                 "active": True,
                 "markCount": len(marks),
                 "numbers": [m["number"] for m in focus_items],
                 "ids": [m["id"] for m in focus_items],
-                "from": min(mark_times) if mark_times else None,
-                "to": max(mark_times) if mark_times else None,
+                "from": focus_from,
+                "to": focus_to,
+                "fromIso": _iso_time(focus_from),
+                "toIso": _iso_time(focus_to),
                 "barCount": len(focus_bars),
             }
             if screenshot_path:
@@ -842,6 +912,10 @@ def render_markdown(context):
     rng = context.get("range")
     if isinstance(rng, dict):
         lines.append(f"- Sichtbarer Bereich: {rng.get('from')} – {rng.get('to')} ({rng.get('bars')} Bars)")
+        rng_iso = context.get("rangeIso") if isinstance(context.get("rangeIso"), dict) else {}
+        from_iso, to_iso = rng_iso.get("from"), rng_iso.get("to")
+        if from_iso or to_iso:
+            lines.append(f"- Sichtbarer Bereich (UTC): {from_iso or '–'} – {to_iso or '–'}")
     else:
         lines.append("- Sichtbarer Bereich: nicht verfügbar")
     price = context.get("priceSummary")
@@ -876,11 +950,14 @@ def render_markdown(context):
         for mark in marks:
             note = f" · Notiz: {mark.get('note')}" if mark.get("note") else ""
             if mark.get("kind") == "pin":
-                where = f"Pin bei Zeit {mark.get('time')} / Preis {_fmt(mark.get('price'), 4)}"
+                when = mark.get("timeIso") or mark.get("time")
+                where = f"Pin bei Zeit {when} (UTC) / Preis {_fmt(mark.get('price'), 4)}"
             else:
+                t1 = mark.get("t1Iso") or mark.get("t1")
+                t2 = mark.get("t2Iso") or mark.get("t2")
                 where = (
-                    f"Rechteck Zeit {mark.get('t1')}–{mark.get('t2')} / "
-                    f"Preis {_fmt(mark.get('p1'))}–{_fmt(mark.get('p2'))}"
+                    f"Rechteck Zeit {t1}–{t2} (UTC) / "
+                    f"Preisbereich {_fmt(mark.get('p1'))}–{_fmt(mark.get('p2'))}"
                 )
             mark_bars = mark.get("bars") or []
             lines.append(
@@ -897,24 +974,26 @@ def render_markdown(context):
                 )
             if not focus_active and mark_bars:
                 lines.append("  - Bars im markierten Bereich:")
-                lines.append("    | Zeit (UTC ms) | O | H | L | C | V |")
-                lines.append("    |---|---|---|---|---|---|")
+                lines.append("    | Zeit (UTC) | Epoch ms | O | H | L | C | V |")
+                lines.append("    |---|---|---|---|---|---|---|")
                 for b in mark_bars:
                     lines.append(
-                        f"    | {b.get('time')} | {_fmt(b.get('open'))} | {_fmt(b.get('high'))} | "
-                        f"{_fmt(b.get('low'))} | {_fmt(b.get('close'))} | {_fmt(b.get('volume'), 0)} |"
+                        f"    | {_iso_time(b.get('time')) or '–'} | {b.get('time')} | {_fmt(b.get('open'))} | "
+                        f"{_fmt(b.get('high'))} | {_fmt(b.get('low'))} | {_fmt(b.get('close'))} | "
+                        f"{_fmt(b.get('volume'), 0)} |"
                     )
         lines.append("")
 
     bars = context.get("lastBars") or []
     lines.append(f"## Letzte Bars ({len(bars)})")
     if bars:
-        lines.append("| Zeit (UTC ms) | O | H | L | C | V |")
-        lines.append("|---|---|---|---|---|---|")
+        lines.append("| Zeit (UTC) | Epoch ms | O | H | L | C | V |")
+        lines.append("|---|---|---|---|---|---|---|")
         for b in bars:
             lines.append(
-                f"| {b.get('time')} | {_fmt(b.get('open'))} | {_fmt(b.get('high'))} | "
-                f"{_fmt(b.get('low'))} | {_fmt(b.get('close'))} | {_fmt(b.get('volume'), 0)} |"
+                f"| {_iso_time(b.get('time')) or '–'} | {b.get('time')} | {_fmt(b.get('open'))} | "
+                f"{_fmt(b.get('high'))} | {_fmt(b.get('low'))} | {_fmt(b.get('close'))} | "
+                f"{_fmt(b.get('volume'), 0)} |"
             )
     else:
         lines.append("- keine Bars")
@@ -942,11 +1021,14 @@ def render_markdown(context):
 
     drawings = context.get("drawings") or {}
     lines.append(f"## Zeichnungen ({drawings.get('count', 0)})")
+    lines.append("(Zeichnungen werden als Z1, Z2, … referenziert – niemals als #N.)")
     for d in drawings.get("items") or []:
         pts = d.get("points")
         pts_text = " → ".join(f"({p[0]}, {_fmt(p[1])})" for p in pts) if pts else ""
         extra = f" · {d.get('label')}" if d.get("label") else ""
-        lines.append(f"- #{d.get('index')} {d.get('type')} {pts_text}{extra}".rstrip())
+        ref = d.get("ref") or f"Z{int(d.get('index', 0)) + 1}"
+        label = d.get("typeLabel") or d.get("type")
+        lines.append(f"- {ref} (Zeichnung {int(d.get('index', 0)) + 1}) {label} {pts_text}{extra}".rstrip())
     if not (drawings.get("items") or []):
         lines.append("- keine Zeichnungen")
     lines.append("")

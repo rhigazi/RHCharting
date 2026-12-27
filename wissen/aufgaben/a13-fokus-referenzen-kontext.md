@@ -2,8 +2,8 @@
 type: Task
 title: "A13: Fokus-Referenzen & Kontextqualität (#N eindeutig, lesbare Zeiten, volle Fokus-Bars)"
 description: "#N bezieht sich immer auf Fokus-Markierungen (nie auf Zeichnungen), fehlende Markierungen werden sauber gemeldet, Zeiten sind lesbar und markierte Bereiche werden nicht unnötig bei 200 Bars abgeschnitten."
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-4-ki-kontext-analyse.md
@@ -62,4 +62,17 @@ Kontext ankommen.
 
 # Ergebnisse
 
-*Noch keine.*
+- Umgesetzt in `agent_context.py`, `agent_chat.py`, `serve.py`:
+  - Fokus-Markierungen bleiben `#1`, `#2`, …; Zeichnungen werden als `Z1`, `Z2`, … mit lesbaren
+    Typen (Text, Trendlinie, Rechteck …) in JSON (`ref`, `typeLabel`) und Markdown dargestellt.
+  - Prompt-Regel „#N ausschließlich Fokus-Markierungen“; bei fehlender Markierung expliziter
+    Schutz-Hinweis („Keine Fokus-Markierung #N – nicht auf Zeichnung ausweichen“).
+  - `focusBars`-Default 500 (Max 1000); 208-Bar-Rechteck vollständig, über Limit klarer Hinweis
+    bei unveränderter Bereichs-Summary.
+  - UTC-ISO-Zeiten zusätzlich zu Epoch-Millisekunden in JSON (`timeIso`, `t1Iso`, `t2Iso`,
+    `rangeIso`, `fromIso`/`toIso`) und Markdown-Tabellen; Timeframe/Preisbereich beschriftet.
+- Tests: `tests/test_focus_context.py` um A13-Fälle erweitert (Zeichnungs-Kollision,
+  fehlende `#N`-Markierung inkl. Chat-Integration, 208 Bars/Trunkierung >500, ISO-Zeit).
+  `python3 -m pytest tests/test_focus_context.py tests/test_agent_context.py tests/test_agent_chat.py -q`
+  → 22 passed (vor Ergänzung des Integrationstests; danach 11 in `test_focus_context.py`).
+- Live-/Smoke-Check: noch offen (kein Chart-Tab aktiv).

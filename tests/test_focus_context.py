@@ -467,3 +467,133 @@ console.log(JSON.stringify({ body }));
     out = json.loads(proc.stdout.strip().splitlines()[-1])
     assert out["body"]["focus"] is True
     assert out["body"]["dataset"] == "alpaca-stock_test_5m"
+
+
+def test_a13_drawings_referenced_as_z_and_readable_types(tmp_path):
+    base, times, _ = make_fixture(tmp_path)
+    state_path = base / "state" / f"{DATASET_ID}.json"
+    data = json.loads(state_path.read_text(encoding="utf-8"))
+    data["drawings"] = {"version": 3, "drawings": [
+        ["文字", [times[1], 103.0], [times[1], 103.0], "Textmarke 257.5", {}],
+        ["趋势线", [times[1], 101.0], [times[3], 105.0], {}, {}],
+        ["矩形", [times[2], 102.0], [times[4], 106.0], {}, {}],
+    ]}
+    state_path.write_text(json.dumps(data), encoding="utf-8")
+    ctx = agent_context.build_context(base, DATASET_ID, focus=True)
+    drawings = ctx["drawings"]["items"]
+    assert [d["ref"] for d in drawings] == ["Z1", "Z2", "Z3"]
+    assert [d["typeLabel"] for d in drawings] == ["Text", "Trendlinie", "Rechteck"]
+    md = agent_context.render_markdown(ctx)
+    assert "- Z1 (Zeichnung 1) Text" in md
+    assert "Z2 (Zeichnung 2) Trendlinie" in md
+    assert "Z3 (Zeichnung 3) Rechteck" in md
+    assert "- #0" not in md and "- #1 Text" not in md
+    assert "#1 pin" in md
+    # Lesbare UTC-ISO-Zeit zusätzlich zu Epoch-Millisekunden
+    pin = ctx["focusMarks"][0]
+    assert pin["time"] == times[2]
+    assert pin["timeIso"] == "2025-12-25T22:10:00.000Z"
+    rect = ctx["focusMarks"][1]
+    assert rect["t1Iso"].endswith("Z") and rect["t2Iso"].endswith("Z")
+    assert "2025-12-25T22:10:00.000Z" in md
+    assert "Preisbereich" in md
+
+
+def test_a13_missing_focus_reference_gets_protection_hint():
+    ctx = {
+        "datasetId": DATASET_ID,
+        "focus": {"requested": True, "active": True, "numbers": [1, 2]},
+        "markdown": "# Kontext",
+        "focusMarks": [{"number": 1}, {"number": 2}],
+    }
+    prompt = agent_chat.build_prompt("Was siehst du in #1 und #3?", ctx)
+    assert "Keine Fokus-Markierung #3" in prompt
+    assert "nicht auf Zeichnung ausweichen" in prompt
+    assert "Keine Fokus-Markierung #1" not in prompt
+    assert "#1, #2, … bezeichnen ausschließlich Fokus-Markierungen" in prompt
+    # Ohne Fokus-Markierungen ist jede #N-Referenz ein fehlender Hinweis
+    prompt_empty = agent_chat.build_prompt("Was ist #1?", {"datasetId": DATASET_ID, "focus": {"requested": True, "active": False}})
+    assert "Keine Fokus-Markierung #1" in prompt_empty
+
+
+def _make_long_fixture(tmp_path, bar_count):
+    base = tmp_path
+    ds = base / "site" / "datasets"
+    ds.mkdir(parents=True, exist_ok=True)
+    times = [1766700000000 + i * 300000 for i in range(bar_count)]
+    bars = [
+        {"time": t, "open": 100 + i, "high": 102 + i, "low": 99 + i, "close": 101 + i, "volume": 1000 + i}
+        for i, t in enumerate(times)
+    ]
+    payload = {
+        "meta": {"title": "Lang", "symbol": "LONG · 5m", "short": "LONG", "timeframe": "5m",
+                 "intervalMs": 300000, "provider": "alpaca-stock", "bars": len(bars),
+                 "from": times[0], "to": times[-1]},
+        "bars": bars, "trades": [],
+    }
+    (ds / f"{DATASET_ID}.js").write_text(
+        "// Fixture\nwindow.LUMEN_PINE = " + json.dumps(payload) + ";\n", encoding="utf-8"
+    )
+    state = base / "state"
+    state.mkdir(parents=True, exist_ok=True)
+    workspace = {
+        "version": 1, "datasetId": DATASET_ID, "updatedAt": "2026-01-01T00:00:00Z",
+        "drawings": {"version": 3, "drawings": []},
+        "focusMarks": [
+            {"id": "fm-long", "kind": "rect", "t1": times[1], "t2": times[-2], "p1": 99, "p2": 102 + bar_count - 1},
+        ],
+    }
+    (state / f"{DATASET_ID}.json").write_text(json.dumps(workspace), encoding="utf-8")
+    (state / "_global_lines.json").write_text(json.dumps({"version": 1, "lines": []}), encoding="utf-8")
+    (state / "_rsi_lines.json").write_text(json.dumps({"version": 1, "lines": []}), encoding="utf-8")
+    return base, times
+
+
+def test_a13_default_focus_budget_keeps_208_bars_and_truncates_above_limit(tmp_path):
+    assert agent_context.DEFAULT_LIMITS["focusBars"] >= 500
+    assert agent_context.MAX_LIMITS["focusBars"] == 1000
+    base, times = _make_long_fixture(tmp_path / "full208", 210)
+    ctx = agent_context.build_context(base, DATASET_ID, focus=True)
+    mark = ctx["focusMarks"][0]
+    assert mark["barCount"] == 208
+    assert len(mark["bars"]) == 208
+    assert ctx["focus"]["barCount"] == 208
+    assert len(ctx["lastBars"]) == 208
+    assert not any("gekürzt" in n and "Fokus-Bars" in n for n in ctx["notes"])
+    # summary covers all 208 bars (open first close, high max, low min)
+    assert mark["summary"]["high"] == 102 + 208  # bars index 1..208
+    assert mark["summary"]["low"] == 99 + 1
+
+    base2, _ = _make_long_fixture(tmp_path / "over", 600)
+    ctx2 = agent_context.build_context(base2, DATASET_ID, focus=True)
+    assert len(ctx2["focusMarks"][0]["bars"]) == 500
+    assert ctx2["focusMarks"][0]["barCount"] == 598
+    assert ctx2["focus"]["barCount"] == 500
+    notes = " | ".join(ctx2["notes"])
+    assert "Fokus-Bars" in notes and "gekürzt" in notes
+    # Bereichs-Summary bleibt unverändert (alle 598 Bars)
+    assert ctx2["focusMarks"][0]["summary"]["high"] == 102 + 598
+    assert ctx2["focusMarks"][0]["summary"]["low"] == 99 + 1
+
+
+def test_a13_chat_integration_missing_mark_hint_without_marks(tmp_path):
+    base, _, _ = make_fixture(tmp_path, with_marks=False)
+    ctx = agent_context.build_context(base, DATASET_ID, focus=True)
+
+    def provider(dataset, focus=False):
+        return {
+            "datasetId": dataset,
+            "markdown": agent_context.render_markdown(ctx),
+            "focusMarks": ctx.get("focusMarks") or [],
+            "focusNumbers": [],
+            "focus": ctx.get("focus"),
+            "notes": ctx.get("notes") or [],
+        }
+
+    adapter = ScriptedAdapter()
+    service = agent_chat.ChatService(tmp_path / "chat-a13", adapter=adapter, context_provider=provider)
+    started = service.start_message("Was siehst du in #1?", dataset=DATASET_ID, focus=True)
+    wait_job(service, started["jobId"])
+    prompt = adapter.requests[0]["prompt"]
+    assert "Keine Fokus-Markierung #1 – nicht auf Zeichnung ausweichen" in prompt
+    assert "Fokus-Markierungen sind Z1" not in prompt

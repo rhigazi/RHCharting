@@ -4,6 +4,7 @@
 
 ## 2026-12-27
 
+- **Update** A13 (Fokus-Referenzen & Kontextqualität) umgesetzt: `#N` nur für Fokus-Markierungen, Zeichnungen als `Z1…` mit lesbaren Typen, Schutz-Hinweis bei fehlender Markierung, `focusBars`-Default 500, UTC-ISO-Zeiten in JSON/Markdown; Tests grün; Aufgabe `zur Abnahme`.
 - **Update** Projektleitung hat A12–A14 freigegeben (`freigabe: true`, Entscheidungslog); Umsetzung durch Worker-Session.
 - **Creation** A13 (Fokus-Referenzen & Kontextqualität: #N eindeutig, fehlende Markierung melden/klären, ISO-Zeiten, `focusBars` ≥ 500) und A14 (Screenshot-Anhang & Live-Fokusbild: Bild als Anhang an den Agenten, Fallback, UI-Transparenz) aus der Praxis-Diskussion angelegt (`freigabe: false`).
 - **Update** Praxis-Feedback nachgetragen: A1 um Polling-Transport (`/api/agent/register`/`poll`) für den Colab-Proxy, A4 um Fortschrittsanzeige/SSE-Abschluss, A10 um Einmal-Markieren/Anfasser, A11 um vollständigen Fokus-Kontext/Ausschnitt-Screenshot und Pin-Spannen erweitert; neu **Creation** A12 (Agentenmodus-Rechtegrenzen: kein Software-Code, Chart/Pine erlaubt, `freigabe: false`).

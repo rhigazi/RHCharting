@@ -146,6 +146,10 @@ def build_prompt(message, context=None, permissions=None, screenshot_path=None):
             "Fehlende Rechte nicht umgehen: keine Dateien/State ändern bzw. keine Befehle ausführen, "
             "sondern Erklärung oder Rückfrage liefern."
         )
+    lines.append(
+        "Referenzregel: #1, #2, … bezeichnen ausschließlich Fokus-Markierungen. "
+        "Zeichnungen sind Z1, Z2, … und werden niemals mit #N angesprochen."
+    )
     dataset = context.get("datasetId")
     if dataset:
         lines.append(f"Aktiver Datensatz: {dataset}")
@@ -159,6 +163,29 @@ def build_prompt(message, context=None, permissions=None, screenshot_path=None):
         else:
             lines.append(
                 "Fokus-Kontext: angefordert, aber keine Markierungen gesetzt – Vollkontext wird verwendet."
+            )
+    available_numbers = []
+    if isinstance(focus, dict) and focus.get("active"):
+        available_numbers = [int(n) for n in focus.get("numbers") or [] if isinstance(n, (int, float))]
+    elif isinstance(context.get("focusNumbers"), list):
+        available_numbers = [int(n) for n in context["focusNumbers"] if isinstance(n, (int, float))]
+    elif isinstance(context.get("focusMarks"), list):
+        available_numbers = [
+            int(m.get("number")) for m in context["focusMarks"]
+            if isinstance(m, dict) and isinstance(m.get("number"), (int, float))
+        ]
+    if available_numbers:
+        lines.append("Verfügbare Fokus-Markierungen: " + ", ".join(f"#{n}" for n in available_numbers))
+    requested_numbers = []
+    for match in re.findall(r"#(\d+)", message):
+        number = int(match)
+        if number not in requested_numbers:
+            requested_numbers.append(number)
+    for number in requested_numbers:
+        if number not in available_numbers:
+            lines.append(
+                f"Keine Fokus-Markierung #{number} – nicht auf Zeichnung ausweichen. "
+                f"Erkläre dem Nutzer, dass Fokus-Markierung #{number} fehlt, und frage nach, welche Markierung gemeint ist."
             )
     md = context.get("markdown")
     if isinstance(md, str) and md.strip():
