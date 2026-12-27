@@ -4,6 +4,8 @@
 
 ## 2026-12-27
 
+- **Update** A17 (Agenten-Chat: Timeout/Prozessabbruch) umgesetzt: `RH_CHAT_TIMEOUT` (Default 600 s), Prozessgruppe per TERM/KILL beendet, Reader-Queue gegen verlorene Zeilen, Status `timeout` mit Teilantwort/Folgenachricht; Tests `tests/test_agent_chat.py` erweitert, `tests/` 94 passed; Aufgabe `zur Abnahme`.
+- **Update** A18 (Test-Isolation) umgesetzt: `tests/conftest.py` leitet `RH_AGENT_LOG_FILE` in `tmp_path`, Bridge-Isolationstests ergänzt; Repo-`.rhcharting/`-Dateien bleiben beim Testlauf hashgleich; Aufgabe `zur Abnahme`.
 - **Creation** A17 (Agenten-Chat: Timeout/Prozessabbruch) aus Praxis-Logbefund 06:07–06:10 UTC angelegt: 120-s-Timeout zu knapp, nach `TIMEOUT` liefen Kindprozesse weiter; `freigabe: false`.
 - **Creation** A18 (Tests von Produktions-Auditlog/Chatdaten trennen) aus Logbefund angelegt: Testläufe schrieben 83 absichtliche Timeouts und weitere Einträge in `.rhcharting/agent_log.jsonl`; `freigabe: false`.
 - **Update** A16 (Fehlalarm „Leerer oder ungültiger Shell-Befehl“ im Agentenmodus) umgesetzt: `parse_opencode_event` liest Tool-Input/-Output/-Summary aus `part.state` und reicht strukturierte Felder an den Guard weiter, `agent_policy._extract_fields` nutzt `input`, wiederholte Status-Events desselben Tool-Calls werden je `callId` dedupliziert; Tests `tests/test_agent_permissions.py` erweitert, `tests/` 89 passed; Aufgabe `zur Abnahme`.

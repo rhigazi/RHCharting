@@ -215,6 +215,117 @@ def test_opencode_cli_adapter_invokes_cli_and_maps_flags(tmp_path):
     assert "--auto" in args2 and "--session" not in args2
 
 
+def test_chat_timeout_configurable_via_env(tmp_path, monkeypatch):
+    monkeypatch.delenv(agent_chat.CHAT_TIMEOUT_ENV, raising=False)
+    assert agent_chat.OpenCodeCliAdapter(tmp_path).timeout == agent_chat.DEFAULT_CHAT_TIMEOUT
+    monkeypatch.setenv(agent_chat.CHAT_TIMEOUT_ENV, "900")
+    adapter = agent_chat.OpenCodeCliAdapter(tmp_path)
+    assert adapter.timeout == 900.0
+    service = agent_chat.ChatService(tmp_path / "chat", adapter=adapter)
+    assert service.info()["timeoutSeconds"] == 900.0
+    assert agent_chat.OpenCodeCliAdapter(tmp_path, timeout=12).timeout == 12.0
+    for bad in ("0", "-5", "keine-zahl"):
+        monkeypatch.setenv(agent_chat.CHAT_TIMEOUT_ENV, bad)
+        assert agent_chat.OpenCodeCliAdapter(tmp_path).timeout == agent_chat.DEFAULT_CHAT_TIMEOUT
+
+
+def _process_alive(pid):
+    try:
+        stat_text = pathlib.Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    try:
+        state = stat_text.rsplit(")", 1)[1].split()[0]
+    except (IndexError, ValueError):
+        return True
+    return state != "Z"
+
+
+def test_opencode_cli_timeout_kills_process_group_and_late_events(tmp_path):
+    pid_file = tmp_path / "child.pid"
+    late_file = tmp_path / "late.txt"
+    child_script = tmp_path / "child.py"
+    child_script.write_text(
+        "import pathlib, time\n"
+        "time.sleep(1.2)\n"
+        f"pathlib.Path({str(late_file)!r}).write_text('late')\n",
+        encoding="utf-8",
+    )
+    script = tmp_path / "fake_opencode_timeout.py"
+    script.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, subprocess, sys, time\n"
+        f"child = subprocess.Popen([sys.executable, {str(child_script)!r}])\n"
+        f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
+        "print(json.dumps({'type':'session','sessionID':'ses_timeout01'}), flush=True)\n"
+        "print(json.dumps({'type':'text','sessionID':'ses_timeout01',"
+        "'part':{'type':'text','text':'Teilantwort'}}), flush=True)\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    adapter = agent_chat.OpenCodeCliAdapter(str(tmp_path), executable=str(script), timeout=0.8)
+    events = list(adapter.stream({
+        "sessionId": "ses_timeout01", "prompt": "Langlauf",
+        "permissions": {"read": True, "write": False, "execute": True},
+    }))
+    assert [e["type"] for e in events] == ["session", "text", "error"]
+    assert events[1]["text"] == "Teilantwort"
+    assert events[2]["code"] == "TIMEOUT"
+    child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+    deadline = time.time() + 2.0
+    while time.time() < deadline and _process_alive(child_pid):
+        time.sleep(0.05)
+    assert not _process_alive(child_pid)
+    time.sleep(0.8)
+    assert not late_file.exists()
+
+
+def test_chat_job_timeout_marks_partial_answer_and_ignores_late_events(tmp_path):
+    class TimeoutAdapter:
+        name = "timeout-test"
+        timeout = 0.5
+
+        def __init__(self):
+            self.requests = []
+
+        def stream(self, request):
+            self.requests.append(request)
+            if len(self.requests) == 1:
+                yield {"type": "session", "sessionId": "ses_timeout02"}
+                yield {"type": "text", "text": "Teilantwort"}
+                yield {"type": "error", "code": "TIMEOUT",
+                       "message": "Zeitüberschreitung der Agent-Antwort"}
+                yield {"type": "text", "text": "SPÄT"}
+                yield {"type": "tool", "name": "getState", "status": "done"}
+            else:
+                yield {"type": "text", "text": "Folgeantwort"}
+
+    adapter = TimeoutAdapter()
+    service = agent_chat.ChatService(
+        tmp_path / "chat", adapter=adapter,
+        context_provider=lambda ds: {"datasetId": "ds", "markdown": "# Kontext", "notes": []},
+    )
+    started = service.start_message("Langlauf", dataset="ds",
+                                    permissions={"read": True, "write": False, "execute": True})
+    events = wait_job(service, started["jobId"])
+    visible = [e for e in events if e["type"] != "status"]
+    assert [e["type"] for e in visible] == ["session", "text", "error", "done"]
+    assert visible[-1]["status"] == "timeout"
+    assert not any(e.get("text") == "SPÄT" for e in events)
+    history = service.history(20)
+    assert not any(h.get("role") == "tool" for h in history)
+    assistant = [h for h in history if h["role"] == "assistant"][-1]
+    assert assistant["text"] == "Teilantwort" and assistant["status"] == "timeout"
+    assert any(h["role"] == "error" and h["code"] == "TIMEOUT" for h in history)
+
+    second = service.start_message("Weiter", dataset="ds")
+    events2 = wait_job(service, second["jobId"])
+    assert any(e["type"] == "text" and e["text"] == "Folgeantwort" for e in events2)
+    assert events2[-1]["status"] == "ok"
+    assert adapter.requests[1]["sessionId"] == "ses_timeout02"
+
+
 class RunningServer:
     def __init__(self, bridge):
         self.bridge = bridge

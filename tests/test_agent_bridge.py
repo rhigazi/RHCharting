@@ -436,3 +436,25 @@ def test_sse_command_roundtrip(tmp_path):
         assert body["ok"] is True
         assert body["result"] == {"ok": True, "data": {"symbol": "AAPL"}}
         conn.close()
+
+
+def test_test_env_isolates_bridge_log_from_repo(tmp_path):
+    repo_log = ROOT / ".rhcharting" / "agent_log.jsonl"
+    before = repo_log.read_bytes() if repo_log.exists() else None
+    bridge = agent_bridge.AgentBridge(ROOT)
+    log_file = pathlib.Path(bridge._log_file())
+    assert log_file.parent == tmp_path
+    assert log_file.name == "agent_log.jsonl"
+    bridge.log_entry("command", command={"cmd": "getState"}, result={"ok": True})
+    assert log_file.is_file()
+    after = repo_log.read_bytes() if repo_log.exists() else None
+    assert after == before
+
+
+def test_bridge_default_log_path_stays_in_base_dir(tmp_path, monkeypatch):
+    monkeypatch.delenv(agent_bridge.LOG_ENV, raising=False)
+    bridge = agent_bridge.AgentBridge(tmp_path)
+    bridge.log_entry("command", command={"cmd": "getState"}, result={"ok": True})
+    default_log = tmp_path / ".rhcharting" / "agent_log.jsonl"
+    assert default_log.is_file()
+    assert json.loads(default_log.read_text(encoding="utf-8").splitlines()[-1])["event"] == "command"

@@ -2,13 +2,13 @@
 type: Task
 title: "A18: Tests von Produktions-Auditlog und Chatdaten trennen"
 description: "Testläufe schreiben über AgentBridge(ROOT)/serve.Handler Command-, Screen-, Pine- und Timeout-Einträge in das echte `.rhcharting/agent_log.jsonl` und verrauschen die Fehlerdiagnose. Tests müssen in temporäre Pfade loggen."
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
 feature: /features/agent-chat-dialog.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel
@@ -71,4 +71,11 @@ Chatdateien im Repo verändern; die Diagnose soll nur echte Laufzeitereignisse e
 
 # Ergebnisse
 
-*Noch keine.*
+- `tests/conftest.py` mit autouse-Fixture: setzt `RH_AGENT_LOG_FILE` pro Test auf einen
+  temporären Pfad, sodass `AgentBridge`-Logs aus Tests nicht mehr im Repo landen.
+- Tests in `tests/test_agent_bridge.py`: Bridge mit `ROOT` schreibt unter Testisolation in
+  `tmp_path` und lässt `.rhcharting/agent_log.jsonl` unverändert; Default-Logpfad im normalen
+  Basisverzeichnis bleibt `<base_dir>/.rhcharting/agent_log.jsonl`.
+- Verifikation: Vor/nach `python3 -m pytest tests/ -q` (94 passed) hatten
+  `.rhcharting/agent_log.jsonl`, `chat_history.json` und `chat_session.json` identische Größe
+  und SHA-256-Summe.

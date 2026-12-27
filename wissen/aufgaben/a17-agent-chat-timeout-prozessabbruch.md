@@ -2,13 +2,13 @@
 type: Task
 title: "A17: Agenten-Chat: Timeout und Prozessabbruch sauber behandeln"
 description: "Langlaufende Agenten-Aufträge überschreiten das feste 120-s-Timeout; nach TIMEOUT liefen Kindprozesse weiter und führten Chart-/Pine-Aktionen aus. Timeout angemessen/konfigurierbar machen, gesamte Prozessgruppe beenden, Status/Teilantwort sauber behandeln."
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
 feature: /features/agent-chat-dialog.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel
@@ -69,4 +69,17 @@ Chart-/Pine-Aufträge sinnvoll zulassen und bei echten Timeouts/Abbruch zuverlä
 
 # Ergebnisse
 
-*Noch keine.*
+- `OpenCodeCliAdapter`: Timeout konfigurierbar über `RH_CHAT_TIMEOUT` (Sekunden, Standard
+  600 s; ungültige Werte fallen auf den Default zurück), `ChatService.info()` liefert
+  `timeoutSeconds`.
+- CLI-Läufe starten in eigener Prozessgruppe (`start_new_session`); bei Timeout, Fehler oder
+  Generator-Abbruch beendet `_terminate_process_group` die gesamte Gruppe (TERM, Frist, KILL).
+- Stdout wird über einen Reader-Thread mit Queue gelesen, damit gepufferte JSON-Zeilen nicht
+  verloren gehen; Timeout/Fehler beenden den Stream, späte Events werden verworfen.
+- `ChatService` setzt bei `TIMEOUT` den Status `timeout` statt `error`, bewahrt die Teilantwort
+  mit `status: timeout`, loggt `chat.done status: timeout` und hält die Session für
+  Folgenachrichten offen; UI zeigt „Zeitüberschreitung – Antwort unvollständig“.
+- Tests (`tests/test_agent_chat.py`): Env-Konfiguration/Default, Fake-CLI mit Kindprozess
+  (Kindprozess beendet, kein später Schreibzugriff), `ChatService`-Timeout mit Teilantwort,
+  verworfenen Spät-Events und funktionierender Folgenachricht.
+- `python3 -m pytest tests/ -q` → 94 passed; README um `RH_CHAT_TIMEOUT` ergänzt.

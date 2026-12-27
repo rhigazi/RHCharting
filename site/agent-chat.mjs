@@ -305,6 +305,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
         finishProgress();
         setBusy(false);
         if (ev.status === 'permission_required') setStatus('Berechtigung erforderlich – Session bleibt offen', 'warn');
+        else if (ev.status === 'timeout') setStatus('Zeitüberschreitung – Antwort unvollständig', 'warn');
         else if (ev.status === 'error') setStatus('Fehler bei der Agent-Antwort', 'err');
         else setStatus('Bereit', 'ok');
         closeSource();

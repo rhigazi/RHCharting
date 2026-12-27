@@ -12,9 +12,11 @@ ergänzen. Secrets bleiben ausschließlich in der Server-Umgebung.
 from __future__ import annotations
 
 import json
+import math
 import os
+import queue
 import re
-import select
+import signal
 import subprocess
 import threading
 import time
@@ -28,6 +30,9 @@ MAX_MESSAGE_CHARS = 8000
 MAX_PROMPT_CHARS = 48000
 MAX_HISTORY = 300
 DEFAULT_PERMISSIONS = {"read": True, "write": False, "execute": False}
+DEFAULT_CHAT_TIMEOUT = 600.0
+CHAT_TIMEOUT_ENV = "RH_CHAT_TIMEOUT"
+CHAT_TERM_GRACE = 2.0
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 TEXT_ONLY_MODEL_PATTERNS = (
     "deepseek-chat", "deepseek-reasoner", "deepseek-r1", "gpt-3.5", "o1-mini",
@@ -384,16 +389,86 @@ def build_prompt(message, context=None, permissions=None, screenshot_path=None):
     return prompt
 
 
+def _chat_timeout_from_env(default=DEFAULT_CHAT_TIMEOUT):
+    raw = os.environ.get(CHAT_TIMEOUT_ENV, "").strip()
+    if not raw:
+        return float(default)
+    try:
+        value = float(raw)
+    except ValueError:
+        return float(default)
+    if not math.isfinite(value) or value <= 0:
+        return float(default)
+    return value
+
+
+def _terminate_process_group(proc, grace=CHAT_TERM_GRACE):
+    """Beendet den CLI-Prozess samt gesamter Prozessgruppe (TERM, dann KILL)."""
+    if proc is None:
+        return
+    if os.name != "posix":
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=grace)
+            except Exception:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=1.0)
+                except Exception:
+                    pass
+        return
+    group = proc.pid
+
+    def group_alive():
+        proc.poll()
+        try:
+            os.killpg(group, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except OSError:
+            return False
+
+    if group_alive():
+        try:
+            os.killpg(group, signal.SIGTERM)
+        except OSError:
+            pass
+        deadline = time.time() + max(0.05, float(grace))
+        while time.time() < deadline:
+            if not group_alive():
+                break
+            time.sleep(0.05)
+        if group_alive():
+            try:
+                os.killpg(group, signal.SIGKILL)
+            except OSError:
+                pass
+            kill_deadline = time.time() + 1.0
+            while time.time() < kill_deadline and group_alive():
+                time.sleep(0.05)
+    try:
+        proc.wait(timeout=1.0)
+    except Exception:
+        pass
+
+
 class OpenCodeCliAdapter:
     """Persistente Sessions über `opencode run --format json` (gekapselter Adapter)."""
 
     name = "opencode-cli"
 
-    def __init__(self, base_dir=".", executable=None, timeout=120.0, model=None, agent=None,
+    def __init__(self, base_dir=".", executable=None, timeout=None, model=None, agent=None,
                  supports_images=None, delete_timeout=20.0):
         self.base_dir = base_dir
         self.executable = executable or os.environ.get("RH_CHAT_OPENCODE_BIN", "opencode")
-        self.timeout = float(timeout)
+        if timeout is None:
+            self.timeout = _chat_timeout_from_env()
+        else:
+            self.timeout = float(timeout)
+            if not math.isfinite(self.timeout) or self.timeout <= 0:
+                self.timeout = _chat_timeout_from_env()
         self.delete_timeout = float(delete_timeout)
         self.model = model or os.environ.get("RH_CHAT_MODEL") or None
         self.agent = agent or os.environ.get("RH_CHAT_AGENT") or "chart-analyst"
@@ -471,53 +546,79 @@ class OpenCodeCliAdapter:
         for path in attachments:
             cmd.extend(["--file", path])
         cmd.append(request.get("prompt") or "")
+        popen_kwargs = {}
+        if os.name == "posix":
+            popen_kwargs["start_new_session"] = True
         try:
             proc = subprocess.Popen(
                 cmd, cwd=self.base_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                stdin=subprocess.DEVNULL, text=True, bufsize=1,
+                stdin=subprocess.DEVNULL, text=True, bufsize=1, **popen_kwargs,
             )
         except OSError as exc:
             yield {"type": "error", "code": "ADAPTER_UNAVAILABLE", "message": f"OpenCode-CLI nicht startbar: {exc}"}
             return
         deadline = time.time() + self.timeout
         emitted_error = False
+        timed_out = False
+        rc = None
         session_seen = None
+        lines = queue.Queue()
+
+        def read_stdout():
+            try:
+                for raw_line in proc.stdout:
+                    lines.put(raw_line)
+            except Exception:
+                pass
+            finally:
+                lines.put(None)
+
+        reader = threading.Thread(target=read_stdout, daemon=True)
+        reader.start()
         try:
             while True:
                 remaining = deadline - time.time()
                 if remaining <= 0:
-                    proc.kill()
+                    timed_out = True
+                    _terminate_process_group(proc)
                     emitted_error = True
                     yield {"type": "error", "code": "TIMEOUT", "message": "Zeitüberschreitung der Agent-Antwort"}
                     break
-                ready, _, _ = select.select([proc.stdout], [], [], min(0.2, remaining))
-                if ready:
-                    line = proc.stdout.readline()
-                    if not line:
-                        break
-                    line = line.strip()
-                    if not line:
+                try:
+                    line = lines.get(timeout=min(0.2, remaining))
+                except queue.Empty:
+                    if proc.poll() is not None:
+                        try:
+                            line = lines.get(timeout=0.05)
+                        except queue.Empty:
+                            break
+                    else:
                         continue
-                    try:
-                        obj = json.loads(line)
-                    except Exception:
-                        continue
-                    sid = obj.get("sessionID") if isinstance(obj, dict) else None
-                    if not sid and isinstance(obj, dict) and isinstance(obj.get("part"), dict):
-                        sid = obj["part"].get("sessionID")
-                    if isinstance(sid, str) and sid and sid != session_seen:
-                        session_seen = sid
-                        yield {"type": "session", "sessionId": sid}
-                    for event in parse_opencode_event(obj):
-                        if event.get("type") == "error":
-                            emitted_error = True
-                        yield event
-                elif proc.poll() is not None:
+                if line is None:
                     break
-            try:
-                rc = proc.wait(timeout=2)
-            except Exception:
-                rc = proc.poll()
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except Exception:
+                    continue
+                sid = obj.get("sessionID") if isinstance(obj, dict) else None
+                if not sid and isinstance(obj, dict) and isinstance(obj.get("part"), dict):
+                    sid = obj["part"].get("sessionID")
+                if isinstance(sid, str) and sid and sid != session_seen:
+                    session_seen = sid
+                    yield {"type": "session", "sessionId": sid}
+                for event in parse_opencode_event(obj):
+                    if event.get("type") == "error":
+                        emitted_error = True
+                    yield event
+            if not timed_out:
+                try:
+                    rc = proc.wait(timeout=2)
+                except Exception:
+                    rc = proc.poll()
+                _terminate_process_group(proc)
             stderr = ""
             try:
                 stderr = (proc.stderr.read() or "").strip()
@@ -538,8 +639,11 @@ class OpenCodeCliAdapter:
                         "message": _brief(stderr or f"OpenCode-CLI endete mit Code {rc}", 800),
                     }
         finally:
-            if proc.poll() is None:
-                proc.kill()
+            _terminate_process_group(proc)
+            try:
+                reader.join(timeout=1.0)
+            except Exception:
+                pass
             try:
                 proc.stdout.close()
             except Exception:
@@ -681,6 +785,11 @@ class ChatService:
                     "write": "Chart anpassen",
                     "execute": "Pine ausführen",
                 },
+                "timeoutSeconds": (
+                    float(self.adapter.timeout)
+                    if isinstance(getattr(self.adapter, "timeout", None), (int, float))
+                    else None
+                ),
                 "historyPath": "chat_history.json",
             }
 
@@ -984,10 +1093,12 @@ class ChatService:
                         }, generation)
                         emit(ev)
                     elif ev["type"] == "error":
-                        status = "error"
+                        code = ev.get("code")
+                        status = "timeout" if code == "TIMEOUT" else "error"
                         self._append_history({"role": "error", "message": ev.get("message"),
-                                              "code": ev.get("code")}, generation)
+                                              "code": code}, generation)
                         emit(ev)
+                        break
                     elif ev["type"] == "done":
                         status = ev.get("status") or status
                     else:
