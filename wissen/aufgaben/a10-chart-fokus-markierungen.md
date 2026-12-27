@@ -1,0 +1,59 @@
+---
+type: Task
+title: "A10: Chart-Fokus-Markierungen (Pin & Rechteck)"
+description: Gemeinsame, nummerierte Markierungen im Chart (Pin/Rechteck) mit Persistenz, Agent-Kontext und CLI/API, damit Mensch und Agent über denselben Spot sprechen.
+task_status: offen
+phase: 1 Konzept
+priority: hoch
+assigned_to: ai
+user_story: /projekt/user-stories/us-1-gemeinsam-am-chart.md
+feature: /features/chart-fokus.md
+freigabe: false
+---
+
+# Ziel
+
+Der Mensch kann im Chart präzise Stellen markieren (Pin per Klick, Bereich per Ziehen), die
+nummeriert sichtbar bleiben und als gemeinsamer Bezug in jeden Agent-Kontext einfließen.
+Der Agent kann Markierungen lesen/setzen, sodass beide über „#1“, „#2“ usw. sprechen.
+
+# Akzeptanzkriterien
+
+- Markieren-Modus im Chart: Klick setzt einen nummerierten Pin (`Zeit + Preis`), Ziehen zieht
+  ein Rechteck (`Zeit-/Preisbereich`), optional mit Notiz; Markierungen sind sichtbar und
+  einzeln löschbar.
+- Markierungen werden pro Datensatz im Workspace-State (`state/<dataset>.json`) persistiert
+  und beim Laden/Reload wiederhergestellt (sanitize_state bleibt rückwärtskompatibel).
+- Agent-Kontext (`context`/Chat) enthält aktive Markierungen mit ID, Dataset, Zeit/Preis
+  bzw. Bereich, Notiz sowie die Bars im markierten Zeitraum; keine Secrets.
+- Agent kann Markierungen über API/CLI setzen, auflisten und löschen (`chartctl focus
+  list|add|clear` bzw. `rh.focus.*`), Änderungen erscheinen live im Chart.
+- Tests: State-Sanitize/Persistenz, Kontext-Aggregation (Pin/Rechteck/leer), UI-Helfer
+  (DOM-Harness für Setzen/Löschen), API/CLI/Read-only/Validierung.
+
+# Prüfplan
+
+- Unit: Pin-/Rechteck-Validierung und State-Roundtrip pro Datensatz.
+- Unit: Kontext enthält Markierungen + Bars des markierten Zeitraums, begrenzt und deterministisch.
+- Integration: `chartctl focus add` erscheint im offenen Chart; Klick im Chart erscheint im Kontext.
+- Manuell: Zwei Stellen markieren und im Agent-Dialog gezielt nach #1/#2 fragen.
+
+# Kontext
+
+- Baut auf [A1](/aufgaben/a1-live-chart-bridge.md), [A4](/aufgaben/a4-eingebetteter-dialog.md)
+  und [A6](/aufgaben/a6-ki-kontext-analyse.md) auf.
+- Bestehende Muster: Plugin-Overlays unter `site/*.mjs`, Workspace-State/`sanitize_state` in
+  `serve.py`, Kontext-Builder in `agent_context.py`.
+
+# Betroffene Dateien
+
+- `site/index.html`
+- `site/focus-marks.mjs` (neu)
+- `serve.py` (State-Sanitize, API, ggf. Broadcast/Reload)
+- `agent_context.py`
+- `tools/chartctl.py`
+- `tests/test_focus_marks.py` (neu)
+
+# Ergebnisse
+
+*Noch keine.*

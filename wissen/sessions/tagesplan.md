@@ -1,7 +1,7 @@
 ---
 type: Tagesplan
 title: Tagesplan RHCharting
-stand: 2026-12-26
+stand: 2026-12-27
 ---
 
 # Tagesplan
@@ -22,3 +22,6 @@ unter `wissen/aufgaben/` bleiben die fachliche Quelle. Einzelne Schritte werden 
 | 6 | Strategie-Vergleich und Parameter-Sweep | [A7](/aufgaben/a7-strategie-vergleich-sweep.md) | PM | 3 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, `pine_sweep.py`/API/CLI, Tests grün, zur Abnahme |
 | 7 | KI-Screener und Watchlist | [A8](/aufgaben/a8-ki-screener-watchlist.md) | PM | 1 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, `screener.py`/API/CLI/UI-Panel, Tests grün, zur Abnahme |
 | 8 | Eingebetteter Agent-Dialog | [A4](/aufgaben/a4-eingebetteter-dialog.md) | PM | 1, 4, 5 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, OpenCode-CLI-Adapter/Chat-Panel, Tests grün, zur Abnahme |
+| 9 | Agent-Dialog als eigenes Chat-Fenster (Pop-out) | [A9](/aufgaben/a9-chat-popout.md) | PM | 4 | — | Aufgabe-Freigabe | offen | Chat auf zweitem Bildschirm, Chart bleibt bedienbar |
+| 10 | Chart-Fokus-Markierungen (Pin & Rechteck) | [A10](/aufgaben/a10-chart-fokus-markierungen.md) | PM | 1, 4, 5 | — | Aufgabe-Freigabe | offen | Nummerierte Markierungen als gemeinsamer Bezug |
+| 11 | Fokus-Kontext und Ausschnitt-Screenshot | [A11](/aufgaben/a11-fokus-kontext-screenshot.md) | PM | 4, 5, 10 | — | Aufgabe-Freigabe | offen | Nur markierten Bereich statt ganzen Chart senden |
