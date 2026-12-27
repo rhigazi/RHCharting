@@ -18,7 +18,7 @@ unter `wissen/aufgaben/` bleiben die fachliche Quelle. Einzelne Schritte werden 
 | 2 | Plugin-Befehle (rh.*) | [A2](/aufgaben/a2-plugin-befehle.md) | PM | 1 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, Dispatcher-Tests grün, zur Abnahme |
 | 3 | Pine-Strategie-Loop | [A3](/aufgaben/a3-pine-strategie-loop.md) | PM | 1 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, 25 Tests grün, zur Abnahme |
 | 4 | Agent-Aktionslog, Undo und Bestätigungen | [A5](/aufgaben/a5-agent-aktionslog.md) | PM | 1, 2 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, 25 Tests grün, zur Abnahme |
-| 5 | KI-Kontext und Chart-Analyse | [A6](/aufgaben/a6-ki-kontext-analyse.md) | PM | 1, 2, 3 | — | Aufgabe-Freigabe | offen | Kompakter Chart-Kontext für Analyse und Dialog |
-| 6 | Strategie-Vergleich und Parameter-Sweep | [A7](/aufgaben/a7-strategie-vergleich-sweep.md) | PM | 3 | — | Aufgabe-Freigabe | offen | Baut auf Pine-Loop auf; begrenzte Läufe |
-| 7 | KI-Screener und Watchlist | [A8](/aufgaben/a8-ki-screener-watchlist.md) | PM | 1 | — | Aufgabe-Freigabe | offen | Datasets scannen, Watchlist mit Chart-Sprung |
-| 8 | Eingebetteter Agent-Dialog | [A4](/aufgaben/a4-eingebetteter-dialog.md) | PM | 1, 4, 5 | — | Aufgabe-Freigabe | offen | OpenCode-SDK oder acpx; braucht Bridge, Sicherheit, Kontext |
+| 5 | KI-Kontext und Chart-Analyse | [A6](/aufgaben/a6-ki-kontext-analyse.md) | PM | 1, 2, 3 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, `agent_context.py`/API/CLI, Tests grün, zur Abnahme |
+| 6 | Strategie-Vergleich und Parameter-Sweep | [A7](/aufgaben/a7-strategie-vergleich-sweep.md) | PM | 3 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, `pine_sweep.py`/API/CLI, Tests grün, zur Abnahme |
+| 7 | KI-Screener und Watchlist | [A8](/aufgaben/a8-ki-screener-watchlist.md) | PM | 1 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, `screener.py`/API/CLI/UI-Panel, Tests grün, zur Abnahme |
+| 8 | Eingebetteter Agent-Dialog | [A4](/aufgaben/a4-eingebetteter-dialog.md) | PM | 1, 4, 5 | — | Aufgabe-Freigabe | erledigt | Umgesetzt, OpenCode-CLI-Adapter/Chat-Panel, Tests grün, zur Abnahme |

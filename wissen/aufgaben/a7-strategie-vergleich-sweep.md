@@ -2,8 +2,8 @@
 type: Task
 title: "A7: Strategie-Vergleich und Parameter-Sweep"
 description: Begrenzter Parameter-Sweep mit openpinescript, Vergleichstabelle und Laden der besten Variante in den Chart.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-5-strategie-vergleich-sweep.md
@@ -53,4 +53,4 @@ beste Variante direkt in den Chart laden.
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-27 (PM):** Umgesetzt: `pine_sweep.py` (validiertes Parameter-Grid mit max. 30 Läufen, Platzhalter- und `input.*()`-Default-Ersetzung, namespaced Ergebnisse unter `results/sweeps/<name>/<datasetId>/<variante>/` inkl. `comparison.json`/`comparison.md`, Metrik-Aggregation aus `summary.json`/`trades.csv`, Sortierung, Fehler einzelner Varianten ohne Abbruch, Laden einer Variante ohne Workspace-State-Änderung), Endpunkte `POST /api/agent/pine/sweep` und `POST /api/agent/pine/sweep/load` (Auth, Read-only-Schutz, SSE-Reload, Aktionslog), CLI `chartctl pine sweep --grid …` / `chartctl pine load --variant …`. Tests: `tests/test_pine_sweep.py` (Grid/Limit/Validierung, Aggregation/Sortierung, Fehlerfall, State-Erhalt beim Laden, Endpoints/CLI/Read-only). Status: zur Abnahme.

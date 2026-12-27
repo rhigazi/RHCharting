@@ -2,7 +2,7 @@
 type: Feature
 title: KI-Screener & Watchlist
 description: Der Agent scannt die vorhandenen Datasets nach Kriterien (z. B. RSI-Extreme, Crossover, Breakout) und liefert eine Watchlist mit Treffern und direkten Links zum Datensatz.
-status: offen
+status: in Umsetzung
 priority: mittel
 tags: [feature, agent, screener, watchlist]
 ---

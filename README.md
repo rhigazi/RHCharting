@@ -218,7 +218,29 @@ python3 tools/chartctl.py command --json '{"cmd":"rh.agent.undo"}'
 python3 tools/chartctl.py log --limit 20
 ```
 
-- **Tests:** `python3 -m pytest tests/ -q` covers validation, read-only, confirmations, action log, undo controller, pine loop (fake + real openpinescript smoke), queue/timeout, screenshot storage, auth/cookie, SSE roundtrip, pine endpoint reload, and all `rh.*` plugin commands (Node dispatcher tests). Requires a browser tab on the chart for live use.
+- **KI-Kontext & Chart-Analyse (A6):** `GET /api/agent/context?dataset=<id>&format=json|md` bzw. `chartctl context [--format json|md] [--bars N] [--drawings N] [--trades N] [--indicators N]` liefert einen kompakten, deterministischen Kontext (sichtbarer Range aus dem Live-Chart-State, letzte Bars/Preiszusammenfassung, Indikatorwerte, Zeichnungen, Trades/Backtest-Kennzahlen, Plugin-Zustände, Hinweise bei fehlenden Daten). Ausgabe ist größenbegrenzt und enthält keine Secrets.
+
+```bash
+python3 tools/chartctl.py context --format md --bars 20
+python3 tools/chartctl.py --dataset alpaca-stock_aapl_5m context --format json
+```
+
+- **Strategie-Vergleich & Parameter-Sweep (A7):** `POST /api/agent/pine/sweep` (CLI `chartctl pine sweep`) testet ein validiertes Parameter-Grid (max. 30 Läufe; Parameter ersetzen `{{platzhalter}}` oder `input.*()`-Defaults) gegen den aktiven Datensatz. Ergebnisse liegen je Variante unter `results/sweeps/<name>/<datasetId>/<variante>/` inkl. `comparison.json`/`comparison.md`; einzelne Fehlschläge brechen den Lauf nicht ab. `POST /api/agent/pine/sweep/load` (CLI `chartctl pine load --variant <id>`) lädt die beste/gewählte Variante per SSE-Reload in den Chart, ohne den Workspace-State (Zeichnungen/Indikatoren) zu ändern.
+
+```bash
+python3 tools/chartctl.py pine sweep --name my_sweep --file pine/sma_cross.pine --grid '{"fast":[20,38,50],"slow":[80]}' --format md
+python3 tools/chartctl.py pine load --name my_sweep --variant 01_fast-20_slow-80
+```
+
+- **KI-Screener & Watchlist (A8):** `POST /api/agent/screen` (CLI `chartctl screen`) wertet Kriterien wie RSI, SMA-Crossover, prozentuale Veränderung über N Bars und Volumen-Ausbruch über `site/datasets/manifest.json` aus (AND-Kombination, Score/Sortierung, JSON + Markdown, fehlende/kaputte Datasets werden mit Hinweis übersprungen). In der Chart-UI gibt es ein Watchlist-Panel; Klick auf einen Treffer öffnet den Datensatz per `?set=<id>`.
+
+```bash
+python3 tools/chartctl.py screen --criteria '{"all":[{"type":"rsi","op":"below","value":35},{"type":"pct_change","bars":5,"op":">=","value":-100}]}' --symbols AAPL --timeframes 5m --format md
+```
+
+- **Eingebetteter Agent-Dialog (A4):** Chat-Panel in der Chart-UI (`💬 Agent`) mit persistenter Session (`.rhcharting/chat_session.json`), Verlauf (`.rhcharting/chat_history.json`), gestreamten Antworten/Tool-Status über `POST /api/chat/message` + SSE `GET /api/chat/events?job=…` und sichtbaren Berechtigungen (lesen/schreiben/ausführen). Der gekapselte Adapter `agent_chat.py` nutzt standardmäßig `opencode run --format json --session …`; Chart-Kontext und Screenshot werden serverseitig mitgeschickt, Secrets bleiben serverseitig. Weitere Endpunkte: `GET /api/chat/config|history`, `POST /api/chat/session` (optional `reset: true`).
+
+- **Tests:** `python3 -m pytest tests/ -q` covers validation, read-only, confirmations, action log, undo controller, pine loop (fake + real openpinescript smoke), queue/timeout, screenshot storage, auth/cookie, SSE roundtrip, pine endpoint reload, all `rh.*` plugin commands (Node dispatcher tests), chart context, parameter sweep/load, screener + watchlist UI, and embedded chat adapter/HTTP/DOM streaming. Requires a browser tab on the chart for live use.
 
 ## Data & Pipeline
 

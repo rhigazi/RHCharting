@@ -2,8 +2,8 @@
 type: Task
 title: "A8: KI-Screener und Watchlist"
 description: Kriterienbasierter Screener über die vorhandenen Datasets mit Watchlist-Ergebnissen und direktem Chart-Sprung.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-6-ki-screener-watchlist.md
@@ -54,4 +54,4 @@ liefern — über `chartctl screen` bzw. API und ein Watchlist-Panel in der UI.
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-27 (PM):** Umgesetzt: `screener.py` (Kriterien RSI über/unter, SMA-Crossover mit Lookback/Richtung, prozentuale Veränderung über N Bars, Volumen-Ausbruch; Validierung, AND-Kombination, Score/Sortierung, JSON/Markdown, fehlende/kaputte Datasets werden mit Hinweis übersprungen, Randfälle zu wenig Bars/NaN), Endpunkt `POST /api/agent/screen` (Auth, lesend auch im Read-only-Modus, Aktionslog), CLI `chartctl screen --criteria … [--symbols …] [--timeframes …] [--sort …] [--format json|md]`, Watchlist-Panel in `site/index.html` mit `site/watchlist-ui.mjs` (Kriterienformular, Treffer-Tabelle, Klick/Enter öffnet Datensatz per `?set=`). Tests: `tests/test_screener.py` (jedes Kriterium, Grenzwerte, Kombination, Validierung, fehlende/kaputte Dateien, leere Treffer, API/CLI/Read-only, Node-UI-Harness). Status: zur Abnahme.

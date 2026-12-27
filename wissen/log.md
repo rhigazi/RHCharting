@@ -2,6 +2,11 @@
 
 <!-- Einträge neueste zuerst; Format: ## YYYY-MM-DD (ISO-Datum), darunter Stichpunkte mit **Update**/**Creation**/**Deprecation** -->
 
+## 2026-12-27
+
+- **Update** A6 (KI-Kontext/Chart-Analyse), A7 (Strategie-Vergleich/Sweep), A8 (KI-Screener/Watchlist) und A4 (Eingebetteter Dialog) umgesetzt: `agent_context.py`, `pine_sweep.py`, `screener.py`, `agent_chat.py`, neue API-Endpunkte/CLI-Befehle (`chartctl context|screen|pine sweep|pine load`) und UI (Watchlist-Panel, Chat-Dialog mit Berechtigungen); Entscheidung OpenCode-CLI-Adapter im Entscheidungslog; `tests/` 46 passed, 1 skipped; alle vier Aufgaben `zur Abnahme`.
+- **Update** Tagesschritte 5–8 im Tagesplan auf erledigt gesetzt; Features A4/A6/A7/A8 auf `in Umsetzung` aktualisiert.
+
 ## 2026-12-26
 
 - **Update** A3 (Pine-Strategie-Loop) und A5 (Agent-Aktionslog/Undo/Bestätigungen) umgesetzt: `pine_loop.py`, `/api/agent/pine`, `chartctl pine`, SSE-Reload + `extraPlots`, JSONL-Aktionslog, Confirm-Gate, Undo-Stack `rh.agent.undo`/`rh.agent.history`; Tests 25 passed; beide Aufgaben `zur Abnahme`.

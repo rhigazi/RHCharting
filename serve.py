@@ -34,8 +34,12 @@ from datetime import datetime, timezone
 
 from bundle_io import write_dataset as write_bundle_dataset
 import agent_bridge
+import agent_chat
+import agent_context
 import data_service
 import pine_loop
+import pine_sweep
+import screener
 import storage
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -448,6 +452,41 @@ def _data_sync_callback(summary):
 SYNCER = GithubSyncer()
 AGENT = agent_bridge.AgentBridge(BASE)
 
+
+def _chat_context_provider(dataset=None):
+    """Sammelt Chart-Kontext (und optional Screenshot) für den eingebetteten Dialog."""
+    ds = dataset or AGENT.active_dataset()
+    if not ds:
+        return {"markdown": "", "screenshotPath": None, "notes": ["Kein aktiver Datensatz bekannt"]}
+    chart_state = None
+    screenshot_path = None
+    if AGENT.client_count() > 0:
+        live = AGENT.submit_command({"cmd": "getState"}, timeout=2.0, dataset=ds)
+        if live.get("ok") and isinstance(live.get("result"), dict) and live["result"].get("ok"):
+            chart_state = live["result"].get("data")
+        shot = AGENT.submit_command({"cmd": "screenshot", "type": "image/png"}, timeout=5.0, dataset=ds)
+        if shot.get("ok") and isinstance(shot.get("result"), dict) and shot["result"].get("ok"):
+            data = shot["result"].get("data")
+            if isinstance(data, dict) and isinstance(data.get("path"), str):
+                screenshot_path = data["path"]
+    state_exists = os.path.exists(state_file(ds))
+    ctx = agent_context.build_context(
+        BASE, ds,
+        workspace_state=load_state(ds),
+        state_exists=state_exists,
+        chart_state=chart_state,
+        plugin_state={"globalLines": load_global_lines(), "rsiLines": load_rsi_lines()},
+    )
+    return {
+        "datasetId": ds,
+        "markdown": agent_context.render_markdown(ctx),
+        "screenshotPath": screenshot_path,
+        "notes": ctx.get("notes") or [],
+    }
+
+
+CHAT = agent_chat.ChatService(BASE, context_provider=_chat_context_provider)
+
 AGENT_ERROR_HTTP = {
     "VALIDATION": 400,
     "READ_ONLY": 403,
@@ -456,6 +495,7 @@ AGENT_ERROR_HTTP = {
     "TIMEOUT": 504,
     "INVALID_RESULT": 502,
     "DATASET_NOT_FOUND": 404,
+    "VARIANT_NOT_FOUND": 404,
     "DATASET_INVALID": 422,
     "PINE_ERROR": 422,
     "OPENPINESCRIPT_MISSING": 500,
@@ -499,6 +539,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _text(self, code, text, content_type="text/markdown; charset=utf-8"):
+        body = text.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -608,10 +656,103 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except ValueError:
                 limit = 50
             return self._json(200, {"ok": True, "entries": AGENT.read_log(limit)})
+        if path == "/api/agent/context":
+            if not self._require_agent_auth():
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            dataset = (qs.get("dataset") or qs.get("datasetId") or [""])[0].strip()[:120]
+            if not dataset:
+                dataset = AGENT.active_dataset() or ""
+            if not dataset:
+                return self._json(503, agent_bridge.error_payload(
+                    "NO_CLIENT", "Kein aktiver Datensatz bekannt (Chart-Seite öffnen oder dataset angeben)", "$.dataset"
+                ))
+            fmt = (qs.get("format") or ["json"])[0].strip().lower()
+            if fmt in ("markdown", "text"):
+                fmt = "md"
+            if fmt not in ("json", "md"):
+                return self._json(400, agent_bridge.error_payload(
+                    "VALIDATION", "format muss json oder md sein", "$.format"
+                ))
+            try:
+                limits = {
+                    "bars": (qs.get("bars") or [None])[0],
+                    "drawings": (qs.get("drawings") or [None])[0],
+                    "trades": (qs.get("trades") or [None])[0],
+                    "indicators": (qs.get("indicators") or [None])[0],
+                }
+                chart_state = None
+                if AGENT.client_count() > 0:
+                    live = AGENT.submit_command({"cmd": "getState"}, timeout=2.0, dataset=dataset or None)
+                    if live.get("ok") and isinstance(live.get("result"), dict) and live["result"].get("ok"):
+                        chart_state = live["result"].get("data")
+                workspace = load_state(dataset)
+                ctx = agent_context.build_context(
+                    BASE, dataset,
+                    workspace_state=workspace,
+                    state_exists=os.path.exists(state_file(dataset)) or bool(workspace.get("updatedAt")),
+                    chart_state=chart_state,
+                    plugin_state={"globalLines": load_global_lines(), "rsiLines": load_rsi_lines()},
+                    limits=limits,
+                )
+                if fmt == "md":
+                    return self._text(200, agent_context.render_markdown(ctx))
+                return self._json(200, ctx)
+            except agent_context.ContextError as exc:
+                return self._json(exc.status, agent_bridge.error_payload(exc.code, exc.message, "$"))
+            except Exception as exc:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(exc), "$"))
         if path == "/api/agent/events":
             if not self._require_agent_auth():
                 return
             return self._serve_agent_events(parsed.query)
+        if path == "/api/chat/config":
+            if not self._require_agent_auth():
+                return
+            return self._json(200, CHAT.info())
+        if path == "/api/chat/history":
+            if not self._require_agent_auth():
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            try:
+                limit = int((qs.get("limit") or ["100"])[0])
+            except ValueError:
+                limit = 100
+            return self._json(200, {"ok": True, "entries": CHAT.history(limit)})
+        if path == "/api/chat/events":
+            if not self._require_agent_auth():
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            job_id = (qs.get("job") or [""])[0].strip()[:80]
+            if not job_id or CHAT.get_job(job_id) is None:
+                return self._json(404, agent_bridge.error_payload(
+                    "JOB_NOT_FOUND", "Chat-Job nicht gefunden", "$.job"
+                ))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-store")
+            self.send_header("Connection", "keep-alive")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+            after = 0
+            try:
+                while True:
+                    events, done = CHAT.wait_events(job_id, after=after, timeout=10.0)
+                    if events is None:
+                        break
+                    for ev in events:
+                        data = json.dumps(ev, ensure_ascii=False)
+                        self.wfile.write(f"event: chat\ndata: {data}\n\n".encode("utf-8"))
+                        after += 1
+                    self.wfile.flush()
+                    if done:
+                        break
+                    if not events:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError, ValueError):
+                pass
+            return
         if path == "/api/global-lines":
             return self._json(200, load_global_lines())
         if path == "/api/rsi-lines":
@@ -737,6 +878,151 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
             except Exception as e:
                 return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/agent/pine/sweep":
+            if not self._require_agent_auth():
+                return
+            if AGENT.is_read_only():
+                return self._json(403, agent_bridge.error_payload(
+                    "READ_ONLY", "Pine-Sweep ist im Read-only-Modus nicht erlaubt", "$"
+                ))
+            data = None
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                dataset = data.get("dataset")
+                if dataset is not None and not isinstance(dataset, str):
+                    raise ValueError("dataset must be a string")
+                if not dataset:
+                    dataset = AGENT.active_dataset()
+                if not dataset:
+                    return self._json(503, agent_bridge.error_payload(
+                        "NO_CLIENT", "Kein aktiver Datensatz bekannt (Chart-Seite öffnen oder dataset angeben)", "$.dataset"
+                    ))
+                res = pine_sweep.run_sweep(
+                    BASE, dataset, data.get("name"), data.get("source"), data.get("grid"),
+                    max_runs=data.get("maxRuns", pine_sweep.MAX_RUNS),
+                    sort_by=data.get("sortBy") if isinstance(data.get("sortBy"), str) else "netProfitPercent",
+                )
+                AGENT.log_entry(
+                    "pine",
+                    command={"cmd": "pine.sweep", "name": res["name"], "datasetId": res["datasetId"],
+                             "runs": res["runs"]},
+                    result={"ok": True, "succeeded": res["succeeded"], "failed": res["failed"],
+                            "best": (res.get("best") or {}).get("variantId")},
+                )
+                return self._json(200, res)
+            except pine_sweep.PineSweepError as e:
+                AGENT.log_entry(
+                    "pine",
+                    command={"cmd": "pine.sweep", "name": data.get("name") if isinstance(data, dict) else None},
+                    result={"ok": False, "error": {"code": e.code, "message": e.message}},
+                )
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/agent/pine/sweep/load":
+            if not self._require_agent_auth():
+                return
+            if AGENT.is_read_only():
+                return self._json(403, agent_bridge.error_payload(
+                    "READ_ONLY", "Sweep-Laden ist im Read-only-Modus nicht erlaubt", "$"
+                ))
+            data = None
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                dataset = data.get("dataset")
+                if dataset is not None and not isinstance(dataset, str):
+                    raise ValueError("dataset must be a string")
+                if not dataset:
+                    dataset = AGENT.active_dataset()
+                if not dataset:
+                    return self._json(503, agent_bridge.error_payload(
+                        "NO_CLIENT", "Kein aktiver Datensatz bekannt (Chart-Seite öffnen oder dataset angeben)", "$.dataset"
+                    ))
+                res = pine_sweep.load_variant(BASE, dataset, data.get("name"), data.get("variantId"))
+                reloaded = AGENT.notify_dataset(dataset, {
+                    "type": "reload", "datasetId": res["datasetId"], "name": res["name"],
+                })
+                res["reloaded"] = reloaded
+                AGENT.log_entry(
+                    "pine",
+                    command={"cmd": "pine.sweep.load", "name": res["name"], "variantId": res["variantId"],
+                             "datasetId": res["datasetId"]},
+                    result={"ok": True, "resultsDir": res["resultsDir"], "trades": res["trades"],
+                            "reloaded": reloaded},
+                )
+                return self._json(200, res)
+            except pine_sweep.PineSweepError as e:
+                AGENT.log_entry(
+                    "pine",
+                    command={"cmd": "pine.sweep.load", "name": data.get("name") if isinstance(data, dict) else None},
+                    result={"ok": False, "error": {"code": e.code, "message": e.message}},
+                )
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/chat/session":
+            if not self._require_agent_auth():
+                return
+            try:
+                try:
+                    data = self._read_json()
+                except OverflowError:
+                    data = {}
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                if data.get("reset"):
+                    info = CHAT.reset_session()
+                else:
+                    info = CHAT.info()
+                if "permissions" in data:
+                    perms = CHAT.set_permissions(data["permissions"])
+                    info = {**CHAT.info(), "permissions": perms}
+                return self._json(200, info)
+            except agent_chat.ChatError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/chat/message":
+            if not self._require_agent_auth():
+                return
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                dataset = data.get("dataset")
+                if dataset is not None and not isinstance(dataset, str):
+                    raise ValueError("dataset must be a string")
+                if not dataset:
+                    dataset = AGENT.active_dataset()
+                permissions = agent_chat.normalize_permissions(data.get("permissions"))
+                if AGENT.is_read_only():
+                    permissions = {**permissions, "write": False, "execute": False}
+                res = CHAT.start_message(
+                    data.get("message"), dataset=dataset, permissions=permissions,
+                )
+                return self._json(200, res)
+            except agent_chat.ChatError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
         if path == "/api/agent/result":
             if not self._require_agent_auth():
                 return
@@ -746,6 +1032,35 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     raise ValueError("expected a JSON object")
                 delivered = AGENT.deliver_result(data.get("id"), data.get("result"))
                 return self._json(200, {"ok": True, "delivered": delivered})
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/agent/screen":
+            if not self._require_agent_auth():
+                return
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                res = screener.screen_datasets(
+                    BASE,
+                    data.get("criteria"),
+                    symbols=data.get("symbols"),
+                    timeframes=data.get("timeframes"),
+                    sort_by=data.get("sort") if isinstance(data.get("sort"), str) else "score",
+                    limit=data.get("limit", 100),
+                )
+                AGENT.log_entry(
+                    "screen",
+                    command={"cmd": "screen", "criteria": res["criteria"]},
+                    result={"ok": True, "count": res["count"], "scanned": res["scanned"]},
+                )
+                return self._json(200, res)
+            except screener.ScreenerError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
             except OverflowError as e:
                 return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
             except ValueError as e:

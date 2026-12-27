@@ -2,7 +2,7 @@
 type: Feature
 title: Strategie-Vergleich & Parameter-Sweep
 description: Der Agent testet mehrere Pine-Varianten oder Parameterkombinationen auf dem aktiven Datensatz, vergleicht Kennzahlen und lädt die beste Variante in den Chart.
-status: offen
+status: in Umsetzung
 priority: mittel
 tags: [feature, agent, backtest, pine, sweep]
 ---

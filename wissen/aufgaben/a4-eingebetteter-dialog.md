@@ -2,8 +2,8 @@
 type: Task
 title: "A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)"
 description: Chat-Panel im Chart-Tool mit persistenter Agent-Session, Streaming, Kontext und Berechtigungen; Entscheidung SDK vs. acpx.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
@@ -50,4 +50,4 @@ OpenCode-Fenster. Der Adapter ist gekapselt, damit SDK- und acpx-Variante austau
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-27 (PM):** Umgesetzt: `agent_chat.py` (gekapselter Adapter-Vertrag `stream(request)`, `OpenCodeCliAdapter` über `opencode run --format json --session …` mit Event-Normalisierung, persistente Session/Verlauf unter `.rhcharting/chat_session.json`/`chat_history.json`, Job-/SSE-Streaming, sichtbare Permission-Events ohne Session-Abbruch, Modell/Agent optional per ENV), Server-Endpunkte `GET /api/chat/config|history`, `POST /api/chat/session|message`, `GET /api/chat/events?job=…` (Token/Cookie-Auth, Chart-Kontext + Screenshot serverseitig, Read-only erzwingt Schreiben/Ausführen aus), Chat-Panel in `site/index.html` mit `site/agent-chat.mjs` (Nachricht senden, Streaming, Tool-Status, Verlauf, sichtbare Berechtigungs-Checkboxen, neue Session). Entscheidung OpenCode-CLI-Adapter im Entscheidungslog dokumentiert; Wechsel auf SDK/acpx nur Adaptertausch. Tests: `tests/test_agent_chat.py` (ADAPTER-Vertrag/Reihenfolge, persistente Session, abgelehnte Permission, Secrets, CLI-Flags, HTTP/SSE/Auth/Read-only, Node-DOM-Harness). Status: zur Abnahme.

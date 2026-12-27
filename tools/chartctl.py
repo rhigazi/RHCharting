@@ -26,6 +26,7 @@ import os
 import shutil
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -81,6 +82,26 @@ def request_json(args, method, path, payload=None, timeout=None):
         except Exception:
             body = {"ok": False, "error": {"code": "HTTP_ERROR", "message": raw.decode("utf-8", "replace")[:500]}}
         return exc.code, body
+    except urllib.error.URLError as exc:
+        raise CliError(f"Verbindung zu {args.url} fehlgeschlagen: {exc.reason}") from exc
+    except TimeoutError as exc:
+        raise CliError("Zeitüberschreitung bei der HTTP-Anfrage") from exc
+
+
+def request_raw(args, method, path, timeout=None):
+    """Wie request_json, liefert aber (status, bytes, content_type)."""
+    url = args.url.rstrip("/") + path
+    headers = {"Accept": "application/json, text/markdown"}
+    token = read_token(args) if not args.no_auth else ""
+    if token:
+        headers["X-Agent-Token"] = token
+    req = urllib.request.Request(url, headers=headers, method=method)
+    wait = (timeout if timeout is not None else args.timeout) + 10.0
+    try:
+        with urllib.request.urlopen(req, timeout=wait) as resp:
+            return resp.status, resp.read(), resp.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read(), exc.headers.get("Content-Type", "")
     except urllib.error.URLError as exc:
         raise CliError(f"Verbindung zu {args.url} fehlgeschlagen: {exc.reason}") from exc
     except TimeoutError as exc:
@@ -310,10 +331,117 @@ def cmd_pine(args):
     return 0 if status == 200 and isinstance(body, dict) and body.get("ok") else 1
 
 
+def cmd_pine_sweep(args):
+    source = None
+    if args.source is not None:
+        source = args.source
+    elif args.file is not None:
+        try:
+            if args.file == "-":
+                source = sys.stdin.read()
+            else:
+                source = open(args.file, encoding="utf-8").read()
+        except OSError as exc:
+            raise CliError(f"Pine-Datei nicht lesbar: {args.file} ({exc})") from exc
+    else:
+        raise CliError("Pine-Quelle angeben: --file PATH, --source TEXT oder --file -")
+    grid = parse_json_object(args.grid, "--grid")
+    payload = {"name": args.name, "source": source, "grid": grid, "maxRuns": args.max_runs}
+    if args.sort_by:
+        payload["sortBy"] = args.sort_by
+    if args.dataset:
+        payload["dataset"] = args.dataset
+    status, body = request_json(args, "POST", "/api/agent/pine/sweep", payload, timeout=max(args.timeout, 120.0))
+    if args.format == "md" and status == 200 and isinstance(body, dict) and body.get("ok"):
+        print(str(body.get("markdown") or "").rstrip("\n"))
+        return 0
+    emit(body)
+    return 0 if status == 200 and isinstance(body, dict) and body.get("ok") else 1
+
+
+def cmd_pine_load(args):
+    payload = {"name": args.name, "variantId": args.variant}
+    if args.dataset:
+        payload["dataset"] = args.dataset
+    status, body = request_json(args, "POST", "/api/agent/pine/sweep/load", payload)
+    emit(body)
+    return 0 if status == 200 and isinstance(body, dict) and body.get("ok") else 1
+
+
+def parse_criteria(args):
+    text = args.criteria
+    if text is None and args.criteria_file:
+        try:
+            if args.criteria_file == "-":
+                text = sys.stdin.read()
+            else:
+                text = open(args.criteria_file, encoding="utf-8").read()
+        except OSError as exc:
+            raise CliError(f"Kriterien-Datei nicht lesbar: {args.criteria_file} ({exc})") from exc
+    if text is None:
+        raise CliError("Kriterien angeben: --criteria JSON oder --criteria-file PATH")
+    try:
+        value = json.loads(text)
+    except Exception as exc:
+        raise CliError(f"Kriterien sind kein gültiges JSON: {exc}") from exc
+    if not isinstance(value, (dict, list)):
+        raise CliError("Kriterien müssen ein JSON-Objekt oder eine Liste sein")
+    return value
+
+
+def split_filter(text):
+    if not text:
+        return None
+    parts = [p.strip() for p in text.split(",") if p.strip()]
+    return parts or None
+
+
+def cmd_screen(args):
+    payload = {"criteria": parse_criteria(args)}
+    symbols = split_filter(getattr(args, "symbols", None))
+    timeframes = split_filter(getattr(args, "timeframes", None))
+    if symbols:
+        payload["symbols"] = symbols
+    if timeframes:
+        payload["timeframes"] = timeframes
+    if args.sort:
+        payload["sort"] = args.sort
+    if args.limit is not None:
+        payload["limit"] = args.limit
+    status, body = request_json(args, "POST", "/api/agent/screen", payload)
+    if args.format == "md" and status == 200 and isinstance(body, dict) and body.get("ok"):
+        print(str(body.get("markdown") or "").rstrip("\n"))
+        return 0
+    emit(body)
+    return 0 if status == 200 and isinstance(body, dict) and body.get("ok") else 1
+
+
 def cmd_log(args):
     status, body = request_json(args, "GET", f"/api/agent/log?limit={int(args.limit)}")
     emit(body)
     return 0 if status == 200 and body.get("ok") else 1
+
+
+def cmd_context(args):
+    params = {"format": args.format}
+    if args.dataset:
+        params["dataset"] = args.dataset
+    for key in ("bars", "drawings", "trades", "indicators"):
+        value = getattr(args, f"context_{key}", None)
+        if value is not None:
+            params[key] = value
+    path = "/api/agent/context?" + urllib.parse.urlencode(params)
+    status, raw, content_type = request_raw(args, "GET", path)
+    text = raw.decode("utf-8", "replace")
+    if args.format == "md" and status == 200:
+        print(text.rstrip("\n"))
+        return 0
+    try:
+        body = json.loads(text or "{}")
+    except Exception:
+        body = {"ok": False, "error": {"code": "HTTP_ERROR", "message": text[:500]}}
+    emit(body)
+    return 0 if status == 200 and isinstance(body, dict) and body.get("ok") else 1
 
 
 def build_parser():
@@ -391,9 +519,42 @@ def build_parser():
     p_pine_run.add_argument("--source", help="Pine-Quelltext direkt")
     p_pine_run.set_defaults(func=cmd_pine)
 
+    p_pine_sweep = pine_sub.add_parser("sweep", help="Parameter-Grid begrenzt backtesten und vergleichen")
+    p_pine_sweep.add_argument("--name", required=True, help="Strategiename")
+    p_pine_sweep.add_argument("--file", help="Pine-Datei (oder - für stdin)")
+    p_pine_sweep.add_argument("--source", help="Pine-Quelltext direkt")
+    p_pine_sweep.add_argument("--grid", required=True, help="Parameter-Grid als JSON, z. B. '{\"fast\":[10,20]}'")
+    p_pine_sweep.add_argument("--max-runs", type=int, default=30, help="Maximale Anzahl Läufe (Default 30)")
+    p_pine_sweep.add_argument("--sort-by", help="Sortier-Kennzahl (Default netProfitPercent)")
+    p_pine_sweep.add_argument("--format", choices=["json", "md"], default="json", help="Ausgabeformat")
+    p_pine_sweep.set_defaults(func=cmd_pine_sweep)
+
+    p_pine_load = pine_sub.add_parser("load", help="Beste/gewählte Sweep-Variante in den Chart laden")
+    p_pine_load.add_argument("--name", required=True, help="Strategiename")
+    p_pine_load.add_argument("--variant", required=True, help="Variant-ID aus dem Sweep")
+    p_pine_load.set_defaults(func=cmd_pine_load)
+
     p_log = sub.add_parser("log", help="Agent-Aktionslog abrufen")
     p_log.add_argument("--limit", type=int, default=50, help="Maximale Anzahl Einträge (Default 50)")
     p_log.set_defaults(func=cmd_log)
+
+    p_screen = sub.add_parser("screen", help="Datasets nach technischen Kriterien scannen")
+    p_screen.add_argument("--criteria", help="Kriterien als JSON (Liste oder {all:[...]})")
+    p_screen.add_argument("--criteria-file", help="Kriterien aus JSON-Datei (oder - für stdin)")
+    p_screen.add_argument("--symbols", help="Komma-getrennte Ticker, z. B. AAPL,MSFT")
+    p_screen.add_argument("--timeframes", help="Komma-getrennte Timeframes, z. B. 5m,1h")
+    p_screen.add_argument("--sort", help="Sortierung: score, rsi, pctChange, volumeRatio, close, …")
+    p_screen.add_argument("--limit", type=int, help="Maximale Trefferzahl (Default 100)")
+    p_screen.add_argument("--format", choices=["json", "md"], default="json", help="Ausgabeformat")
+    p_screen.set_defaults(func=cmd_screen)
+
+    p_context = sub.add_parser("context", help="Kompakten Chart-Kontext abrufen")
+    p_context.add_argument("--format", choices=["json", "md"], default="json", help="Ausgabeformat (Default: json)")
+    p_context.add_argument("--bars", dest="context_bars", type=int, help="Maximale Anzahl letzte Bars (Default 20)")
+    p_context.add_argument("--drawings", dest="context_drawings", type=int, help="Maximale Anzahl Zeichnungen (Default 20)")
+    p_context.add_argument("--trades", dest="context_trades", type=int, help="Maximale Anzahl Trades (Default 10)")
+    p_context.add_argument("--indicators", dest="context_indicators", type=int, help="Maximale Anzahl Indikatoren (Default 20)")
+    p_context.set_defaults(func=cmd_context)
 
     return parser
 

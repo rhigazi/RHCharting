@@ -77,6 +77,33 @@
   .storage-section[hidden] { display: none; }
   .storage-section h3 { margin: 0; font-size: 12.5px; color: #c7d0de; text-transform: uppercase; letter-spacing: .4px; }
   .storage-note { margin: 0; font-size: 12px; color: #8b95a7; line-height: 1.45; }
+  .watchlist-panel { margin-top: 14px; }
+  .wl-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; font-size: 12.5px; color: #cbd5e1; }
+  .wl-controls label { display: inline-flex; align-items: center; gap: 4px; }
+  .wl-controls input[type=number], .wl-controls input[type=text], .wl-controls select { background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; }
+  .wl-controls input[type=number] { width: 64px; }
+  .wl-controls input[type=text] { width: 140px; }
+  .wl-row { cursor: pointer; }
+  .wl-row:hover td, .wl-row:focus td { background: #16202d; }
+  .wl-row.empty { cursor: default; color: #8b95a7; }
+  .chat-dialog { width: min(620px, 94vw); }
+  .chat-dialog .dbody { gap: 10px; }
+  .chat-dialog .dhead { gap: 8px; }
+  .chat-dialog .dhead h2 { margin-right: auto; }
+  .chat-perms { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px; color: #cbd5e1; }
+  .chat-perms .dl { margin: 0; }
+  .chat-perms label { display: inline-flex; align-items: center; gap: 4px; }
+  .chat-log { min-height: 220px; max-height: 48vh; overflow: auto; background: #0c1118; border: 1px solid #1c2431; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+  .chat-msg { padding: 6px 8px; border-radius: 8px; background: #131b26; border: 1px solid #1d2938; white-space: pre-wrap; word-break: break-word; }
+  .chat-msg.chat-user { background: #132033; border-color: #244061; }
+  .chat-msg.chat-assistant { background: #101c18; border-color: #214034; }
+  .chat-msg.chat-tool { background: #111827; border-color: #25344f; color: #93c5fd; }
+  .chat-msg.chat-permission { background: #241f0f; border-color: #57461a; color: #fcd34d; }
+  .chat-msg.chat-error { background: #2a1215; border-color: #7f1d1d; color: #fecaca; }
+  .chat-tag { font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; color: #8b95a7; margin-right: 4px; }
+  .chat-tool-status { color: #60a5fa; font-size: 11px; }
+  .chat-form { display: flex; gap: 8px; align-items: flex-end; }
+  .chat-form textarea { flex: 1; min-height: 46px; max-height: 140px; resize: vertical; background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -92,6 +119,7 @@
       <button type="button" class="btn" id="vp-tool" aria-pressed="false" title="Range Volume Profile zwischen zwei Zeit-Ankern zeichnen">📊 Volume Profile</button>
       <button type="button" class="btn" id="sync-github" title="Konfigurierten Speicher jetzt synchronisieren">☁ Sync</button>
       <button type="button" class="btn" id="storage-btn" title="Speicher-Backend konfigurieren (Lokal, GitHub, Google Drive)">⚙ Speicher</button>
+      <button type="button" class="btn" id="chat-btn" title="Agent-Dialog mit Chart-Kontext öffnen">💬 Agent</button>
       <button type="button" class="btn" id="data-btn" title="Ticker verwalten und fehlende OHLCV-Daten abrufen">⬇ Daten</button>
       <button type="button" class="btn" id="export-signals" title="Workspace als JSON herunterladen">↗ JSON</button>
       <button type="button" class="btn" id="import-signals" title="Workspace aus JSON laden">↙ JSON</button>
@@ -154,6 +182,38 @@
       <p class="note" id="note-perf"></p>
     </section>
   </div>
+
+  <section class="panel watchlist-panel" id="watchlist-panel" aria-label="KI-Screener und Watchlist">
+    <h2>KI-Screener &amp; Watchlist</h2>
+    <div class="wl-controls">
+      <label><input type="checkbox" id="wl-rsi-on"> RSI</label>
+      <select id="wl-rsi-op" title="RSI-Richtung"><option value="below">unter</option><option value="above">über</option></select>
+      <input type="number" id="wl-rsi-period" value="14" min="2" max="500" title="RSI-Periode">
+      <input type="number" id="wl-rsi-value" value="30" step="0.1" title="RSI-Schwelle">
+      <label><input type="checkbox" id="wl-sma-on" checked> SMA-Crossover</label>
+      <input type="number" id="wl-sma-fast" value="38" min="1" title="SMA schnell">
+      <input type="number" id="wl-sma-slow" value="80" min="2" title="SMA langsam">
+      <select id="wl-sma-direction" title="Crossover-Richtung"><option value="bullish">bullish</option><option value="bearish">bearish</option><option value="any">beliebig</option></select>
+      <input type="number" id="wl-sma-lookback" value="5" min="1" title="Crossover innerhalb der letzten N Bars">
+      <label><input type="checkbox" id="wl-pct-on"> Veränderung</label>
+      <input type="number" id="wl-pct-bars" value="5" min="1" title="Bars">
+      <select id="wl-pct-op" title="Vergleich"><option value="&gt;=">&gt;=</option><option value="&gt;">&gt;</option><option value="&lt;=">&lt;=</option><option value="&lt;">&lt;</option></select>
+      <input type="number" id="wl-pct-value" value="2" step="0.1" title="Prozent">
+      <label><input type="checkbox" id="wl-vol-on"> Volumen-Ausbruch</label>
+      <input type="number" id="wl-vol-bars" value="20" min="1" title="Durchschnitt über N Bars">
+      <input type="number" id="wl-vol-mult" value="2" step="0.1" min="0.1" title="x-faches Durchschnittsvolumen">
+      <input type="text" id="wl-symbols" placeholder="Ticker, z. B. AAPL,MSFT" title="Optionaler Ticker-Filter">
+      <button type="button" class="btn" id="wl-run">Scannen</button>
+      <span id="wl-status" class="muted"></span>
+    </div>
+    <div class="tablewrap">
+      <table id="wl-table">
+        <thead><tr><th>#</th><th>Symbol</th><th>TF</th><th>Close</th><th>Score</th><th>Kennzahlen</th></tr></thead>
+        <tbody id="wl-tbody"></tbody>
+      </table>
+    </div>
+    <p class="note">Klick auf eine Zeile öffnet den passenden Datensatz im Chart. Der Scan läuft serverseitig über <code>POST /api/agent/screen</code> bzw. <code>chartctl screen</code>.</p>
+  </section>
 
   <dialog id="data-dialog" class="data-dialog" aria-label="Daten und Ticker">
     <div class="dhead">
@@ -261,12 +321,38 @@
     </div>
   </dialog>
 
+  <dialog id="chat-dialog" class="data-dialog chat-dialog" aria-label="Agent-Dialog">
+    <div class="dhead">
+      <h2>Agent-Dialog</h2>
+      <span class="pill" id="chat-session">Neue Session</span>
+      <button type="button" class="btn" id="chat-reset" title="Neue persistente Agent-Session starten">↺ Neu</button>
+      <button type="button" class="btn" id="chat-close">Schließen</button>
+    </div>
+    <div class="dbody">
+      <div class="chat-perms">
+        <span class="dl">Berechtigungen</span>
+        <label><input type="checkbox" id="chat-perm-read" checked> lesen</label>
+        <label><input type="checkbox" id="chat-perm-write"> schreiben</label>
+        <label><input type="checkbox" id="chat-perm-execute"> ausführen</label>
+        <span id="chat-status" class="muted">Bereit</span>
+      </div>
+      <div id="chat-log" class="chat-log" aria-live="polite"></div>
+      <form id="chat-form" class="chat-form">
+        <textarea id="chat-input" rows="2" maxlength="8000" placeholder="Frage zum Chart … (Enter sendet, Shift+Enter neue Zeile)"></textarea>
+        <button type="submit" class="btn" id="chat-send">Senden</button>
+      </form>
+      <p class="note" style="margin:0">Chart-Kontext und Screenshot des aktiven Datensatzes werden serverseitig mitgeschickt; Tokens/Secrets bleiben außerhalb des Chats.</p>
+    </div>
+  </dialog>
+
   <div class="errbox" id="errbox"></div>
   <p class="note">Quellcode: <code>site/index.html</code> · Daten: <code>site/data.js</code> (erzeugt von <code>build_data.py</code>) · Laufzeit: <span id="note-generated">–</span></p>
 </div>
 
 <script type="module">
 import { createUndoController } from './agent-actions.mjs';
+import { createWatchlistController, bindWatchlistClicks } from './watchlist-ui.mjs';
+import { createChatPanel } from './agent-chat.mjs';
 const params = new URLSearchParams(location.search);
 const setId = (params.get('set') || '').replace(/[^a-zA-Z0-9_-]/g, '');
 async function loadScript(src) {
@@ -1450,6 +1536,62 @@ try {
   $('pill-lumen').classList.add('err');
   fail(e);
   window.demoReady = false;
+}
+
+// KI-Screener & Watchlist (A8): Kriterien aus dem Panel, Treffer öffnen Datensatz
+try {
+  const wl = createWatchlistController({
+    fetchImpl: (url, opts) => fetch(url, opts),
+    navigate: (query) => { location.search = query; },
+    elements: {
+      rsiOn: $('wl-rsi-on'), rsiOp: $('wl-rsi-op'), rsiPeriod: $('wl-rsi-period'), rsiValue: $('wl-rsi-value'),
+      smaOn: $('wl-sma-on'), smaFast: $('wl-sma-fast'), smaSlow: $('wl-sma-slow'),
+      smaDirection: $('wl-sma-direction'), smaLookback: $('wl-sma-lookback'),
+      pctOn: $('wl-pct-on'), pctBars: $('wl-pct-bars'), pctOp: $('wl-pct-op'), pctValue: $('wl-pct-value'),
+      volOn: $('wl-vol-on'), volBars: $('wl-vol-bars'), volMult: $('wl-vol-mult'),
+      symbols: $('wl-symbols'), status: $('wl-status'), tbody: $('wl-tbody'),
+    },
+  });
+  bindWatchlistClicks($('wl-tbody'), (query) => { location.search = query; });
+  $('wl-run').addEventListener('click', () => { wl.scan(); });
+  wl.scan();
+} catch (e) {
+  console.warn('[watchlist] init', e);
+}
+
+// Eingebetteter Agent-Dialog (A4): persistente Session, Streaming, Berechtigungen
+try {
+  const chat = createChatPanel({
+    fetchImpl: (url, opts) => fetch(url, opts),
+    EventSourceCtor: window.EventSource,
+    datasetId,
+    elements: {
+      log: $('chat-log'), status: $('chat-status'), session: $('chat-session'),
+      input: $('chat-input'), send: $('chat-send'),
+      permRead: $('chat-perm-read'), permWrite: $('chat-perm-write'), permExecute: $('chat-perm-execute'),
+    },
+  });
+  window.rhChat = chat;
+  $('chat-btn').addEventListener('click', () => {
+    const dlg = $('chat-dialog');
+    if (dlg && typeof dlg.showModal === 'function') {
+      if (!dlg.open) dlg.showModal();
+    } else if (dlg) { dlg.setAttribute('open', ''); }
+  });
+  $('chat-close').addEventListener('click', () => {
+    const dlg = $('chat-dialog');
+    if (dlg && typeof dlg.close === 'function') dlg.close();
+    else if (dlg) { dlg.removeAttribute('open'); }
+  });
+  $('chat-reset').addEventListener('click', () => { chat.resetSession(); });
+  $('chat-form').addEventListener('submit', (ev) => { ev.preventDefault(); chat.send(); });
+  $('chat-input').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chat.send(); }
+  });
+  chat.loadConfig();
+  chat.loadHistory();
+} catch (e) {
+  console.warn('[agent-chat] init', e);
 }
 </script>
 </body>

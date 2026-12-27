@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Eingebetteter Agent-Dialog über gekapselten OpenCode-CLI-Adapter
+
+- **Aufgabe:** [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md)
+- **Kontext:** Der Chat-Dialog soll im Chart-Tool eine persistente Agent-Session mit Streaming, Chart-Kontext, Screenshot und steuerbaren Berechtigungen nutzen. Diskutiert waren OpenCode-Server-API/SDK direkt sowie `acpx`; `acpx` ist nicht installiert/Pre-1.0, die OpenCode-CLI (`opencode run --format json --session …`) ist in der Umgebung vorhanden.
+- **Entscheidung:** Der Backend-Adapter `agent_chat.py` kapselt den Transport hinter `stream(request)`. Standard ist der `OpenCodeCliAdapter` (persistente Session-ID, JSON-Event-Streaming, `--auto` nur wenn Schreiben/Ausführen erlaubt ist); ein Wechsel auf OpenCode-SDK oder `acpx` erfordert nur einen austauschbaren Adapter.
+- **Begründung:** Die CLI liefert bereits persistente Sessions und strukturierte JSON-Events ohne neue Abhängigkeit; die Kapselung hält den instabilen Pre-1.0-Pfad (acpx) und die Transportdetails aus Server, UI und Tests heraus.
+- **Auswirkung:** Neue Dateien `agent_chat.py`, `site/agent-chat.mjs`, `tests/test_agent_chat.py`; Endpunkte `/api/chat/{config,history,session,message,events}`, Chat-Panel in `site/index.html`; Secrets bleiben in der Server-Umgebung und erscheinen nie in Client-Antworten.
+
 ## 2026-12-26: Entwicklungsprozess auf schlank und pragmatisch umgestellt
 
 - **Aufgabe:** keine Aufgabe (Projektleitung)

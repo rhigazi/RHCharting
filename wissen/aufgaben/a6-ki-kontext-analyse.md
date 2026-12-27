@@ -2,8 +2,8 @@
 type: Task
 title: "A6: KI-Kontext und Chart-Analyse"
 description: Kompakter, strukturierter Chart-Kontext (JSON/Markdown) über API/chartctl für Analyse und Dialog.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-4-ki-kontext-analyse.md
@@ -52,4 +52,4 @@ als JSON und als kompakte Textfassung für Prompts.
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-27 (PM):** Umgesetzt: `agent_context.py` (deterministischer, größenbegrenzter Kontext aus Dataset-Payload, Workspace-State, Live-Chart-State und Plugin-States mit Hinweisen statt Exceptions), Endpunkt `GET /api/agent/context?dataset=&format=json|md&bars=&drawings=&trades=&indicators=` (Auth, aktiver Tab als Fallback, Live-Range via `getState`), CLI `chartctl context [--format json|md] [--bars …]`. Enthalten: sichtbarer Range, letzte Bars + Preiszusammenfassung, Indikatoren mit aktuellen Werten, kompakte Zeichnungen, Trades/Backtest-Kennzahlen, Plugin-Zustände; keine Secrets. Tests: `tests/test_agent_context.py` (Aggregation, Determinismus, Limits, fehlende Daten/Plugins, Markdown, API/CLI/Auth inkl. Live-Range). Status: zur Abnahme.

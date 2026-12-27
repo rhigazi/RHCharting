@@ -2,7 +2,7 @@
 type: Feature
 title: KI-Kontext & Chart-Analyse
 description: Der Agent erhält einen kompakten, strukturierten Chart-Kontext (Ausschnitt, Indikatoren, Zeichnungen, Trades, Kennzahlen) als Grundlage für Analyse und Dialog.
-status: offen
+status: in Umsetzung
 priority: hoch
 tags: [feature, agent, analyse, kontext]
 ---

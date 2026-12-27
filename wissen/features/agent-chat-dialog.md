@@ -2,7 +2,7 @@
 type: Feature
 title: Eingebetteter Agent-Dialog
 description: Chat-Panel im Chart-Tool (optional über OpenCode-Server-SDK oder acpx), das mit dem Agenten spricht und Chart-Kontext mitschickt.
-status: offen
+status: in Umsetzung
 priority: mittel
 tags: [feature, agent, chat, acpx]
 ---
