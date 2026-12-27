@@ -9,12 +9,26 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+export function renderProgressHtml(progress) {
+  if (!progress) return '';
+  const sec = Math.max(0, Math.floor((Date.now() - (progress.startedAt || Date.now())) / 1000));
+  const label = String(progress.label || 'Agent arbeitet …');
+  const extra = sec >= 20 ? ' · läuft noch' : '';
+  return `<div class="chat-msg chat-progress" data-role="progress" aria-live="polite">`
+    + `<span class="chat-spinner" aria-hidden="true"></span>`
+    + `<span class="chat-tag">Arbeitet</span> `
+    + `<span class="chat-progress-text">${escapeHtml(label)} · ${sec}s${extra}</span></div>`;
+}
+
 export function renderChatItems(items) {
   return (Array.isArray(items) ? items : []).map((item) => {
     const role = String(item.role || 'assistant');
     if (role === 'status') {
       return `<div class="chat-msg chat-tool" data-role="status"><span class="chat-tag">Status</span> `
         + `${escapeHtml(item.text || '')}</div>`;
+    }
+    if (role === 'progress') {
+      return renderProgressHtml(item);
     }
     if (role === 'tool') {
       const label = item.name || 'Tool';
@@ -83,8 +97,9 @@ export function openChatPopout({
 
 export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetId, apiBase = '/api/chat' }) {
   const els = elements || {};
-  const state = { items: [], busy: false, sessionId: null, source: null };
+  const state = { items: [], busy: false, sessionId: null, source: null, progress: null };
   let currentAssistant = null;
+  let progressTimer = null;
 
   const setStatus = (text, tone = '') => {
     const el = els.status;
@@ -101,8 +116,47 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
     el.textContent = state.sessionId ? ('Session: ' + state.sessionId.slice(0, 16) + '…') : 'Neue Session';
   };
   const render = () => {
-    if (els.log) els.log.innerHTML = renderChatItems(state.items);
+    if (els.log) {
+      els.log.innerHTML = renderChatItems(state.items) + renderProgressHtml(state.progress);
+    }
     if (els.log && typeof els.log.scrollTop === 'number') els.log.scrollTop = els.log.scrollHeight || 0;
+  };
+  const progressStatusText = () => {
+    if (!state.progress) return '';
+    const sec = Math.max(0, Math.floor((Date.now() - (state.progress.startedAt || Date.now())) / 1000));
+    return `${state.progress.label || 'Agent arbeitet …'} · ${sec}s`;
+  };
+  const stopProgressTimer = () => {
+    if (progressTimer !== null) {
+      clearInterval(progressTimer);
+      progressTimer = null;
+    }
+  };
+  const ensureProgressTimer = () => {
+    if (progressTimer !== null) return;
+    progressTimer = setInterval(() => {
+      if (!state.progress) { stopProgressTimer(); return; }
+      render();
+      const status = progressStatusText();
+      if (status) setStatus(status);
+    }, 500);
+  };
+  const startProgress = (label = 'Anfrage wird gesendet …') => {
+    state.progress = { label, startedAt: Date.now() };
+    ensureProgressTimer();
+    setStatus(label);
+    render();
+  };
+  const updateProgress = (label) => {
+    if (!state.progress) startProgress(label);
+    else state.progress.label = String(label || state.progress.label);
+    setStatus(progressStatusText());
+    render();
+  };
+  const finishProgress = () => {
+    stopProgressTimer();
+    state.progress = null;
+    render();
   };
   const setBusy = (busy) => {
     state.busy = !!busy;
@@ -139,12 +193,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
         paintSession();
         break;
       case 'status': {
-        const text = String(ev.text || '');
-        const last = state.items[state.items.length - 1];
-        if (last && last.role === 'status') last.text = text;
-        else state.items.push({ role: 'status', text });
-        setStatus(text);
-        render();
+        updateProgress(String(ev.text || 'Agent arbeitet …'));
         break;
       }
       case 'text': {
@@ -179,6 +228,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
         break;
       case 'done':
         currentAssistant = null;
+        finishProgress();
         setBusy(false);
         if (ev.status === 'permission_required') setStatus('Berechtigung erforderlich – Session bleibt offen', 'warn');
         else if (ev.status === 'error') setStatus('Fehler bei der Agent-Antwort', 'err');
@@ -241,8 +291,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
     state.items.push({ role: 'user', text: message });
     currentAssistant = null;
     setBusy(true);
-    setStatus('Agent antwortet …');
-    render();
+    startProgress('Anfrage wird an den Agenten gesendet …');
     let body = null;
     try {
       const resp = await fetchImpl(apiBase + '/message', {
@@ -254,6 +303,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
       body = await resp.json().catch(() => ({}));
       if (!resp.ok || !body || body.ok !== true) {
         const errMsg = (body && body.error && body.error.message) || ('HTTP ' + (resp.status || '?'));
+        finishProgress();
         state.items.push({ role: 'error', text: errMsg });
         setBusy(false);
         setStatus('Fehler: ' + errMsg, 'err');
@@ -261,6 +311,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
         return body && typeof body === 'object' ? body : { ok: false };
       }
     } catch (err) {
+      finishProgress();
       const errMsg = 'Netzwerkfehler: ' + (err && err.message ? err.message : String(err));
       state.items.push({ role: 'error', text: errMsg });
       setBusy(false);
@@ -285,8 +336,11 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
         if (state.source !== source) return;
         if (!state.busy) return;
         closeSource();
+        finishProgress();
         setBusy(false);
+        state.items.push({ role: 'error', text: 'Verbindung zum Agent-Stream getrennt.' });
         setStatus('Verbindung zum Agent-Stream getrennt.', 'err');
+        render();
       };
     }
     return body;
@@ -313,9 +367,14 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
     return null;
   };
 
+  const dispose = () => {
+    stopProgressTimer();
+    closeSource();
+  };
+
   return {
     state, send, handleEvent, loadConfig, loadHistory, resetSession,
-    setStatus, render, closeSource,
+    setStatus, render, closeSource, dispose,
     get busy() { return state.busy; },
   };
 }

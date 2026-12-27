@@ -375,6 +375,8 @@ await panel.loadHistory();
 const historyHtml = elements.log.innerHTML;
 const sent = await panel.send();
 const busyWhileWaiting = panel.busy;
+const progressImmediately = elements.log.innerHTML;
+const statusImmediately = elements.status.textContent;
 const messageCall = fetches.find((f) => f.url.endsWith('/message'));
 const body = JSON.parse(messageCall.opts.body);
 lastSource.emit({ type: 'session', sessionId: 'ses_dom0000001' });
@@ -387,6 +389,7 @@ lastSource.emit({ type: 'text', text: '!' });
 const midHtml = elements.log.innerHTML;
 lastSource.emit({ type: 'done', status: 'ok', sessionId: 'ses_dom0000001' });
 const doneStatus = elements.status.textContent;
+const afterDoneHtml = elements.log.innerHTML;
 const closed = lastSource.closed;
 const busyAfter = panel.busy;
 // Permission-Ereignis: sichtbar, Session bleibt nutzbar
@@ -402,8 +405,10 @@ const busyAfterPerm = panel.busy;
 elements.input.value = 'Nur erklären';
 const second = await panel.send();
 const secondBody = JSON.parse(fetches.filter((f) => f.url.endsWith('/message')).at(-1).opts.body);
-console.log(JSON.stringify({ historyHtml, sent, busyWhileWaiting, body, messageUrl: messageCall.url,
-  statusAfterEvent, midHtml, doneStatus, closed, busyAfter, permHtml, permStatus, busyAfterPerm, secondBody }));
+panel.dispose();
+console.log(JSON.stringify({ historyHtml, sent, busyWhileWaiting, progressImmediately, statusImmediately,
+  body, messageUrl: messageCall.url, statusAfterEvent, midHtml, doneStatus, afterDoneHtml, closed,
+  busyAfter, permHtml, permStatus, busyAfterPerm, secondBody }));
 """
     proc = subprocess.run(
         ["node", "--input-type=module", "-e", code],
@@ -417,13 +422,18 @@ console.log(JSON.stringify({ historyHtml, sent, busyWhileWaiting, body, messageU
     assert out["body"]["message"] == "Wie ist der Chart?"
     assert out["body"]["dataset"] == "alpaca-stock_aapl_5m"
     assert out["body"]["permissions"] == {"read": True, "write": False, "execute": False}
-    assert out["statusAfterEvent"] == "Agent arbeitet …"
+    assert out["statusAfterEvent"].startswith("Agent arbeitet")
+    assert "chat-spinner" in out["progressImmediately"]
+    assert "Anfrage wird an den Agenten gesendet" in out["progressImmediately"]
+    assert "gesendet" in out["statusImmediately"]
     assert "Hallo &lt;b&gt;Welt&lt;/b&gt;" in out["midHtml"]
     assert '<span class="chat-text">!</span>' in out["midHtml"]
     assert "<b>Welt</b>" not in out["midHtml"]
-    assert 'data-role="status"' in out["midHtml"]
+    assert 'data-role="progress"' in out["midHtml"]
+    assert "Agent arbeitet" in out["midHtml"]
     assert 'data-role="tool"' in out["midHtml"] and "getState" in out["midHtml"]
     assert out["doneStatus"] == "Bereit" and out["closed"] is True and out["busyAfter"] is False
+    assert 'data-role="progress"' not in out["afterDoneHtml"]
     assert "Schreibrechte fehlen" in out["permHtml"]
     assert "Berechtigung erforderlich" in out["permStatus"]
     assert out["busyAfterPerm"] is False

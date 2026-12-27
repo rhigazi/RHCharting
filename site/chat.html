@@ -24,6 +24,9 @@
   .chat-msg.chat-user { background: #132033; border-color: #244061; }
   .chat-msg.chat-assistant { background: #101c18; border-color: #214034; }
   .chat-msg.chat-tool { background: #111827; border-color: #25344f; color: #93c5fd; }
+  .chat-msg.chat-progress { background: #111827; border-color: #25344f; color: #bfdbfe; }
+  .chat-spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(147,197,253,.25); border-top-color: #93c5fd; border-radius: 50%; vertical-align: -2px; margin-right: 6px; animation: chat-spin .8s linear infinite; }
+  @keyframes chat-spin { to { transform: rotate(360deg); } }
   .chat-msg.chat-permission { background: #241f0f; border-color: #57461a; color: #fcd34d; }
   .chat-msg.chat-error { background: #2a1215; border-color: #7f1d1d; color: #fecaca; }
   .chat-tag { font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; color: #8b95a7; margin-right: 4px; }
@@ -54,7 +57,7 @@
     <textarea id="chat-input" rows="2" maxlength="8000" placeholder="Frage zum Chart … (Enter sendet, Shift+Enter neue Zeile)"></textarea>
     <button type="submit" class="btn" id="chat-send">Senden</button>
   </form>
-  <p class="note" id="chat-context-note">Teilt Session und Verlauf mit dem Chart-Dialog. Der Kontext kommt vom aktiven Chart-Tab; Tokens/Secrets bleiben außerhalb des Clients.</p>
+  <p class="note" id="chat-context-note">Teilt Session und Verlauf mit dem Chart-Dialog. Der Kontext kommt vom aktiven Chart-Tab; Tokens/Secrets bleiben außerhalb des Clients. Antworten können je nach Frage einige Sekunden dauern – Fortschritt und Laufzeit werden angezeigt.</p>
 </div>
 <script type="module">
 import { createChatPanel } from './agent-chat.mjs';
