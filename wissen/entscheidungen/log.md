@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Projektleitung gibt A22 (Pine-Studio-Dialog) frei
+
+- **Aufgabe:** [A22: Pine-Studio-Dialog – Pine-Skripte auswählen, bearbeiten, testen und Sweep starten](/aufgaben/a22-pine-studio-dialog.md)
+- **Kontext:** Es gab keinen UI-Dialog, um Pine-Skripte unter `pine/` auszuwählen, zu bearbeiten und zu testen; bisher nur Chat-Agent/CLI.
+- **Entscheidung:** A22 ist umsetzbar (`freigabe: true`); die Worker-Session baut Dateiliste/Editor/Test/Sweep mit geschützter `pine/`-Datei-API, Audit und A3/A7-Anbindung.
+- **Begründung:** Ausdrücklicher Freigabe-Auftrag der Projektleitung im Chat („A22 freigegeben“).
+- **Auswirkung:** `wissen/aufgaben/a22-pine-studio-dialog.md` auf `freigabe: true`, Aufgabenindex „Freigabe: ja“, Tagesplan-Schritt 22 startbar.
+
 ## 2026-12-27: KI-Konfiguration außerhalb des Repos und ACP-Bridge mit serverseitigem Permission-Callback
 
 - **Aufgabe:** [A20: KI-Konfiguration im UI – Provider, Modell und lokale KI einstellen](/aufgaben/a20-ki-konfiguration-ui.md), [A21: Weitere Coding-Agenten (pi, Claude Code, Codex) über ACP/acpx als gekapselte Adapter mit A12-Rechtegrenzen](/aufgaben/a21-weitere-agent-clis.md)
