@@ -17,6 +17,7 @@ Kontext (State + Screenshot) und sichtbaren Berechtigungsabfragen.
 - [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md)
 - [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md)
 - [A12: Agentenmodus-Rechtegrenzen (kein Software-Code, Chart/Pine erlaubt)](/aufgaben/a12-agentenmodus-rechte.md)
+- [A15: Agenten-Chat leeren / alles löschen (Verlauf, Session, Artefakte)](/aufgaben/a15-chat-leeren.md)
 
 # Akzeptanz
 

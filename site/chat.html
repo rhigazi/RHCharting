@@ -36,6 +36,9 @@
   .chat-form { display: flex; gap: 8px; align-items: flex-end; }
   .chat-form textarea { flex: 1; min-height: 54px; max-height: 180px; resize: vertical; background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
   .note { color: #8b95a7; font-size: 12px; margin: 0; }
+  dialog.clear-dialog { background: #10151d; color: #e6e8ee; border: 1px solid #223047; border-radius: 12px; padding: 14px 16px; width: min(460px, 92vw); }
+  dialog.clear-dialog::backdrop { background: rgba(2, 6, 14, .68); }
+  .clear-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -44,6 +47,7 @@
     <h1>Agent-Chat</h1>
     <span class="pill" id="chat-session">Neue Session</span>
     <button type="button" class="btn" id="chat-reset" title="Neue persistente Agent-Session starten">↺ Neue Session</button>
+    <button type="button" class="btn" id="chat-clear" title="Chatverlauf, Agent-Session und Chat-Bilder endgültig löschen">🗑 Chat leeren</button>
     <a class="btn" id="chat-chart-link" href="/" title="Zurück zum Chart-Tab">Chart</a>
   </header>
   <div class="chat-perms">
@@ -60,6 +64,15 @@
     <textarea id="chat-input" rows="2" maxlength="8000" placeholder="Frage zum Chart … (Enter sendet, Shift+Enter neue Zeile)"></textarea>
     <button type="submit" class="btn" id="chat-send">Senden</button>
   </form>
+  <dialog id="chat-clear-dialog" class="clear-dialog" aria-label="Chat leeren bestätigen">
+    <h2 style="margin:0 0 8px;font-size:15px">Chat leeren?</h2>
+    <p class="note" style="margin:0 0 10px">Löscht Chatverlauf, gespeicherte Agent-Session und Chat-Bilder. Chart-Zustand, Zeichnungen, Fokus-Markierungen und Secrets bleiben erhalten.</p>
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="chat-clear-log"> Auch Aktionslog löschen</label>
+    <div class="clear-actions" style="margin-top:12px">
+      <button type="button" class="btn" id="chat-clear-cancel">Abbrechen</button>
+      <button type="button" class="btn" id="chat-clear-confirm">🗑 Chat leeren</button>
+    </div>
+  </dialog>
   <p class="note" id="chat-context-note">Teilt Session und Verlauf mit dem Chart-Dialog. Der Kontext kommt vom aktiven Chart-Tab; Tokens/Secrets bleiben außerhalb des Clients. Agentenmodus: nur Chart/Pine – Software-Code bleibt gesperrt. Antworten können je nach Frage einige Sekunden dauern – Fortschritt und Laufzeit werden angezeigt.</p>
 </div>
 <script type="module">
@@ -81,11 +94,14 @@ try {
       log: $('chat-log'), status: $('chat-status'), session: $('chat-session'),
       input: $('chat-input'), send: $('chat-send'),
       permRead: $('chat-perm-read'), permWrite: $('chat-perm-write'), permExecute: $('chat-perm-execute'),
-      focusMode: $('chat-focus'),
+      focusMode: $('chat-focus'), clearDialog: $('chat-clear-dialog'), clearIncludeLog: $('chat-clear-log'),
     },
   });
   window.rhChat = chat;
   $('chat-reset').addEventListener('click', () => { chat.resetSession(); });
+  $('chat-clear').addEventListener('click', () => { chat.openClearDialog(); });
+  $('chat-clear-cancel').addEventListener('click', () => { chat.cancelClear(); });
+  $('chat-clear-confirm').addEventListener('click', () => { chat.confirmClear(); });
   $('chat-form').addEventListener('submit', (ev) => { ev.preventDefault(); chat.send(); });
   $('chat-input').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chat.send(); }

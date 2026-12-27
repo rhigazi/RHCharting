@@ -2,8 +2,8 @@
 type: Task
 title: "A15: Agenten-Chat leeren / alles löschen (Verlauf, Session, Artefakte)"
 description: "Agenten-Chat im Chart und Pop-out vollständig leeren: sichtbaren und gespeicherten Verlauf löschen, persistente Agent-/OpenCode-Session entfernen, chatbezogene Bild-/Kontextartefakte aufräumen und laufende Anfragen verwerfen – Chart-Zustand und Secrets bleiben unberührt."
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
@@ -99,4 +99,25 @@ danach sauber mit einer leeren, neuen Session starten.
 
 # Ergebnisse
 
-*Noch keine.*
+- Umgesetzt in `agent_chat.py`, `serve.py`, `site/agent-chat.mjs`, `site/index.html`,
+  `site/chat.html`, `tests/test_chat_clear.py`:
+  - `ChatService.clear(include_log=False)` leert Verlauf (Memory + `chat_history.json`),
+    entfernt Session-State (`chat_session.json`), löscht die OpenCode-Session über
+    `delete_session` (`opencode session delete <id>`, inkl. Kind-Sessions, Timeout), räumt
+    Chat-Artefakte (`chart-last.*`, `chart-focus.png`) auf und verwirft laufende Jobs per
+    Generation-Gate (späte Events/Antworten werden ignoriert). Adapter-/Dateifehler werden als
+    `warnings` gemeldet, lokale Löschung bleibt erfolgreich; Chart-State, `agent_token`,
+    Secrets und Aktionslog (außer `includeLog: true`) bleiben unberührt.
+  - Neuer geschützter Endpunkt `POST /api/chat/clear` (Token/Cookie-Auth wie Chat-Endpunkte,
+    optional `{"includeLog": true}`).
+  - UI in Panel und Pop-out: getrennte Aktion „🗑 Chat leeren“ mit Bestätigungsdialog,
+    Option „Auch Aktionslog löschen“, Abbrechen ohne Wirkung; nach Bestätigung leerer Zustand
+    mit Status „Chat geleert – Session gelöscht“, Bildvorschau/Toolzeilen weg; Synchronisierung
+    offener Fenster über `BroadcastChannel`/`storage`; späte Antworten laufender Anfragen
+    werden ignoriert.
+- Tests: `tests/test_chat_clear.py` (Unit: Dateien/Session/Adapter/Artefakte/Warnungen,
+  laufender Job + frische Folgesession, CLI-Delete; HTTP: Auth, leerer Verlauf/config, Secrets/
+  State/Log-Option; Node-DOM-Harness: Dialog/Abbrechen/leerer Zustand/Bildstatus/2. Fenster).
+  `python3 -m pytest tests/ -q` → 85 passed, 1 skipped.
+- Live-/Smoke-Check: HTTP-Integrationstest gegen temporären `serve.py`-Handler (kein echter
+  OpenCode-CLI-Lauf im Test); manueller Browser-Check mit aktivem Chart-Tab offen.

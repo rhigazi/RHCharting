@@ -520,7 +520,17 @@ def _chat_context_provider(dataset=None, focus=False):
     }
 
 
-CHAT = agent_chat.ChatService(BASE, context_provider=_chat_context_provider)
+def _chat_artifact_dir():
+    return (
+        getattr(AGENT, "screenshot_dir", None)
+        or os.environ.get(agent_bridge.SCREENSHOT_DIR_ENV, "").strip()
+        or "/tmp/opencode"
+    )
+
+
+CHAT = agent_chat.ChatService(
+    BASE, context_provider=_chat_context_provider, artifact_dir=_chat_artifact_dir,
+)
 
 AGENT_ERROR_HTTP = {
     "VALIDATION": 400,
@@ -1118,6 +1128,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
             except OverflowError as e:
                 return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/chat/clear":
+            if not self._require_agent_auth():
+                return
+            try:
+                try:
+                    data = self._read_json()
+                except OverflowError:
+                    data = {}
+                if data is None:
+                    data = {}
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                include_log = data.get("includeLog", False)
+                if not isinstance(include_log, bool):
+                    raise ValueError("includeLog muss true/false sein")
+                info = CHAT.clear(include_log=include_log)
+                return self._json(200, info)
+            except agent_chat.ChatError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
             except ValueError as e:
                 return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
             except Exception as e:

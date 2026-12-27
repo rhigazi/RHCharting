@@ -33,6 +33,7 @@ TEXT_ONLY_MODEL_PATTERNS = (
     "deepseek-chat", "deepseek-reasoner", "deepseek-r1", "gpt-3.5", "o1-mini",
 )
 ATTACHMENT_LABELS = {"focus": "Fokus-Ausschnitt", "full": "Vollchart"}
+CHAT_ARTIFACT_FILES = ("chart-last.png", "chart-last.jpg", "chart-last.jpeg", "chart-last.webp", "chart-focus.png")
 
 
 class ChatError(Exception):
@@ -368,10 +369,11 @@ class OpenCodeCliAdapter:
     name = "opencode-cli"
 
     def __init__(self, base_dir=".", executable=None, timeout=120.0, model=None, agent=None,
-                 supports_images=None):
+                 supports_images=None, delete_timeout=20.0):
         self.base_dir = base_dir
         self.executable = executable or os.environ.get("RH_CHAT_OPENCODE_BIN", "opencode")
         self.timeout = float(timeout)
+        self.delete_timeout = float(delete_timeout)
         self.model = model or os.environ.get("RH_CHAT_MODEL") or None
         self.agent = agent or os.environ.get("RH_CHAT_AGENT") or "chart-analyst"
         self._supports_images = supports_images
@@ -387,6 +389,28 @@ class OpenCodeCliAdapter:
             if pattern in model:
                 return False, f"Modell {self.model} unterstützt keine Bildanhänge"
         return True, None
+
+    def delete_session(self, session_id):
+        """Löscht eine persistente OpenCode-Session samt Kind-Sessions."""
+        if not isinstance(session_id, str) or not SESSION_RE.match(session_id):
+            return {"ok": False, "message": "Ungültige Session-ID"}
+        cmd = [self.executable, "session", "delete", session_id]
+        try:
+            proc = subprocess.run(
+                cmd, cwd=self.base_dir, capture_output=True, text=True,
+                stdin=subprocess.DEVNULL, timeout=self.delete_timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "message": "Zeitüberschreitung beim Löschen der Agent-Session"}
+        except OSError as exc:
+            return {"ok": False, "message": f"OpenCode-CLI nicht startbar: {exc}"}
+        detail = (proc.stderr or proc.stdout or "").strip()
+        if proc.returncode == 0:
+            return {"ok": True, "message": detail[:240] or "Agent-Session gelöscht"}
+        return {
+            "ok": False,
+            "message": detail[:240] or f"OpenCode-CLI endete mit Code {proc.returncode}",
+        }
 
     def stream(self, request):
         session_id = request.get("sessionId")
@@ -514,6 +538,11 @@ class MockChatAdapter:
     def __init__(self, responder=None):
         self.responder = responder
         self.requests = []
+        self.deleted_sessions = []
+
+    def delete_session(self, session_id):
+        self.deleted_sessions.append(session_id)
+        return {"ok": True, "message": "Agent-Session gelöscht"}
 
     def stream(self, request):
         self.requests.append(request)
@@ -528,13 +557,15 @@ class ChatService:
     """Persistente Session, Job-Queue, Streaming-Events und Verlauf."""
 
     def __init__(self, base_dir=".", adapter=None, context_provider=None, history_path=None,
-                 audit_path=None):
+                 audit_path=None, artifact_dir=None):
         self.base_dir = base_dir
         self.adapter = adapter or OpenCodeCliAdapter(base_dir)
         self.context_provider = context_provider
+        self.artifact_dir = artifact_dir
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
         self._jobs = {}
+        self._generation = 0
         self._session_id = None
         self._permissions = dict(DEFAULT_PERMISSIONS)
         self.history_path = history_path or os.path.join(base_dir, ".rhcharting", "chat_history.json")
@@ -603,9 +634,11 @@ class ChatService:
     def _save_history(self):
         self._write_json(self.history_path, self._history[-MAX_HISTORY:])
 
-    def _append_history(self, entry):
+    def _append_history(self, entry, generation=None):
         entry = {"at": _now_iso(), **entry}
         with self._lock:
+            if generation is not None and generation != self._generation:
+                return None
             self._history.append(entry)
             self._history = self._history[-MAX_HISTORY:]
             self._save_history()
@@ -635,6 +668,85 @@ class ChatService:
             self._session_id = None
             self._save_state()
         return self.info()
+
+    def _artifact_directory(self):
+        directory = self.artifact_dir
+        if callable(directory):
+            try:
+                directory = directory()
+            except Exception:
+                directory = None
+        if not directory:
+            directory = os.environ.get("RH_SCREENSHOT_DIR", "").strip() or "/tmp/opencode"
+        return directory
+
+    @staticmethod
+    def _remove_file(path):
+        try:
+            os.remove(path)
+            return True
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return False
+
+    def clear(self, include_log=False):
+        """Entfernt Chatverlauf, Session-State, Artefakte und bricht laufende Jobs ab."""
+        if not isinstance(include_log, bool):
+            raise ChatError("VALIDATION", "includeLog muss true/false sein", 400)
+        warnings = []
+        with self._lock:
+            old_session = self._session_id
+            self._generation += 1
+            self._session_id = None
+            self._history = []
+            self._jobs.clear()
+            self._cond.notify_all()
+            removed_history = self._remove_file(self.history_path)
+            removed_state = self._remove_file(self.session_path)
+        if removed_history is False and os.path.exists(self.history_path):
+            warnings.append("Chat-Verlauf konnte nicht gelöscht werden")
+        if removed_state is False and os.path.exists(self.session_path):
+            warnings.append("Session-State konnte nicht gelöscht werden")
+        session_deleted = False
+        if old_session:
+            delete_fn = getattr(self.adapter, "delete_session", None)
+            if callable(delete_fn):
+                try:
+                    result = delete_fn(old_session)
+                except Exception:
+                    result = {"ok": False, "message": "Fehler beim Löschen der Agent-Session"}
+                if isinstance(result, dict):
+                    if result.get("ok"):
+                        session_deleted = True
+                    else:
+                        warnings.append(str(result.get("message") or "Agent-Session konnte nicht gelöscht werden"))
+                elif result:
+                    session_deleted = True
+                else:
+                    warnings.append("Agent-Session konnte nicht gelöscht werden")
+            else:
+                warnings.append("Adapter unterstützt kein Löschen der Agent-Session")
+        artifact_dir = self._artifact_directory()
+        for name in CHAT_ARTIFACT_FILES:
+            path = os.path.join(artifact_dir, name)
+            if os.path.exists(path) and not self._remove_file(path):
+                warnings.append("Chat-Artefakt konnte nicht gelöscht werden")
+        log_removed = False
+        if include_log:
+            log_removed = self._remove_file(self.audit_path)
+            if not log_removed and os.path.exists(self.audit_path):
+                warnings.append("Aktionslog konnte nicht gelöscht werden")
+        info = self.info()
+        info["warnings"] = warnings
+        info["sessionDeleted"] = session_deleted
+        info["cleared"] = {
+            "history": True,
+            "session": True,
+            "artifacts": True,
+            "log": bool(include_log and not (not log_removed and os.path.exists(self.audit_path))),
+        }
+        return info
 
     def set_permissions(self, permissions):
         clean = normalize_permissions(permissions)
@@ -670,11 +782,12 @@ class ChatService:
         with self._lock:
             self._permissions = perms
             self._save_state()
+            generation = self._generation
             job_id = "chat-" + uuid.uuid4().hex[:12]
             job = {
                 "id": job_id, "events": [], "done": False, "status": "running",
                 "sessionId": self._session_id, "createdAt": _now_iso(),
-                "attachment": None,
+                "attachment": None, "generation": generation,
             }
             self._jobs[job_id] = job
             # alte Jobs begrenzen (nur Speicher)
@@ -684,28 +797,46 @@ class ChatService:
                         self._jobs.pop(old, None)
         thread = threading.Thread(
             target=self._run_job,
-            args=(job_id, message, dataset, perms, context, screenshot_path, adapter or self.adapter, focus),
+            args=(job_id, message, dataset, perms, context, screenshot_path,
+                  adapter or self.adapter, focus, generation),
             daemon=True,
         )
         thread.start()
         return {"ok": True, "jobId": job_id, "sessionId": self._session_id, "permissions": perms,
                 "status": "running"}
 
-    def _emit(self, job_id, event):
+    def _emit(self, job_id, event, generation=None):
         with self._cond:
             job = self._jobs.get(job_id)
             if job is None:
                 return
+            if generation is not None and generation != self._generation:
+                return
             job["events"].append(event)
             self._cond.notify_all()
 
-    def _run_job(self, job_id, message, dataset, permissions, context, screenshot_path, adapter, focus=False):
+    def _run_job(self, job_id, message, dataset, permissions, context, screenshot_path, adapter,
+                 focus=False, generation=None):
         status = "ok"
         final_text = []
+
+        def stale():
+            return generation is not None and generation != self._generation
+
+        def emit(event):
+            if not stale():
+                self._emit(job_id, event, generation)
+
+        def audit(event, **fields):
+            if not stale():
+                self._audit(event, **fields)
+
         self._append_history({"role": "user", "text": message, "datasetId": dataset,
-                              "focus": bool(focus)})
+                              "focus": bool(focus)}, generation)
         try:
-            self._emit(job_id, {"type": "status", "sessionId": self._session_id,
+            if stale():
+                return
+            emit({"type": "status", "sessionId": self._session_id,
                                 "text": "Kontext wird gesammelt …"})
             ctx = context
             if ctx is None and self.context_provider is not None:
@@ -743,39 +874,47 @@ class ChatService:
                 job_ref = self._jobs.get(job_id)
                 if job_ref is not None:
                     job_ref["attachment"] = attachment if attachment.get("sent") else None
-            self._emit(job_id, {"type": "status", "sessionId": self._session_id,
+            emit({"type": "status", "sessionId": self._session_id,
                                 "text": "Agent arbeitet … (erste Antwort kann einige Sekunden dauern)"})
-            self._audit("chat.attachment", dataset=dataset, sent=bool(attachment.get("sent")),
+            audit("chat.attachment", dataset=dataset, sent=bool(attachment.get("sent")),
                         status=attachment.get("status"), kind=attachment.get("kind"),
                         width=attachment.get("width"), height=attachment.get("height"),
                         reason=attachment.get("reason"))
             if attachment.get("sent"):
-                self._emit(job_id, {"type": "attachment", "sessionId": self._session_id,
+                emit({"type": "attachment", "sessionId": self._session_id,
                                     "attachment": public_attachment})
             emitted_session = self._session_id
+            if stale():
+                return
+            stream = adapter.stream(request)
             try:
-                for raw in adapter.stream(request):
+                for raw in stream:
+                    if stale():
+                        break
                     if not isinstance(raw, dict) or not isinstance(raw.get("type"), str):
                         continue
                     ev = dict(raw)
                     sid = ev.get("sessionId")
+                    if stale():
+                        break
                     if isinstance(sid, str) and SESSION_RE.match(sid) and sid != self._session_id:
                         with self._lock:
-                            self._session_id = sid
-                            self._save_state()
+                            if not stale():
+                                self._session_id = sid
+                                self._save_state()
                     if ev["type"] == "session":
                         sid = ev.get("sessionId")
                         if isinstance(sid, str) and SESSION_RE.match(sid) and sid != emitted_session:
                             emitted_session = sid
-                            self._emit(job_id, {"type": "session", "sessionId": sid})
+                            emit({"type": "session", "sessionId": sid})
                         continue
                     ev["sessionId"] = self._session_id
                     if ev["type"] == "text":
                         final_text.append(ev.get("text") or "")
-                        self._emit(job_id, ev)
+                        emit(ev)
                     elif ev["type"] == "tool":
                         decision = agent_policy.classify_tool_event(ev, self.base_dir)
-                        self._audit(
+                        audit(
                             "chat.tool", tool=ev.get("name"), toolStatus=ev.get("status"),
                             allowed=decision["allowed"], action=decision.get("action"),
                             resource=decision.get("resource"), code=decision.get("code"),
@@ -785,8 +924,8 @@ class ChatService:
                             status = "permission_required"
                             msg = decision.get("reason") or "Aktion im Agentenmodus nicht erlaubt"
                             self._append_history({"role": "permission", "message": msg,
-                                                  "decision": "denied"})
-                            self._emit(job_id, {
+                                                  "decision": "denied"}, generation)
+                            emit({
                                 "type": "permission", "sessionId": self._session_id,
                                 "permission": {
                                     "action": decision.get("action") or "tool",
@@ -797,28 +936,28 @@ class ChatService:
                             })
                             continue
                         self._append_history({"role": "tool", "name": ev.get("name"),
-                                              "status": ev.get("status")})
-                        self._emit(job_id, ev)
+                                              "status": ev.get("status")}, generation)
+                        emit(ev)
                     elif ev["type"] == "permission":
                         status = "permission_required"
                         perm_msg = ev.get("message") or (ev.get("permission") or {}).get("message")
                         perm_decision = (ev.get("permission") or {}).get("decision", "required")
-                        self._audit("chat.permission", message=perm_msg, decision=perm_decision)
+                        audit("chat.permission", message=perm_msg, decision=perm_decision)
                         self._append_history({
                             "role": "permission",
                             "message": perm_msg,
                             "decision": perm_decision,
-                        })
-                        self._emit(job_id, ev)
+                        }, generation)
+                        emit(ev)
                     elif ev["type"] == "error":
                         status = "error"
                         self._append_history({"role": "error", "message": ev.get("message"),
-                                              "code": ev.get("code")})
-                        self._emit(job_id, ev)
+                                              "code": ev.get("code")}, generation)
+                        emit(ev)
                     elif ev["type"] == "done":
                         status = ev.get("status") or status
                     else:
-                        self._emit(job_id, ev)
+                        emit(ev)
             except ChatPermissionDenied as exc:
                 status = "permission_required"
                 ev = {
@@ -827,19 +966,34 @@ class ChatService:
                     "permission": {"action": exc.action, "message": exc.message, "decision": "denied"},
                     "message": exc.message,
                 }
-                self._append_history({"role": "permission", "message": exc.message, "decision": "denied"})
-                self._emit(job_id, ev)
+                self._append_history({"role": "permission", "message": exc.message, "decision": "denied"}, generation)
+                emit(ev)
+            finally:
+                close = getattr(stream, "close", None)
+                if callable(close):
+                    try:
+                        close()
+                    except Exception:
+                        pass
+            if stale():
+                return
             text = "".join(final_text)
             if text:
-                self._append_history({"role": "assistant", "text": text, "status": status})
-            self._audit("chat.done", status=status, textLength=len(text))
+                self._append_history({"role": "assistant", "text": text, "status": status}, generation)
+            audit("chat.done", status=status, textLength=len(text))
         except Exception as exc:  # Adapter-/unerwarteter Fehler -> sichtbares Event
+            if stale():
+                return
             status = "error"
             message_text = str(exc) or exc.__class__.__name__
-            self._audit("chat.error", code="CHAT_ERROR", message=message_text[:240])
-            self._append_history({"role": "error", "message": message_text[:800], "code": "CHAT_ERROR"})
-            self._emit(job_id, {"type": "error", "code": "CHAT_ERROR", "message": message_text[:800]})
+            audit("chat.error", code="CHAT_ERROR", message=message_text[:240])
+            self._append_history({"role": "error", "message": message_text[:800], "code": "CHAT_ERROR"}, generation)
+            emit({"type": "error", "code": "CHAT_ERROR", "message": message_text[:800]})
         finally:
+            if stale():
+                with self._cond:
+                    self._cond.notify_all()
+                return
             done_event = {"type": "done", "sessionId": self._session_id, "status": status}
             with self._cond:
                 job = self._jobs.get(job_id)

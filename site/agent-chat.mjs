@@ -114,11 +114,12 @@ export function openChatPopout({
   return { ok: true, blocked: false, url, window: win };
 }
 
-export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetId, apiBase = '/api/chat' }) {
+export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetId, apiBase = '/api/chat', syncChannel = null }) {
   const els = elements || {};
   const state = { items: [], busy: false, sessionId: null, source: null, progress: null };
   let currentAssistant = null;
   let progressTimer = null;
+  let epoch = 0;
 
   const setStatus = (text, tone = '') => {
     const el = els.status;
@@ -186,6 +187,55 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
       try { state.source.close(); } catch { /* ignore */ }
     }
     state.source = null;
+  };
+  const resetLocalChat = (message = 'Chat geleert – Session gelöscht', tone = 'ok') => {
+    epoch += 1;
+    stopProgressTimer();
+    state.progress = null;
+    currentAssistant = null;
+    closeSource();
+    state.items = [];
+    state.sessionId = null;
+    state.busy = false;
+    if (els.send) els.send.disabled = false;
+    setStatus(message, tone);
+    paintSession();
+    render();
+  };
+  const SYNC_KEY = 'rhcharting-chat-clear';
+  let sync = syncChannel;
+  let ownsSync = false;
+  if (!sync && typeof BroadcastChannel === 'function' && typeof window !== 'undefined') {
+    try {
+      sync = new BroadcastChannel('rhcharting-chat');
+      ownsSync = true;
+    } catch { sync = null; }
+  }
+  const onSyncMessage = (ev) => {
+    const data = (ev && typeof ev === 'object' && 'data' in ev) ? ev.data : ev;
+    if (!data || data.type !== 'clear') return;
+    resetLocalChat();
+  };
+  if (sync) {
+    if (typeof sync.addEventListener === 'function') sync.addEventListener('message', onSyncMessage);
+    else sync.onmessage = onSyncMessage;
+  }
+  let onStorage = null;
+  if (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function') {
+    onStorage = (ev) => { if (ev && ev.key === SYNC_KEY) resetLocalChat(); };
+    window.addEventListener('storage', onStorage);
+  }
+  const notifyCleared = () => {
+    const msg = { type: 'clear', at: Date.now() };
+    if (sync && typeof sync.postMessage === 'function') {
+      try { sync.postMessage(msg); } catch { /* ignore */ }
+    }
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage
+          && typeof localStorage.setItem === 'function') {
+        localStorage.setItem(SYNC_KEY, String(msg.at));
+      }
+    } catch { /* ignore */ }
   };
   const readPermissions = () => ({
     read: els.permRead ? !!els.permRead.checked : true,
@@ -312,6 +362,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
     if (messageArg == null && input) input.value = '';
     const permissions = readPermissions();
     const focus = readFocusMode();
+    const myEpoch = epoch;
     state.items.push({ role: 'user', text: message });
     currentAssistant = null;
     setBusy(true);
@@ -343,6 +394,9 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
       render();
       return { ok: false, error: { code: 'NETWORK', message: String(err) } };
     }
+    if (myEpoch !== epoch) {
+      return { ok: false, error: { code: 'CLEARED', message: 'Chat wurde geleert' } };
+    }
     if (body.sessionId) {
       state.sessionId = body.sessionId;
       paintSession();
@@ -352,6 +406,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
       const source = new EventSourceCtor(url);
       state.source = source;
       const onChat = (ev) => {
+        if (myEpoch !== epoch || state.source !== source) return;
         try { handleEvent(JSON.parse(ev.data)); } catch { /* ignore */ }
       };
       if (typeof source.addEventListener === 'function') source.addEventListener('chat', onChat);
@@ -391,13 +446,85 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
     return null;
   };
 
+  const openClearDialog = () => {
+    const dlg = els.clearDialog;
+    if (!dlg) return false;
+    if (typeof dlg.showModal === 'function') {
+      try { if (!dlg.open) dlg.showModal(); } catch { /* ignore */ }
+    } else if (typeof dlg.setAttribute === 'function') {
+      dlg.setAttribute('open', '');
+    }
+    return true;
+  };
+  const closeClearDialog = () => {
+    const dlg = els.clearDialog;
+    if (!dlg) return;
+    if (typeof dlg.close === 'function') {
+      try { dlg.close(); } catch { /* ignore */ }
+    } else if (typeof dlg.removeAttribute === 'function') {
+      dlg.removeAttribute('open');
+    }
+  };
+  const clearChat = async ({ includeLog = false } = {}) => {
+    try {
+      const resp = await fetchImpl(apiBase + '/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ includeLog: !!includeLog }),
+        credentials: 'same-origin',
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp || !resp.ok || !body || body.ok !== true) {
+        const errMsg = (body && body.error && body.error.message) || ('HTTP ' + ((resp && resp.status) || '?'));
+        finishProgress();
+        setBusy(false);
+        setStatus('Fehler beim Leeren: ' + errMsg, 'err');
+        return body && typeof body === 'object' ? body : { ok: false };
+      }
+      const warnings = Array.isArray(body.warnings) ? body.warnings.filter(Boolean) : [];
+      const text = warnings.length
+        ? 'Chat geleert – Session gelöscht (Warnung: ' + warnings.join('; ') + ')'
+        : 'Chat geleert – Session gelöscht';
+      resetLocalChat(text, warnings.length ? 'warn' : 'ok');
+      notifyCleared();
+      return body;
+    } catch (err) {
+      finishProgress();
+      setBusy(false);
+      setStatus('Fehler beim Leeren: ' + (err && err.message ? err.message : String(err)), 'err');
+      return { ok: false, error: { code: 'NETWORK', message: String(err) } };
+    }
+  };
+  const cancelClear = () => { closeClearDialog(); };
+  const confirmClear = async () => {
+    const includeLog = !!(els.clearIncludeLog && els.clearIncludeLog.checked);
+    const res = await clearChat({ includeLog });
+    closeClearDialog();
+    return res;
+  };
+
   const dispose = () => {
     stopProgressTimer();
     closeSource();
+    if (sync) {
+      if (typeof sync.removeEventListener === 'function') {
+        try { sync.removeEventListener('message', onSyncMessage); } catch { /* ignore */ }
+      } else if (sync.onmessage === onSyncMessage) {
+        sync.onmessage = null;
+      }
+      if (ownsSync && typeof sync.close === 'function') {
+        try { sync.close(); } catch { /* ignore */ }
+      }
+    }
+    if (onStorage && typeof window !== 'undefined' && window
+        && typeof window.removeEventListener === 'function') {
+      try { window.removeEventListener('storage', onStorage); } catch { /* ignore */ }
+    }
   };
 
   return {
     state, send, handleEvent, loadConfig, loadHistory, resetSession,
+    clearChat, openClearDialog, closeClearDialog, cancelClear, confirmClear,
     setStatus, render, closeSource, dispose,
     get busy() { return state.busy; },
   };

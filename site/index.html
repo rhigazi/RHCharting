@@ -347,6 +347,7 @@
       <span class="pill" id="chat-session">Neue Session</span>
       <button type="button" class="btn" id="chat-popout" title="Chat in einem eigenen Fenster/Tab öffnen (Chart bleibt sichtbar)">↗ Eigenes Fenster</button>
       <button type="button" class="btn" id="chat-reset" title="Neue persistente Agent-Session starten">↺ Neu</button>
+      <button type="button" class="btn" id="chat-clear" title="Chatverlauf, Agent-Session und Chat-Bilder endgültig löschen">🗑 Chat leeren</button>
       <button type="button" class="btn" id="chat-close">Schließen</button>
     </div>
     <div class="dbody">
@@ -365,6 +366,18 @@
         <button type="submit" class="btn" id="chat-send">Senden</button>
       </form>
       <p class="note" style="margin:0">Chart-Kontext und Screenshot des aktiven Datensatzes werden serverseitig mitgeschickt; Tokens/Secrets bleiben außerhalb des Chats. Antworten können einige Sekunden dauern – Fortschritt und Laufzeit werden angezeigt.</p>
+    </div>
+  </dialog>
+
+  <dialog id="chat-clear-dialog" class="data-dialog chat-dialog" aria-label="Chat leeren bestätigen">
+    <div class="dhead"><h2>Chat leeren?</h2></div>
+    <div class="dbody">
+      <p class="note" style="margin:0">Löscht Chatverlauf, gespeicherte Agent-Session und Chat-Bilder. Chart-Zustand, Zeichnungen, Fokus-Markierungen und Secrets bleiben erhalten.</p>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#cbd5e1"><input type="checkbox" id="chat-clear-log"> Auch Aktionslog löschen</label>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="btn" id="chat-clear-cancel">Abbrechen</button>
+        <button type="button" class="btn" id="chat-clear-confirm">🗑 Chat leeren</button>
+      </div>
     </div>
   </dialog>
 
@@ -1643,7 +1656,7 @@ try {
       log: $('chat-log'), status: $('chat-status'), session: $('chat-session'),
       input: $('chat-input'), send: $('chat-send'),
       permRead: $('chat-perm-read'), permWrite: $('chat-perm-write'), permExecute: $('chat-perm-execute'),
-      focusMode: $('chat-focus'),
+      focusMode: $('chat-focus'), clearDialog: $('chat-clear-dialog'), clearIncludeLog: $('chat-clear-log'),
     },
   });
   window.rhChat = chat;
@@ -1666,6 +1679,9 @@ try {
     else if (dlg) { dlg.removeAttribute('open'); }
   });
   $('chat-reset').addEventListener('click', () => { chat.resetSession(); });
+  $('chat-clear').addEventListener('click', () => { chat.openClearDialog(); });
+  $('chat-clear-cancel').addEventListener('click', () => { chat.cancelClear(); });
+  $('chat-clear-confirm').addEventListener('click', () => { chat.confirmClear(); });
   $('chat-form').addEventListener('submit', (ev) => { ev.preventDefault(); chat.send(); });
   $('chat-input').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chat.send(); }

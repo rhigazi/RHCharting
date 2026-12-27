@@ -8,7 +8,7 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 - [A5: Agent-Aktionslog, Undo und Bestätigungen](/aufgaben/a5-agent-aktionslog.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A7: Strategie-Vergleich und Parameter-Sweep](/aufgaben/a7-strategie-vergleich-sweep.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A8: KI-Screener und Watchlist](/aufgaben/a8-ki-screener-watchlist.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
-- [A15: Agenten-Chat leeren / alles löschen (Verlauf, Session, Artefakte)](/aufgaben/a15-chat-leeren.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: ja
+- [A15: Agenten-Chat leeren / alles löschen (Verlauf, Session, Artefakte)](/aufgaben/a15-chat-leeren.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 
 # Laufende Aufgaben
 
