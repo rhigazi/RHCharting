@@ -12,6 +12,22 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Stehender Push-Auftrag nach jeder abgeschlossenen Umsetzung
+
+- **Aufgabe:** keine Aufgabe (Projektleitung)
+- **Kontext:** Die Projektleitung möchte bei jeder fertigen Umsetzung den Stand auf `origin/main` sichern („bitte nach jeder Umsetzung einmal pushen lassen, ich will nix verlieren“).
+- **Entscheidung:** Nach jedem abgeschlossenen Aufgaben-Commit wird einmal `git push origin main` ausgeführt; fremde/unfertige Änderungen werden vorher nicht mitgenommen, kein Merge.
+- **Begründung:** Ausdrücklicher Dauerauftrag der Projektleitung im Chat; ergänzt die Git-Regeln in `AGENTS.md`.
+- **Auswirkung:** `AGENTS.md` (Git & Sicherheit) um den stehenden Push-Auftrag ergänzt; der aktuelle Stand wurde gepusht.
+
+## 2026-12-27: Projektleitung gibt A17 (Timeout/Prozessabbruch) und A18 (Test-Isolation) frei
+
+- **Aufgabe:** [A17: Agenten-Chat: Timeout und Prozessabbruch sauber behandeln](/aufgaben/a17-agent-chat-timeout-prozessabbruch.md), [A18: Tests von Produktions-Auditlog und Chatdaten trennen](/aufgaben/a18-test-isolation-agent-log.md)
+- **Kontext:** Die Logprüfung des Agentenchats fand zwei reale Fehler: einen 120-s-Timeout mit weiterlaufenden Kindprozessen (A17) und Testeinträge im Produktions-Auditlog `.rhcharting/agent_log.jsonl` (A18).
+- **Entscheidung:** A17 und A18 sind umsetzbar (`freigabe: true`) und werden direkt umgesetzt.
+- **Begründung:** Ausdrücklicher Freigabe-Auftrag der Projektleitung im Chat („Freigegeben“).
+- **Auswirkung:** `wissen/aufgaben/a17-agent-chat-timeout-prozessabbruch.md` und `a18-test-isolation-agent-log.md` auf `freigabe: true`, Aufgabenindex „Freigabe: ja“.
+
 ## 2026-12-27: Projektleitung gibt A16 (Shell-Permission-Fehlalarm) frei
 
 - **Aufgabe:** [A16: Fehlalarm „Leerer oder ungültiger Shell-Befehl“ im Agentenmodus beheben](/aufgaben/a16-shell-permission-fehlalarm.md)

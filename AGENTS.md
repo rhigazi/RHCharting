@@ -75,6 +75,9 @@ nötig.**
   stagen.
 - Kein Push/Merge nach `main` ohne ausdrücklichen Auftrag der Projektleitung (State-Sync von
   `serve.py` bleibt unberührt; automatische State-Commits dürfen nicht rückgängig gemacht werden).
+- **Stehender Push-Auftrag (Projektleitung, 2026-12-27):** Nach jeder abgeschlossenen Umsetzung
+  (Aufgaben-Commit) einmal nach `origin/main` pushen (`git push origin main`), damit nichts
+  verloren geht. Kein Merge; fremde/unfertige Änderungen nicht mitnehmen.
 - Keine sensiblen Daten (API-Keys, Passwörter, Tokens) in Dateien schreiben oder ausgeben;
   `config.json` bleibt gitignored und außerhalb des Repos.
 - Löschschutz: Nichts löschen oder überschreiben ohne vorherige Bestätigung — eigene, gerade
