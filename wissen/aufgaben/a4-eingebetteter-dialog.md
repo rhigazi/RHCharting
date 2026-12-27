@@ -2,7 +2,7 @@
 type: Task
 title: "A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)"
 description: Chat-Panel im Chart-Tool mit persistenter Agent-Session, Streaming, Kontext und Berechtigungen; Entscheidung SDK vs. acpx.
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: mittel
 assigned_to: ai

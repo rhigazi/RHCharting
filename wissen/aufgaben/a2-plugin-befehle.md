@@ -2,7 +2,7 @@
 type: Task
 title: "A2: Plugin-Befehle (rh.*)"
 description: Agent-Befehle für die RHCharting-eigenen Lumen-Plugins (Volume Profile, Global Lines, RSI Lines, 50%-Level, Fib, Bar-Count).
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: hoch
 assigned_to: ai

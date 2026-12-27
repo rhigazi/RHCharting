@@ -2,7 +2,7 @@
 type: Task
 title: "A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)"
 description: Chat-Panel zusätzlich als eigenständiges Fenster/Tab öffnen können, damit der Chart frei bleibt und auf einem zweiten Bildschirm gearbeitet werden kann.
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: mittel
 assigned_to: ai

@@ -2,7 +2,7 @@
 type: Task
 title: "A14: Screenshot-Anhang & Live-Fokusbild im Agenten-Dialog"
 description: Der Agent muss das Chart-/Fokusbild tatsächlich als Bild erhalten (nicht nur als Pfadtext), Live-State und Screenshot müssen zuverlässig ankommen, und die UI zeigt, welches Bild mitgesendet wurde.
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: hoch
 assigned_to: ai

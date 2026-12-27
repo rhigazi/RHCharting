@@ -2,7 +2,7 @@
 type: Task
 title: "A6: KI-Kontext und Chart-Analyse"
 description: Kompakter, strukturierter Chart-Kontext (JSON/Markdown) über API/chartctl für Analyse und Dialog.
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: hoch
 assigned_to: ai

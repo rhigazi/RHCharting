@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Projektleitung nimmt A1, A2, A4, A6 und A9-A14 ab
+
+- **Aufgabe:** [A1: Live-Chart-Bridge und chartctl](/aufgaben/a1-live-chart-bridge.md)
+- **Kontext:** Die Projektleitung hat den Stand der umgesetzten Aufgaben im Chat einzeln mit „Läuft es?“ abgefragt und für A1, A2, A4, A6, A9, A10, A11, A12, A13 und A14 mit „Ja – läuft“ bestätigt; A3, A5, A7 und A8 wurden noch nicht getestet und bleiben zur Abnahme.
+- **Entscheidung:** A1, A2, A4, A6, A9, A10, A11, A12, A13 und A14 sind abgenommen und auf `abgeschlossen` gesetzt; A3, A5, A7 und A8 bleiben `zur Abnahme`.
+- **Begründung:** Ausdrückliche Bestätigung der Projektleitung im Chat („Ja“ = freigegeben/abgenommen).
+- **Auswirkung:** Aufgaben-Dateien und Aufgabenindex (Abschnitt „Abgeschlossene Aufgaben“) aktualisiert; A3, A5, A7, A8 warten auf Test durch die Projektleitung.
+
 ## 2026-12-27: Projektleitung gibt A15 (Chat leeren / alles löschen) frei
 
 - **Aufgabe:** [A15: Agenten-Chat leeren / alles löschen (Verlauf, Session, Artefakte)](/aufgaben/a15-chat-leeren.md)

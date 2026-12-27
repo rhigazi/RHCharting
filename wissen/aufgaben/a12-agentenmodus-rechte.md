@@ -2,7 +2,7 @@
 type: Task
 title: "A12: Agentenmodus-Rechtegrenzen (kein Software-Code, Chart/Pine erlaubt)"
 description: Harte Berechtigungsgrenze für den Agenten im Chart-Dialog: Software-Code und generischer Shell-/Dateizugriff verboten; erlaubt sind Chart-Ausschnitte, Pine schreiben/ausführen und gescopte Chart-Anpassungen.
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: hoch
 assigned_to: ai

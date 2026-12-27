@@ -2,7 +2,7 @@
 type: Task
 title: "A10: Chart-Fokus-Markierungen (Pin & Rechteck)"
 description: Gemeinsame, nummerierte Markierungen im Chart (Pin/Rechteck) mit Persistenz, Agent-Kontext und CLI/API, damit Mensch und Agent über denselben Spot sprechen.
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: hoch
 assigned_to: ai

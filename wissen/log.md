@@ -4,6 +4,7 @@
 
 ## 2026-12-27
 
+- **Update** Projektleitung hat A1, A2, A4, A6 und A9–A14 abgenommen (`abgeschlossen`, Entscheidungslog); A3, A5, A7, A8 bleiben `zur Abnahme` (noch nicht getestet).
 - **Update** Projektleitung hat A15 (Chat leeren / alles löschen) freigegeben (`freigabe: true`, Entscheidungslog); Umsetzung durch Worker-Session.
 - **Update** Tagesplan an Worker-Stand angeglichen: Schritte 9–14 auf `erledigt` (umgesetzt, zur Abnahme), Rollen 12/14 auf `coder`; A12–A14-Ergebnisse gesichtet (`tests/` 78 passed, 1 skipped).
 - **Creation** A15 (Agenten-Chat leeren / alles löschen: Verlauf + gespeicherte History + OpenCode-Session + chatbezogene Bild-/Kontextartefakte entfernen, laufende Anfragen verwerfen, Bestätigungsdialog, Aktionslog optional, Chart-Zustand/Secrets unberührt; `freigabe: false`).

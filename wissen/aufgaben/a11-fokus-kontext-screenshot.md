@@ -2,7 +2,7 @@
 type: Task
 title: "A11: Fokus-Kontext und Ausschnitt-Screenshot"
 description: Agent erhält auf Wunsch nur den markierten Ausschnitt (Markierungen, Bars im Fokuszeitraum, zugeschnittener Screenshot) statt des gesamten Charts.
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: mittel
 assigned_to: ai

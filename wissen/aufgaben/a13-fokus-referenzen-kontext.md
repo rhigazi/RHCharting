@@ -2,7 +2,7 @@
 type: Task
 title: "A13: Fokus-Referenzen & Kontextqualität (#N eindeutig, lesbare Zeiten, volle Fokus-Bars)"
 description: "#N bezieht sich immer auf Fokus-Markierungen (nie auf Zeichnungen), fehlende Markierungen werden sauber gemeldet, Zeiten sind lesbar und markierte Bereiche werden nicht unnötig bei 200 Bars abgeschnitten."
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: hoch
 assigned_to: ai

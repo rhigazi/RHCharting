@@ -2,7 +2,7 @@
 type: Task
 title: "A1: Live-Chart-Bridge und chartctl"
 description: Live-Kanal zwischen OpenCode, serve.py und Browser mit Lumen-Agent-Bridge und CLI für State, Screenshot, Range, Draw und Indicator.
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: hoch
 assigned_to: ai
