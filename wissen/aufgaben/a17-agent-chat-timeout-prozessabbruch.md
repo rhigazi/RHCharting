@@ -2,7 +2,7 @@
 type: Task
 title: "A17: Agenten-Chat: Timeout und Prozessabbruch sauber behandeln"
 description: "Langlaufende Agenten-Aufträge überschreiten das feste 120-s-Timeout; nach TIMEOUT liefen Kindprozesse weiter und führten Chart-/Pine-Aktionen aus. Timeout angemessen/konfigurierbar machen, gesamte Prozessgruppe beenden, Status/Teilantwort sauber behandeln."
-task_status: zur Abnahme
+task_status: in Umsetzung
 phase: Abnahme
 priority: hoch
 assigned_to: ai
@@ -39,6 +39,23 @@ Chart-/Pine-Aufträge sinnvoll zulassen und bei echten Timeouts/Abbruch zuverlä
   Status/Teilantwort/Folgenachricht; bestehende Chat-Tests bleiben grün.
 - Live-/Smoke-Check: längerer Auftrag über den Chat bzw. Fake-Stream nahe der Timeout-Grenze,
   Log zeigt keinen Nachlauf nach dem Abbruch.
+
+- **Praxis-Nachtrag 2026-12-27 (Langläufe):** Ein realer Pine-Auftrag (Strategie bauen +
+  mehrere Sweeps) lief trotz A17-Fix nach 600 s erneut in `TIMEOUT`, obwohl der Agent mitten in
+  der Arbeit war (viele ähnliche Sweep-Aufrufe). Ergänzend gilt:
+  - **Realistischer Default:** Standard-Timeout mindestens 1800 s (30 min), per ENV
+    (`RH_CHAT_TIMEOUT`) weiterhin übersteuerbar; `ChatService.info()` und UI zeigen das Limit.
+  - **Manuelles Abbrechen:** Ein „Abbrechen“-Button im Chat beendet die laufende Prozessgruppe
+    sofort (wie Timeout, Teilantwort bleibt, Status „abgebrochen“) – der Mensch entscheidet bei
+    Langläufen, nicht ein stiller 10-min-Abbruch.
+  - **Fortschritt/Transparenz:** Laufzeit + letzter Tool-Schritt bleiben sichtbar; nähert sich
+    der Job dem Timeout (z. B. 80 %), gibt es einen klaren Hinweis („läuft noch X s, Abbrechen
+    möglich“), bevor abgebrochen wird.
+  - **Effiziente Sweeps:** Agentenprofil/Prompt rät zu gebündelten Parameter-Grids (ein
+    Sweep-Aufruf mit mehreren Varianten statt vieler Einzel-Sweeps mit gleichem Namen) und
+    zur Prüfung vorhandener Ergebnisse; der Agent soll keine identischen Läufe wiederholen.
+  - Tests: Default/ENV (1800 s), manueller Abbruch beendet Kindprozessgruppe, Timeout-Hinweis
+    in der UI, Prompt-/Profilregel zu gebündelten Sweeps.
 
 # Prüfplan
 
@@ -83,3 +100,12 @@ Chart-/Pine-Aufträge sinnvoll zulassen und bei echten Timeouts/Abbruch zuverlä
   (Kindprozess beendet, kein später Schreibzugriff), `ChatService`-Timeout mit Teilantwort,
   verworfenen Spät-Events und funktionierender Folgenachricht.
 - `python3 -m pytest tests/ -q` → 94 passed; README um `RH_CHAT_TIMEOUT` ergänzt.
+- **2026-12-27 (Praxis-Nachtrag, PM):** Erneuter Abbruch trotz A17-Fix: Chat-Auftrag
+  `chat.message` 06:53:42 UTC → `chat.done status: timeout` 07:03:43 UTC (600-s-Default);
+  der Agent war mitten in einer langen `pine.sweep`-Kette (viele 4–12-Lauf-Sweeps mit
+  gleichem Namen). Der A17-Schutz griff (Prozessgruppe beendet, Teilantwort/Session erhalten,
+  kein `chat.done status: error`), aber der Default-Timeout ist für reale Pine-Aufträge zu
+  knapp. Sofortmaßnahme: Chart-Server mit `RH_CHAT_TIMEOUT=1800` neu gestartet. Aufgabe um
+  realistischen Default (≥ 1800 s), manuellen Abbrechen-Button, Timeout-Warnung und
+  effiziente Sweep-Nutzung im Agentenprofil erweitert; Status wieder `in Umsetzung`.
+
