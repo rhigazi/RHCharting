@@ -25,7 +25,9 @@ werden. Der bestehende gekapselte OpenCode-CLI-Adapter bleibt der Transport; wei
 
 # Akzeptanzkriterien
 
-- **UI-Dialog „KI-Konfiguration“:** Erreichbar über einen klar benannten Button (z. B. „⚙ KI“)
+- **UI-Dialog „KI-Konfiguration“:** (Adapter-/Agent-Auswahl ist so aufgebaut, dass neben
+  OpenCode auch die ACP-Agenten aus A21 – pi Coding Agent, Claude Code, Codex CLI via acpx –
+  eingehängt werden können; die eigentliche ACP-Anbindung kommt mit A21.) Erreichbar über einen klar benannten Button (z. B. „⚙ KI“)
   im Agent-Dialog (`site/index.html`) und Pop-out (`site/chat.html`); zeigt aktiven Adapter,
   Provider, Modell, Timeout und Bildunterstützung. Enthält:
   - Auswahl der verfügbaren Modelle (aus `opencode models`, gruppiert nach Provider) plus

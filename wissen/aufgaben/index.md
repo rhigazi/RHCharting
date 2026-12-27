@@ -13,7 +13,7 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 - [A18: Tests von Produktions-Auditlog und Chatdaten trennen](/aufgaben/a18-test-isolation-agent-log.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A19: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps, Daten per Tools abrufen](/aufgaben/a19-tool-first-kontext.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A20: KI-Konfiguration im UI – Provider, Modell und lokale KI einstellen](/aufgaben/a20-ki-konfiguration-ui.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
-- [A21: Weitere Agent-CLIs (Codex CLI, pi) als gekapselte Adapter mit A12-Rechtegrenzen](/aufgaben/a21-weitere-agent-clis.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
+- [A21: Weitere Coding-Agenten (pi, Claude Code, Codex) über ACP/acpx als gekapselte Adapter mit A12-Rechtegrenzen](/aufgaben/a21-weitere-agent-clis.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
 
 # Laufende Aufgaben
 
