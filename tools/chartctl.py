@@ -422,10 +422,62 @@ def cmd_log(args):
     return 0 if status == 200 and body.get("ok") else 1
 
 
+def cmd_focus(args):
+    action = args.focus_action
+    headers_payload = {}
+    if args.dataset:
+        headers_payload["dataset"] = args.dataset
+    if action == "list":
+        params = {}
+        if args.dataset:
+            params["dataset"] = args.dataset
+        path = "/api/agent/focus" + (("?" + urllib.parse.urlencode(params)) if params else "")
+        status, body = request_json(args, "GET", path)
+        emit(body)
+        return 0 if status == 200 and isinstance(body, dict) and body.get("ok") else 1
+    payload = {"action": action, **headers_payload}
+    if args.confirm:
+        payload["confirm"] = True
+    if action == "add":
+        mark = {"kind": args.kind}
+        if args.kind == "pin":
+            if args.time_ms is None or args.price is None:
+                raise CliError("focus add --kind pin braucht --time-ms und --price")
+            mark["time"] = parse_number(args.time_ms, "time")
+            mark["price"] = parse_number(args.price, "price")
+            if mark["time"] <= 0:
+                raise CliError("--time-ms muss > 0 sein")
+        else:
+            for name, value in (("--from-ms", args.from_ms), ("--to-ms", args.to_ms),
+                                ("--p1", args.p1), ("--p2", args.p2)):
+                if value is None:
+                    raise CliError(f"focus add --kind rect braucht {name}")
+            mark["t1"] = parse_number(args.from_ms, "from-ms")
+            mark["t2"] = parse_number(args.to_ms, "to-ms")
+            mark["p1"] = parse_number(args.p1, "p1")
+            mark["p2"] = parse_number(args.p2, "p2")
+            if mark["t1"] <= 0 or mark["t2"] <= 0:
+                raise CliError("--from-ms/--to-ms müssen > 0 sein")
+        if args.note:
+            mark["note"] = args.note
+        if args.id:
+            mark["id"] = args.id
+        payload["mark"] = mark
+    elif action == "remove":
+        if not args.id:
+            raise CliError("focus remove braucht --id")
+        payload["id"] = args.id
+    status, body = request_json(args, "POST", "/api/agent/focus", payload)
+    emit(body)
+    return 0 if status == 200 and isinstance(body, dict) and body.get("ok") else 1
+
+
 def cmd_context(args):
     params = {"format": args.format}
     if args.dataset:
         params["dataset"] = args.dataset
+    if getattr(args, "focus", False):
+        params["focus"] = "true"
     for key in ("bars", "drawings", "trades", "indicators"):
         value = getattr(args, f"context_{key}", None)
         if value is not None:
@@ -548,8 +600,30 @@ def build_parser():
     p_screen.add_argument("--format", choices=["json", "md"], default="json", help="Ausgabeformat")
     p_screen.set_defaults(func=cmd_screen)
 
+    p_focus = sub.add_parser("focus", help="Chart-Fokus-Markierungen verwalten (Pins/Rechtecke)")
+    focus_sub = p_focus.add_subparsers(dest="focus_action", required=True)
+    f_list = focus_sub.add_parser("list", help="Markierungen des Datensatzes auflisten")
+    f_list.set_defaults(func=cmd_focus)
+    f_add = focus_sub.add_parser("add", help="Pin oder Rechteck hinzufügen")
+    f_add.add_argument("--kind", choices=["pin", "rect"], default="pin", help="Markierungstyp (Default: pin)")
+    f_add.add_argument("--time-ms", help="Pin: Zeitstempel (UTC ms)")
+    f_add.add_argument("--price", help="Pin: Preis")
+    f_add.add_argument("--from-ms", help="Rechteck: Startzeit (UTC ms)")
+    f_add.add_argument("--to-ms", help="Rechteck: Endzeit (UTC ms)")
+    f_add.add_argument("--p1", help="Rechteck: Preis 1")
+    f_add.add_argument("--p2", help="Rechteck: Preis 2")
+    f_add.add_argument("--note", help="Optionale Notiz")
+    f_add.add_argument("--id", help="Optionale Markierungs-ID")
+    f_add.set_defaults(func=cmd_focus)
+    f_remove = focus_sub.add_parser("remove", help="Markierung per ID löschen (--confirm)")
+    f_remove.add_argument("--id", required=True, help="Markierungs-ID")
+    f_remove.set_defaults(func=cmd_focus)
+    f_clear = focus_sub.add_parser("clear", help="Alle Markierungen löschen (--confirm)")
+    f_clear.set_defaults(func=cmd_focus)
+
     p_context = sub.add_parser("context", help="Kompakten Chart-Kontext abrufen")
     p_context.add_argument("--format", choices=["json", "md"], default="json", help="Ausgabeformat (Default: json)")
+    p_context.add_argument("--focus", action="store_true", help="Nur markierten Fokus-Kontext + Ausschnitt-Screenshot senden")
     p_context.add_argument("--bars", dest="context_bars", type=int, help="Maximale Anzahl letzte Bars (Default 20)")
     p_context.add_argument("--drawings", dest="context_drawings", type=int, help="Maximale Anzahl Zeichnungen (Default 20)")
     p_context.add_argument("--trades", dest="context_trades", type=int, help="Maximale Anzahl Trades (Default 10)")

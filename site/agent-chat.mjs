@@ -50,6 +50,37 @@ export function historyToItems(entries) {
   return out;
 }
 
+export function chatPopoutUrl({ datasetId, baseUrl = '/chat.html' } = {}) {
+  const ds = typeof datasetId === 'string' ? datasetId.trim() : '';
+  if (!ds) return baseUrl;
+  const sep = baseUrl.includes('?') ? '&' : '?';
+  return baseUrl + sep + 'dataset=' + encodeURIComponent(ds);
+}
+
+export function openChatPopout({
+  windowImpl = (typeof window !== 'undefined' ? window : null),
+  datasetId,
+  baseUrl = '/chat.html',
+  onBlocked,
+} = {}) {
+  const url = chatPopoutUrl({ datasetId, baseUrl });
+  let win = null;
+  try {
+    if (!windowImpl || typeof windowImpl.open !== 'function') throw new Error('window.open nicht verfügbar');
+    win = windowImpl.open(url, 'rhcharting-chat', 'popup=yes,width=520,height=760,noopener=no');
+  } catch {
+    win = null;
+  }
+  if (!win || win.closed) {
+    const message = 'Chat-Fenster wurde vom Browser blockiert. Bitte Pop-ups für diese Seite erlauben '
+      + 'und erneut öffnen (oder den Chat im Chart-Tab weiter nutzen).';
+    if (typeof onBlocked === 'function') onBlocked(message);
+    return { ok: false, blocked: true, url, message };
+  }
+  try { if (typeof win.focus === 'function') win.focus(); } catch { /* ignore */ }
+  return { ok: true, blocked: false, url, window: win };
+}
+
 export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetId, apiBase = '/api/chat' }) {
   const els = elements || {};
   const state = { items: [], busy: false, sessionId: null, source: null };
@@ -88,6 +119,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
     write: els.permWrite ? !!els.permWrite.checked : false,
     execute: els.permExecute ? !!els.permExecute.checked : false,
   });
+  const readFocusMode = () => !!(els.focusMode && els.focusMode.checked);
   const applyPermissions = (perms) => {
     if (!perms) return;
     if (els.permRead) els.permRead.checked = !!perms.read;
@@ -160,16 +192,23 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
 
   const loadConfig = async () => {
     try {
-      const resp = await fetchImpl(apiBase + '/config', { cache: 'no-store' });
-      if (!resp || !resp.ok) return null;
+      const resp = await fetchImpl(apiBase + '/config', { cache: 'no-store', credentials: 'same-origin' });
+      if (!resp || !resp.ok) {
+        setStatus('Chat nicht erreichbar (Anmeldung/Chart-Tab prüfen).', 'warn');
+        return null;
+      }
       const body = await resp.json();
-      if (!body || body.ok !== true) return null;
+      if (!body || body.ok !== true) {
+        setStatus('Chat-Konfiguration ungültig.', 'warn');
+        return null;
+      }
       state.sessionId = body.sessionId || null;
       state.permissions = body.permissions || {};
       applyPermissions(state.permissions);
       paintSession();
       return body;
     } catch {
+      setStatus('Chat nicht erreichbar (Server/Chart-Tab prüfen).', 'warn');
       return null;
     }
   };
@@ -198,6 +237,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
     }
     if (messageArg == null && input) input.value = '';
     const permissions = readPermissions();
+    const focus = readFocusMode();
     state.items.push({ role: 'user', text: message });
     currentAssistant = null;
     setBusy(true);
@@ -208,7 +248,7 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
       const resp = await fetchImpl(apiBase + '/message', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, dataset: datasetId || null, permissions }),
+        body: JSON.stringify({ message, dataset: datasetId || null, permissions, focus }),
         credentials: 'same-origin',
       });
       body = await resp.json().catch(() => ({}));

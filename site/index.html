@@ -104,6 +104,14 @@
   .chat-tool-status { color: #60a5fa; font-size: 11px; }
   .chat-form { display: flex; gap: 8px; align-items: flex-end; }
   .chat-form textarea { flex: 1; min-height: 46px; max-height: 140px; resize: vertical; background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
+  .chat-focus-mode { display: inline-flex; align-items: center; gap: 5px; }
+  .focus-panel { margin-top: 10px; }
+  .focus-list { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+  .focus-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; background: #0c1118; border: 1px solid #1c2431; border-radius: 8px; padding: 6px 8px; }
+  .focus-label { color: #fde68a; font-variant-numeric: tabular-nums; }
+  .focus-note { flex: 1; min-width: 140px; background: #101820; border: 1px solid #263449; color: #e6e8ee; border-radius: 6px; padding: 3px 7px; font: inherit; font-size: 12px; }
+  .focus-del { background: #2a1215; border-color: #7f1d1d; color: #fecaca; }
+  .focus-hint { margin: 6px 0 0; color: #8b95a7; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -117,6 +125,7 @@
       <select id="dataset" class="btn" title="Geladenen Datensatz wechseln" aria-label="Datensatz"></select>
       <button type="button" class="btn" id="save-now" title="Workspace jetzt speichern">💾 Speichern</button>
       <button type="button" class="btn" id="vp-tool" aria-pressed="false" title="Range Volume Profile zwischen zwei Zeit-Ankern zeichnen">📊 Volume Profile</button>
+      <button type="button" class="btn" id="focus-tool" aria-pressed="false" title="Chart-Fokus-Markierungen: Klick setzt Pin, Ziehen zieht Rechteck">📍 Markieren</button>
       <button type="button" class="btn" id="sync-github" title="Konfigurierten Speicher jetzt synchronisieren">☁ Sync</button>
       <button type="button" class="btn" id="storage-btn" title="Speicher-Backend konfigurieren (Lokal, GitHub, Google Drive)">⚙ Speicher</button>
       <button type="button" class="btn" id="chat-btn" title="Agent-Dialog mit Chart-Kontext öffnen">💬 Agent</button>
@@ -140,6 +149,12 @@
   </div>
 
   <div class="cards" id="cards"></div>
+
+  <section class="panel focus-panel" id="focus-panel" aria-label="Chart-Fokus-Markierungen">
+    <h2>Fokus-Markierungen</h2>
+    <div id="focus-list" class="focus-list"></div>
+    <p class="focus-hint" id="focus-hint">Mit „📍 Markieren“ Klick (Pin) oder Ziehen (Rechteck) im Chart setzen; Nummern erscheinen im Agent-Kontext.</p>
+  </section>
 
   <div class="grid2">
     <section class="panel">
@@ -325,6 +340,7 @@
     <div class="dhead">
       <h2>Agent-Dialog</h2>
       <span class="pill" id="chat-session">Neue Session</span>
+      <button type="button" class="btn" id="chat-popout" title="Chat in einem eigenen Fenster/Tab öffnen (Chart bleibt sichtbar)">↗ Eigenes Fenster</button>
       <button type="button" class="btn" id="chat-reset" title="Neue persistente Agent-Session starten">↺ Neu</button>
       <button type="button" class="btn" id="chat-close">Schließen</button>
     </div>
@@ -334,6 +350,7 @@
         <label><input type="checkbox" id="chat-perm-read" checked> lesen</label>
         <label><input type="checkbox" id="chat-perm-write"> schreiben</label>
         <label><input type="checkbox" id="chat-perm-execute"> ausführen</label>
+        <label class="chat-focus-mode" title="Nur die gesetzten Fokus-Markierungen und den markierten Ausschnitt senden"><input type="checkbox" id="chat-focus"> nur Fokus</label>
         <span id="chat-status" class="muted">Bereit</span>
       </div>
       <div id="chat-log" class="chat-log" aria-live="polite"></div>
@@ -352,7 +369,8 @@
 <script type="module">
 import { createUndoController } from './agent-actions.mjs';
 import { createWatchlistController, bindWatchlistClicks } from './watchlist-ui.mjs';
-import { createChatPanel } from './agent-chat.mjs';
+import { createChatPanel, openChatPopout } from './agent-chat.mjs';
+import { normalizeFocusMarks } from './focus-marks.mjs';
 const params = new URLSearchParams(location.search);
 const setId = (params.get('set') || '').replace(/[^a-zA-Z0-9_-]/g, '');
 async function loadScript(src) {
@@ -429,6 +447,16 @@ function startAgentClient({ chart, datasetId, rhExecutor, readOnly }) {
           });
         } catch (e) { console.warn('[agent-bridge] result', e); }
       });
+      source.addEventListener('focus', (ev) => {
+        let msg = null;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        if (!msg || (msg.datasetId && msg.datasetId !== datasetId)) return;
+        const marks = Array.isArray(msg.marks) ? msg.marks : [];
+        if (focusMarksPlugin && typeof focusMarksPlugin.setMarks === 'function') {
+          focusMarksPlugin.setMarks(marks, { silent: true });
+        }
+        workspace.focusMarks = normalizeFocusMarks(marks);
+      });
       source.addEventListener('reload', async (ev) => {
         let msg = {};
         try { msg = JSON.parse(ev.data); } catch { /* ignore */ }
@@ -481,6 +509,7 @@ let workspace = emptyWorkspace();
 let serverHadState = false;
 let chartReadyForSave = false;
 let vp = null;
+let focusMarksPlugin = null;
 let saveTimer = null, saveInFlight = false, pendingSave = false;
 let lastSavedPayload = '', lastSeenPayload = '';
 
@@ -488,7 +517,7 @@ function emptyWorkspace() {
   return {
     version: 1, datasetId, updatedAt: null,
     drawings: { version: 3, drawings: [] },
-    indicators: null, appearance: null, effects: null, volumeProfiles: [],
+    indicators: null, appearance: null, effects: null, volumeProfiles: [], focusMarks: [],
   };
 }
 function normalizeWorkspace(raw) {
@@ -501,6 +530,7 @@ function normalizeWorkspace(raw) {
   if (raw.indicators && typeof raw.indicators === 'object') out.indicators = raw.indicators;
   if (raw.appearance && typeof raw.appearance === 'object') out.appearance = raw.appearance;
   if (typeof raw.effects === 'string') out.effects = raw.effects;
+  out.focusMarks = normalizeFocusMarks(raw.focusMarks);
   if (Array.isArray(raw.volumeProfiles)) {
     out.volumeProfiles = raw.volumeProfiles
       .filter(p => p && Number.isFinite(Number(p.t1)) && Number.isFinite(Number(p.t2)))
@@ -558,6 +588,7 @@ function captureLumenWorkspace() {
     appearance: readJsonKey(appearanceKey),
     effects: storageOk ? localStorage.getItem(effectsKey) : null,
     volumeProfiles: vp ? vp.getProfiles() : (workspace.volumeProfiles || []),
+    focusMarks: focusMarksPlugin ? focusMarksPlugin.getMarks() : (workspace.focusMarks || []),
   };
 }
 function captureScopedKeys() {
@@ -569,6 +600,7 @@ function captureScopedKeys() {
     appearance: readJsonKey(appearanceKey) || (cached && cached.appearance) || null,
     effects: (storageOk ? localStorage.getItem(effectsKey) : null) || (cached && cached.effects) || null,
     volumeProfiles: (cached && Array.isArray(cached.volumeProfiles)) ? cached.volumeProfiles : [],
+    focusMarks: (cached && Array.isArray(cached.focusMarks)) ? cached.focusMarks : [],
   };
 }
 async function loadInitialWorkspace() {
@@ -600,6 +632,7 @@ async function loadInitialWorkspace() {
     appearance: local.appearance,
     effects: local.effects,
     volumeProfiles: local.volumeProfiles,
+    focusMarks: local.focusMarks,
   });
   paintSave('Workspace: lokal', true);
   return workspace;
@@ -687,7 +720,7 @@ $('import-file').addEventListener('change', async (e) => {
     writeKey(effectsKey, ws.effects);
     const r = await fetch(STATE_API, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ drawings: ws.drawings, indicators: ws.indicators, appearance: ws.appearance, effects: ws.effects, volumeProfiles: ws.volumeProfiles }),
+      body: JSON.stringify({ drawings: ws.drawings, indicators: ws.indicators, appearance: ws.appearance, effects: ws.effects, volumeProfiles: ws.volumeProfiles, focusMarks: ws.focusMarks }),
     });
     const out = await r.json().catch(() => ({}));
     if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
@@ -1498,12 +1531,30 @@ try {
     console.warn('[rsi-lines] init', e);
   }
 
+  // Chart-Fokus-Markierungen (A10): nummerierte Pins/Rechtecke, Persistenz im Workspace-State
+  try {
+    const fmMod = await import('./focus-marks.mjs');
+    focusMarksPlugin = fmMod.installFocusMarks({
+      chart, container: $('chart'), bars,
+      marks: workspace.focusMarks || [],
+      button: $('focus-tool'),
+      listEl: $('focus-list'),
+      hintEl: $('focus-hint'),
+      onChange(list) {
+        workspace.focusMarks = list;
+        if (chartReadyForSave) scheduleSave();
+      },
+    });
+  } catch (e) {
+    console.warn('[focus-marks] init', e);
+  }
+
   // Agent-Bridge: RH-Plugin-Befehle (rh.*) registrieren und Live-Kanal (SSE) öffnen
   let rhExecutor = null;
   try {
     const { createRhCommandExecutor } = await import('./rh-commands.mjs');
     rhExecutor = createRhCommandExecutor({
-      plugins: { volumeProfile: vp, fibEnhance, fiftyPercent, knockoutLabel, barCount, globalLines, rsiLines },
+      plugins: { volumeProfile: vp, fibEnhance, fiftyPercent, knockoutLabel, barCount, globalLines, rsiLines, focusMarks: focusMarksPlugin },
       isReadOnly: () => !!agentConfig.readOnly,
     });
   } catch (e) {
@@ -1569,6 +1620,7 @@ try {
       log: $('chat-log'), status: $('chat-status'), session: $('chat-session'),
       input: $('chat-input'), send: $('chat-send'),
       permRead: $('chat-perm-read'), permWrite: $('chat-perm-write'), permExecute: $('chat-perm-execute'),
+      focusMode: $('chat-focus'),
     },
   });
   window.rhChat = chat;
@@ -1577,6 +1629,13 @@ try {
     if (dlg && typeof dlg.showModal === 'function') {
       if (!dlg.open) dlg.showModal();
     } else if (dlg) { dlg.setAttribute('open', ''); }
+  });
+  $('chat-popout').addEventListener('click', () => {
+    openChatPopout({
+      windowImpl: window,
+      datasetId,
+      onBlocked: (msg) => chat.setStatus(msg, 'warn'),
+    });
   });
   $('chat-close').addEventListener('click', () => {
     const dlg = $('chat-dialog');

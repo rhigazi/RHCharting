@@ -58,6 +58,8 @@ RH_READ_ONLY_COMMANDS = frozenset({
     "rh.fiftyPercent.get",
     "rh.knockoutLabel.get",
     "rh.barCount.get",
+    "rh.focus.list",
+    "rh.focus.get",
     "rh.agent.history",
 })
 
@@ -80,6 +82,8 @@ DESTRUCTIVE_COMMANDS = frozenset({
     "rh.knockoutLabel.reset",
     "rh.barCount.remove",
     "rh.barCount.clear",
+    "rh.focus.remove",
+    "rh.focus.clear",
 })
 
 

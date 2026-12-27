@@ -1,0 +1,430 @@
+"""Tests für Fokus-Kontext und Ausschnitt-Screenshot (A11)."""
+
+from __future__ import annotations
+
+import functools
+import json
+import pathlib
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import agent_bridge  # noqa: E402
+import agent_chat  # noqa: E402
+import agent_context  # noqa: E402
+import serve  # noqa: E402
+import storage  # noqa: E402
+
+DATASET_ID = "alpaca-stock_test_5m"
+TOKEN = "focus-context-token"
+
+
+def make_fixture(tmp_path, *, with_marks=True):
+    ds = tmp_path / "site" / "datasets"
+    ds.mkdir(parents=True, exist_ok=True)
+    times = [1766700000000 + i * 300000 for i in range(8)]
+    bars = [
+        {"time": t, "open": 100 + i, "high": 102 + i, "low": 99 + i, "close": 101 + i, "volume": 1000 + i}
+        for i, t in enumerate(times)
+    ]
+    payload = {
+        "meta": {
+            "title": "Test", "symbol": "TEST · 5m", "short": "TEST", "timeframe": "5m",
+            "intervalMs": 300000, "provider": "alpaca-stock", "bars": len(bars),
+            "from": times[0], "to": times[-1], "generatedAt": "2026-01-01 00:00 UTC",
+        },
+        "bars": bars,
+        "trades": [],
+    }
+    (ds / f"{DATASET_ID}.js").write_text(
+        "// Fixture\nwindow.LUMEN_PINE = " + json.dumps(payload) + ";\n", encoding="utf-8"
+    )
+    state = tmp_path / "state"
+    state.mkdir(parents=True, exist_ok=True)
+    workspace = {
+        "version": 1, "datasetId": DATASET_ID, "updatedAt": "2026-01-01T00:00:00Z",
+        "drawings": {"version": 3, "drawings": []},
+        "indicators": None, "appearance": None, "effects": None, "volumeProfiles": [],
+    }
+    if with_marks:
+        workspace["focusMarks"] = [
+            {"id": "fm-pin", "kind": "pin", "time": times[2], "price": 103.5, "note": "Ausbruch"},
+            {"id": "fm-rect", "kind": "rect", "t1": times[4], "t2": times[5], "p1": 104, "p2": 108, "note": "Zone"},
+        ]
+    (state / f"{DATASET_ID}.json").write_text(json.dumps(workspace), encoding="utf-8")
+    (state / "_global_lines.json").write_text(json.dumps({"version": 1, "lines": []}), encoding="utf-8")
+    (state / "_rsi_lines.json").write_text(json.dumps({
+        "version": 1, "lines": [{"id": "rsi-high", "value": 70}, {"id": "rsi-low", "value": 30}],
+    }), encoding="utf-8")
+    return tmp_path, times, bars
+
+
+def make_png(tmp_path):
+    img = Image.new("RGB", (200, 100), (20, 30, 40))
+    for x in range(200):
+        for y in range(100):
+            # deterministisches Muster -> realistisch große PNG-Datei
+            img.putpixel((x, y), ((x * 7 + y * 3) % 256, (x * 5 + y * 11) % 256, (x * 13 + y * 17) % 256))
+    path = tmp_path / "fixture-screen.png"
+    img.save(path, format="PNG")
+    return path
+
+
+def test_focus_aggregation_multiple_marks_and_limits(tmp_path):
+    base, times, _ = make_fixture(tmp_path)
+    screenshot = make_png(tmp_path)
+    ctx = agent_context.build_context(
+        base, DATASET_ID, chart_state={"range": {"from": times[0], "to": times[-1]}},
+        focus=True, screenshot_path=str(screenshot),
+        limits={"bars": 2, "drawings": 5, "trades": 5, "indicators": 5},
+    )
+    assert ctx["focus"]["requested"] is True and ctx["focus"]["active"] is True
+    assert ctx["focus"]["markCount"] == 2 and ctx["focus"]["numbers"] == [1, 2]
+    assert ctx["focus"]["barCount"] == 2
+    # Nur Bars im markierten Zeitraum (Pin + Rechteck), auf Limit 2 begrenzt
+    assert [b["time"] for b in ctx["lastBars"]] == [times[4], times[5]]
+    assert "Fokus-Bars auf die letzten 2 von 3 begrenzt" in " | ".join(ctx["notes"])
+    assert ctx["focusMarks"][0]["time"] == times[2]
+    assert ctx["focusMarks"][1]["kind"] == "rect"
+    shot = ctx["focus"]["screenshot"]
+    assert shot["ok"] is True and shot["width"] > 0 and shot["height"] > 0
+    assert shot["width"] <= 200 and shot["height"] <= 100
+    assert shot["bytes"] <= agent_context.MAX_FOCUS_SCREENSHOT_BYTES
+    assert pathlib.Path(shot["path"]).is_file()
+    assert ctx["screenshotPath"] == shot["path"]
+    md = agent_context.render_markdown(ctx)
+    assert "Fokusmodus: aktiv (2 Markierungen, 2 Bars)" in md
+    assert "Fokus-Screenshot:" in md
+    assert "## Fokus-Markierungen (2)" in md
+    assert "agent_token" not in json.dumps(ctx).lower()
+
+    # Determinismus der Aggregation (ohne Dateipfad-Vergleich)
+    again = agent_context.build_context(
+        base, DATASET_ID, chart_state={"range": {"from": times[0], "to": times[-1]}},
+        focus=True, screenshot_path=str(screenshot),
+        limits={"bars": 2, "drawings": 5, "trades": 5, "indicators": 5},
+    )
+    assert again["lastBars"] == ctx["lastBars"]
+    assert again["focusMarks"] == ctx["focusMarks"]
+
+
+def test_focus_without_marks_falls_back_to_full_context(tmp_path):
+    base, times, _ = make_fixture(tmp_path, with_marks=False)
+    screenshot = make_png(tmp_path)
+    full = agent_context.build_context(base, DATASET_ID)
+    ctx = agent_context.build_context(
+        base, DATASET_ID, focus=True, screenshot_path=str(screenshot),
+    )
+    assert ctx["focus"]["requested"] is True and ctx["focus"]["active"] is False
+    assert ctx["focus"]["markCount"] == 0
+    assert "Keine Fokus-Markierungen" in ctx["focus"]["note"]
+    assert "Keine Fokus-Markierungen" in " | ".join(ctx["notes"])
+    assert ctx["lastBars"] == full["lastBars"]
+    assert "screenshotPath" not in ctx and "screenshot" not in ctx["focus"]
+    md = agent_context.render_markdown(ctx)
+    assert "keine Markierungen – Vollkontext verwendet" in md
+
+
+def test_crop_fixture_image_exact_size_limits_and_invalid_image(tmp_path):
+    src = make_png(tmp_path)
+    out = tmp_path / "crop.png"
+    result = agent_context.crop_screenshot_regions(
+        str(src), [[50, 20, 150, 80]], out_path=str(out),
+    )
+    assert result["ok"] is True
+    assert (result["width"], result["height"]) == (100, 60)
+    assert result["bytes"] > 0 and out.is_file()
+    with Image.open(out) as img:
+        assert img.size == (100, 60)
+
+    # Begrenzung: zu großes Ergebnis wird verkleinert
+    small = agent_context.crop_screenshot_regions(
+        str(src), [[0, 0, 200, 100]], out_path=str(tmp_path / "small.png"),
+        max_bytes=1500,
+    )
+    assert small["ok"] is True and small["bytes"] <= 1500
+    assert small["resized"] is True and small["width"] < 200
+
+    # Fehlende/ungültige Bilder und Boxen -> Hinweis statt Exception
+    broken = tmp_path / "broken.png"
+    broken.write_bytes(b"not a png")
+    bad = agent_context.crop_screenshot_regions(str(broken), [[0, 0, 10, 10]])
+    assert bad["ok"] is False and "ungültig" in bad["error"].lower()
+    missing = agent_context.crop_screenshot_regions(str(tmp_path / "nope.png"), [[0, 0, 10, 10]])
+    assert missing["ok"] is False
+    assert agent_context.crop_screenshot_regions(str(src), [])["ok"] is False
+    no_mark_crop = agent_context.crop_focus_screenshot(
+        str(broken), [{"id": "fm-1", "kind": "pin", "time": 1000, "price": 10}],
+    )
+    assert no_mark_crop["ok"] is False
+
+    # Box-Projektion aus Markierungen
+    boxes = agent_context.focus_boxes_from_marks(
+        [
+            {"kind": "rect", "t1": 10, "t2": 60, "p1": 20, "p2": 70},
+            {"kind": "pin", "time": 50, "price": 50},
+        ],
+        time_min=0, time_max=100, price_min=0, price_max=100, width=100, height=100,
+    )
+    assert boxes[0] == pytest.approx([10, 30, 60, 80])
+    assert boxes[1] == pytest.approx([42, 38, 58, 62])
+
+
+class ScriptedAdapter:
+    name = "scripted"
+
+    def __init__(self):
+        self.requests = []
+
+    def stream(self, request):
+        self.requests.append(json.loads(json.dumps(request)))
+        yield {"type": "session", "sessionId": "ses_focus00001"}
+        yield {"type": "text", "text": "Fokus verstanden"}
+
+
+def wait_job(service, job_id, timeout=3.0):
+    events, after = [], 0
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        new, done = service.wait_events(job_id, after=after, timeout=0.5)
+        if new is None:
+            break
+        events.extend(new)
+        after += len(new)
+        if done:
+            return events
+    raise AssertionError(f"Job {job_id} nicht abgeschlossen: {events}")
+
+
+def test_chat_prompt_uses_focus_context_and_fallback(tmp_path):
+    base, _, _ = make_fixture(tmp_path)
+    screenshot = make_png(tmp_path)
+    ctx = agent_context.build_context(
+        base, DATASET_ID, focus=True, screenshot_path=str(screenshot),
+    )
+    fallback_base, _, _ = make_fixture(tmp_path / "empty", with_marks=False)
+    fallback_ctx = agent_context.build_context(
+        fallback_base, DATASET_ID, focus=True, screenshot_path=str(screenshot),
+    )
+
+    def provider(dataset, focus=False):
+        selected = ctx if focus else agent_context.build_context(base, DATASET_ID)
+        if not focus and selected is None:
+            selected = ctx
+        return {
+            "datasetId": dataset,
+            "markdown": agent_context.render_markdown(selected),
+            "screenshotPath": selected.get("screenshotPath"),
+            "focus": selected.get("focus"),
+            "notes": selected.get("notes") or [],
+        }
+
+    adapter = ScriptedAdapter()
+    service = agent_chat.ChatService(tmp_path / "chat1", adapter=adapter, context_provider=provider)
+    started = service.start_message("Analysiere #1 und #2", dataset=DATASET_ID, focus=True)
+    events = wait_job(service, started["jobId"])
+    req = adapter.requests[0]
+    assert req["focus"] is True
+    assert "Fokus-Kontext: aktiv" in req["prompt"]
+    assert "## Fokus-Markierungen (2)" in req["prompt"]
+    assert "Fokus-Screenshot" in req["prompt"]
+    assert str(screenshot.with_name("chart-focus.png")) in req["prompt"]
+    assert req["context"]["focus"]["active"] is True
+    assert events[-1]["status"] == "ok"
+
+    # Fallback ohne Markierungen: klarer Hinweis + Vollkontext
+    def fallback_provider(dataset, focus=False):
+        selected = fallback_ctx if focus else agent_context.build_context(fallback_base, DATASET_ID)
+        return {
+            "datasetId": dataset,
+            "markdown": agent_context.render_markdown(selected),
+            "screenshotPath": selected.get("screenshotPath"),
+            "focus": selected.get("focus"),
+            "notes": selected.get("notes") or [],
+        }
+
+    adapter2 = ScriptedAdapter()
+    service2 = agent_chat.ChatService(tmp_path / "chat2", adapter=adapter2, context_provider=fallback_provider)
+    started2 = service2.start_message("Was markiert?", dataset=DATASET_ID, focus=True)
+    wait_job(service2, started2["jobId"])
+    prompt2 = adapter2.requests[0]["prompt"]
+    assert "keine Markierungen gesetzt" in prompt2
+    assert "Vollkontext wird verwendet" in prompt2
+    assert "## Letzte Bars (8)" in prompt2
+
+    # Provider ohne focus-Parameter (Alt-Signatur) bleibt kompatibel
+    adapter3 = ScriptedAdapter()
+    service3 = agent_chat.ChatService(
+        tmp_path / "chat3", adapter=adapter3, context_provider=lambda ds: {"datasetId": ds, "markdown": "# Alt"},
+    )
+    started3 = service3.start_message("Alt", dataset=DATASET_ID, focus=False)
+    wait_job(service3, started3["jobId"])
+    assert "# Alt" in adapter3.requests[0]["prompt"]
+
+
+class RunningServer:
+    def __init__(self, bridge):
+        self.bridge = bridge
+
+    def __enter__(self):
+        self._old_agent = serve.AGENT
+        serve.AGENT = self.bridge
+        socketserver.ThreadingTCPServer.allow_reuse_address = True
+        self.server = socketserver.ThreadingTCPServer(
+            ("127.0.0.1", 0), functools.partial(serve.Handler, directory=str(serve.ROOT))
+        )
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+        serve.AGENT = self._old_agent
+
+
+def http_json(port, method, path, payload=None, headers=None):
+    hdrs = dict(headers or {})
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        hdrs["Content-Type"] = "application/json"
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, headers=hdrs, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode("utf-8"))
+
+
+def http_get(port, path, headers=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=dict(headers or {}))
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return resp.status, resp.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode("utf-8")
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
+    monkeypatch.setenv("RH_AGENT_TOKEN", TOKEN)
+    monkeypatch.delenv("RH_AGENT_READONLY", raising=False)
+
+
+def test_focus_context_http_cli_and_chat_flag(tmp_path, monkeypatch):
+    base, _, _ = make_fixture(tmp_path)
+    old_storage = serve.STORAGE
+    monkeypatch.setattr(serve, "BASE", str(base))
+    monkeypatch.setattr(serve, "STORAGE", storage.StorageManager(base))
+    bridge = agent_bridge.AgentBridge(str(base), screenshot_dir=str(tmp_path), log_path=str(tmp_path / "log.jsonl"))
+    headers = {"X-Agent-Token": TOKEN}
+    try:
+        with RunningServer(bridge) as srv:
+            status, raw = http_get(
+                srv.port, f"/api/agent/context?dataset={DATASET_ID}&focus=true", headers,
+            )
+            assert status == 200
+            body = json.loads(raw)
+            assert body["focus"]["active"] is True
+            assert [b["time"] for b in body["lastBars"]] == [
+                body["focusMarks"][0]["time"],
+                body["focusMarks"][1]["t1"],
+                body["focusMarks"][1]["t2"],
+            ]
+            assert any("Fokus-Screenshot nicht verfügbar" in n for n in body["notes"])
+            status, raw = http_get(
+                srv.port, f"/api/agent/context?dataset={DATASET_ID}&focus=maybe", headers,
+            )
+            assert status == 400 and json.loads(raw)["error"]["code"] == "VALIDATION"
+
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "chartctl.py"), "--url", f"http://127.0.0.1:{srv.port}",
+                 "--token", TOKEN, "--dataset", DATASET_ID, "context", "--focus", "--format", "md"],
+                capture_output=True, text=True, timeout=20,
+            )
+            assert proc.returncode == 0, proc.stderr + proc.stdout
+            assert "Fokusmodus: aktiv" in proc.stdout
+            assert "## Fokus-Markierungen (2)" in proc.stdout
+
+            seen = {}
+
+            def provider(dataset, focus=False):
+                seen["dataset"] = dataset
+                seen["focus"] = focus
+                return {
+                    "datasetId": dataset,
+                    "markdown": agent_context.render_markdown(
+                        agent_context.build_context(base, DATASET_ID, focus=focus)
+                    ),
+                    "focus": {"requested": focus, "active": focus and False, "markCount": 0},
+                    "notes": [],
+                }
+
+            service = agent_chat.ChatService(tmp_path / "chat-http", adapter=ScriptedAdapter(),
+                                             context_provider=provider)
+            monkeypatch.setattr(serve, "CHAT", service)
+            status, body = http_json(
+                srv.port, "POST", "/api/chat/message",
+                {"message": "Fokus bitte", "dataset": DATASET_ID, "focus": True}, headers,
+            )
+            assert status == 200 and body["ok"] is True
+            wait_job(service, body["jobId"])
+            assert seen["focus"] is True and seen["dataset"] == DATASET_ID
+            status, body = http_json(
+                srv.port, "POST", "/api/chat/message",
+                {"message": "Falsch", "dataset": DATASET_ID, "focus": "ja"}, headers,
+            )
+            assert status == 400 and body["error"]["code"] == "VALIDATION"
+    finally:
+        serve.STORAGE = old_storage
+
+
+def test_chat_frontend_focus_switch_and_html_markers():
+    html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+    chat_html = (ROOT / "site" / "chat.html").read_text(encoding="utf-8")
+    assert 'id="chat-focus"' in html and 'id="chat-focus"' in chat_html
+    assert "nur Fokus" in html and "nur Fokus" in chat_html
+    code = r"""
+import { createChatPanel } from './site/agent-chat.mjs';
+const elements = {
+  log: { innerHTML: '', scrollTop: 0, scrollHeight: 100 },
+  status: { textContent: '', classList: { add(){}, remove(){} } },
+  session: { textContent: '' },
+  input: { value: 'Nur #1 analysieren' },
+  send: { disabled: false },
+  permRead: { checked: true }, permWrite: { checked: false }, permExecute: { checked: false },
+  focusMode: { checked: true },
+};
+let body = null;
+const fetchImpl = async (url, opts) => {
+  if (url.endsWith('/message')) { body = JSON.parse(opts.body); return { ok: true, status: 200, json: async () => ({ ok: true, jobId: 'chat-f1', sessionId: 'ses_focus_dom01' }) }; }
+  return { ok: false, status: 404, json: async () => ({}) };
+};
+class FakeEventSource { constructor(url) { this.url = url; } addEventListener() {} close() {} }
+const panel = createChatPanel({ fetchImpl, EventSourceCtor: FakeEventSource, elements, datasetId: 'alpaca-stock_test_5m' });
+await panel.send();
+console.log(JSON.stringify({ body }));
+"""
+    proc = subprocess.run(
+        ["node", "--input-type=module", "-e", code],
+        cwd=ROOT, capture_output=True, text=True, timeout=20,
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    out = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert out["body"]["focus"] is True
+    assert out["body"]["dataset"] == "alpaca-stock_test_5m"

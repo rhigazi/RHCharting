@@ -15,6 +15,7 @@ Kontext (State + Screenshot) und sichtbaren Berechtigungsabfragen.
 # Aufgaben
 
 - [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md)
+- [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md)
 
 # Akzeptanz
 

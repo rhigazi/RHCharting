@@ -2,8 +2,8 @@
 type: Task
 title: "A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)"
 description: Chat-Panel zusätzlich als eigenständiges Fenster/Tab öffnen können, damit der Chart frei bleibt und auf einem zweiten Bildschirm gearbeitet werden kann.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-3-eingebetteter-dialog.md
@@ -51,4 +51,4 @@ verschoben werden kann. Session, Verlauf, Berechtigungen und Chart-Kontext bleib
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-27 (PM):** Umgesetzt: eigenständige Chat-Seite `site/chat.html` (erreichbar unter `/chat.html`, `/chat` leitet um, setzt wie der Chart das Auth-Cookie; API bleibt token-/cookie-geschützt), Button „↗ Eigenes Fenster“ im eingebetteten Dialog mit `openChatPopout`/`chatPopoutUrl` und sichtbarem Hinweis bei blockiertem Popup (`site/agent-chat.mjs`, `site/index.html`), verständliche Statusmeldung bei nicht erreichbarer Chat-Konfiguration. Pop-out und eingebetteter Dialog teilen Session/History über `/api/chat/*`; Fokus-Schalter ist auf beiden Oberflächen vorhanden. Tests: `tests/test_chat_popout.py` (Node-DOM-Harness für Öffnen/Verlauf/Streaming, Route/Cookie/Auth, gemeinsame Session/History, Fehlerfall). Status: zur Abnahme.

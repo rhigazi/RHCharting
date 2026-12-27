@@ -30,6 +30,11 @@ export const RH_COMMANDS = Object.freeze([
   "rh.barCount.add",
   "rh.barCount.remove",
   "rh.barCount.clear",
+  "rh.focus.list",
+  "rh.focus.get",
+  "rh.focus.add",
+  "rh.focus.remove",
+  "rh.focus.clear",
 ]);
 
 export const RH_READ_ONLY_COMMANDS = Object.freeze(new Set([
@@ -41,6 +46,8 @@ export const RH_READ_ONLY_COMMANDS = Object.freeze(new Set([
   "rh.fiftyPercent.get",
   "rh.knockoutLabel.get",
   "rh.barCount.get",
+  "rh.focus.list",
+  "rh.focus.get",
 ]));
 
 class CommandError extends Error {
@@ -285,6 +292,47 @@ export function createRhCommandExecutor({
       case "rh.barCount.clear":
         p = requirePlugin(plugins, "barCount");
         return { ok: true, data: { items: await p.clear() } };
+
+      case "rh.focus.list":
+      case "rh.focus.get":
+        p = requirePlugin(plugins, "focusMarks");
+        return { ok: true, data: { marks: await p.getMarks() } };
+      case "rh.focus.add": {
+        p = requirePlugin(plugins, "focusMarks");
+        const raw = isObject(command.mark) ? command.mark : command;
+        const kind = raw.kind === undefined ? "pin" : String(raw.kind).trim().toLowerCase();
+        if (kind !== "pin" && kind !== "rect") {
+          throw new CommandError("VALIDATION", "kind muss pin oder rect sein", "$.kind");
+        }
+        const mark = { kind };
+        if (kind === "pin") {
+          mark.time = requireFinite(raw.time, "$.time", { positive: true });
+          mark.price = requireFinite(raw.price, "$.price");
+        } else {
+          mark.t1 = requireFinite(raw.t1, "$.t1", { positive: true });
+          mark.t2 = requireFinite(raw.t2, "$.t2", { positive: true });
+          mark.p1 = requireFinite(raw.p1, "$.p1");
+          mark.p2 = requireFinite(raw.p2, "$.p2");
+        }
+        if (raw.note !== undefined) {
+          if (typeof raw.note !== "string") throw new CommandError("VALIDATION", "note muss ein String sein", "$.note");
+          mark.note = raw.note.slice(0, 500);
+        }
+        if (raw.id !== undefined) mark.id = requireString(raw.id, "$.id");
+        const created = await p.addMark(mark);
+        return { ok: true, data: { marks: await p.getMarks(), mark: created } };
+      }
+      case "rh.focus.remove": {
+        p = requirePlugin(plugins, "focusMarks");
+        const id = requireString(command.id, "$.id");
+        await p.removeMark(id);
+        return { ok: true, data: { marks: await p.getMarks() } };
+      }
+      case "rh.focus.clear": {
+        p = requirePlugin(plugins, "focusMarks");
+        await p.clear();
+        return { ok: true, data: { marks: await p.getMarks() } };
+      }
       default:
         throw new CommandError("UNKNOWN_COMMAND", `Unbekannter rh-Befehl: ${cmd}`, "$.cmd");
     }

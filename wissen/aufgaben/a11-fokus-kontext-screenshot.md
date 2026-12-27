@@ -2,8 +2,8 @@
 type: Task
 title: "A11: Fokus-Kontext und Ausschnitt-Screenshot"
 description: Agent erhält auf Wunsch nur den markierten Ausschnitt (Markierungen, Bars im Fokuszeitraum, zugeschnittener Screenshot) statt des gesamten Charts.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: mittel
 assigned_to: ai
 user_story: /projekt/user-stories/us-4-ki-kontext-analyse.md
@@ -56,4 +56,4 @@ zugeschnittenen Screenshot. Der normale Vollkontext bleibt als Fallback erhalten
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-27 (PM):** Umgesetzt: Fokus-Kontext in `agent_context.py` (`focus=True`/API `?focus=true`/`chartctl context --focus`) mit Begrenzung auf Bars/Indikatoren im markierten Zeitraum, klarem Hinweis und Vollkontext-Fallback ohne Markierungen, serverseitigem PNG-Zuschnitt (`crop_focus_screenshot`/`crop_screenshot_regions`, Pillow, Größenlimit, Hinweis statt Exception bei fehlendem/kaputtem Bild), Chat-Schalter „nur Fokus“ in `site/index.html` und `site/chat.html` (`/api/chat/message` mit `focus`, Prompt enthält Fokus statt Vollkontext). Tests: `tests/test_focus_context.py` (Fokus-Aggregation Pin/Rechteck/mehrere/leer, Crop aus Fixture-PNG exakt, Limit/Verkleinerung, kaputtes Bild, Prompt-Fokus + Fallback, HTTP/CLI/Chat-Flag, UI-Schalter). Status: zur Abnahme.

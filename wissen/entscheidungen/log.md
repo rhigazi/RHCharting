@@ -12,6 +12,22 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Chat-Pop-out als eigenständige Seite mit bestehendem Auth-Cookie
+
+- **Aufgabe:** [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md)
+- **Kontext:** Der Chat soll den Chart nicht verdecken und auf einen zweiten Bildschirm ausgelagert werden können, ohne Session, Verlauf oder Kontext zu duplizieren.
+- **Entscheidung:** Eigenständige Seite `site/chat.html` (Route `/chat.html`, `/chat` leitet um), die denselben `createChatPanel` und dieselben `/api/chat/*`-Endpunkte nutzt; Auth läuft über das vorhandene `rh_agent_token`-Cookie (Set-Cookie auch auf `/chat.html`), Popups werden mit sichtbarem Fallback-Hinweis geöffnet.
+- **Begründung:** Keine zweite Session-/Transportlogik, keine Secrets im Client oder in URLs; der bestehende token-/cookie-geschützte API-Pfad bleibt unverändert.
+- **Auswirkung:** `site/chat.html` neu, `site/agent-chat.mjs` (`openChatPopout`, Fehlerhinweise), `site/index.html` (Button), `serve.py` (Cookie/Redirect), Tests `tests/test_chat_popout.py`.
+
+## 2026-12-27: Fokus-Markierungen im Workspace-State mit serverseitigem Fokus-Kontext
+
+- **Aufgabe:** [A10: Chart-Fokus-Markierungen (Pin & Rechteck)](/aufgaben/a10-chart-fokus-markierungen.md)
+- **Kontext:** Mensch und Agent sollen über nummerierte Pins/Rechtecke am selben Chart-Spot sprechen; der Agent braucht Markierungen samt Bars und auf Wunsch einen Ausschnitt-Screenshot.
+- **Entscheidung:** Markierungen liegen als `focusMarks` im per-Dataset-Workspace-State (sanitize/load rückwärtskompatibel, Validierung in `focus_marks.py`); Zugriff über `/api/agent/focus` und `chartctl focus` sowie `rh.focus.*` im Browser-Plugin `site/focus-marks.mjs` mit SSE-Live-Update; Fokus-Kontext (`focus=True`, `chartctl context --focus`) filtert Bars auf den markierten Zeitraum und schneidet die gespeicherte PNG serverseitig per Pillow zu (Größenlimit, Fehler als Hinweis, Fallback auf Vollkontext ohne Markierungen).
+- **Begründung:** Persistenz gehört zum Datensatz und bleibt ohne Browser-Zustand testbar; serverseitiger Zuschnitt funktioniert auch mit vorhandenen Screenshots und ohne neue Abhängigkeit (Pillow ist installiert), Markierungen bleiben für Agent-API/CLI und UI dieselbe Wahrheit.
+- **Auswirkung:** `focus_marks.py` neu, `serve.py` (State/API/Route), `agent_context.py` (Markierungen/Fokus/Zuschnitt), `agent_chat.py` (`focus`-Flag/Prompt), `tools/chartctl.py`, `site/focus-marks.mjs`, `site/rh-commands.mjs`, `site/index.html`, `site/agent-chat.mjs`; Tests `tests/test_focus_marks.py`, `tests/test_focus_context.py`.
+
 ## 2026-12-27: Projektleitung gibt A9-A11 frei
 
 - **Aufgabe:** [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md)

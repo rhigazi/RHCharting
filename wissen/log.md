@@ -4,6 +4,7 @@
 
 ## 2026-12-27
 
+- **Update** A9 (Chat-Pop-out), A10 (Chart-Fokus-Markierungen) und A11 (Fokus-Kontext/Ausschnitt-Screenshot) umgesetzt: eigenständige `site/chat.html` mit Cookie-Auth und Popup-Blocker-Hinweis; `focusMarks` im Workspace-State, `site/focus-marks.mjs`, `/api/agent/focus`, `chartctl focus` und `rh.focus.*`; Fokus-Kontext mit PNG-Zuschnitt und Chat-Schalter „nur Fokus“; Tests `tests/test_chat_popout.py`, `tests/test_focus_marks.py`, `tests/test_focus_context.py`; alle drei Aufgaben `zur Abnahme`, Feature `chart-fokus` auf `in Umsetzung`.
 - **Creation** A9 (Chat-Pop-out), A10 (Chart-Fokus-Markierungen Pin/Rechteck) und A11 (Fokus-Kontext + Ausschnitt-Screenshot) samt Feature `chart-fokus.md` angelegt (alle `offen`, `freigabe: false`); Tagesplan um Schritte 9–11 ergänzt.
 - **Update** A6 (KI-Kontext/Chart-Analyse), A7 (Strategie-Vergleich/Sweep), A8 (KI-Screener/Watchlist) und A4 (Eingebetteter Dialog) umgesetzt: `agent_context.py`, `pine_sweep.py`, `screener.py`, `agent_chat.py`, neue API-Endpunkte/CLI-Befehle (`chartctl context|screen|pine sweep|pine load`) und UI (Watchlist-Panel, Chat-Dialog mit Berechtigungen); Entscheidung OpenCode-CLI-Adapter im Entscheidungslog; `tests/` 46 passed, 1 skipped; alle vier Aufgaben `zur Abnahme`.
 - **Update** Tagesschritte 5–8 im Tagesplan auf erledigt gesetzt; Features A4/A6/A7/A8 auf `in Umsetzung` aktualisiert.

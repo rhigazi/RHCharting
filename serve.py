@@ -37,6 +37,7 @@ import agent_bridge
 import agent_chat
 import agent_context
 import data_service
+import focus_marks
 import pine_loop
 import pine_sweep
 import screener
@@ -164,6 +165,7 @@ def blank_state(ident):
         "appearance": None,
         "effects": None,
         "volumeProfiles": [],
+        "focusMarks": [],
     }
 
 
@@ -205,6 +207,7 @@ def sanitize_state(data, ident):
     eff = data.get("effects")
     out["effects"] = eff if isinstance(eff, str) else None
     out["volumeProfiles"] = _clean_profiles(data.get("volumeProfiles"))
+    out["focusMarks"] = focus_marks.clean_focus_marks(data.get("focusMarks"))
     return out
 
 
@@ -224,6 +227,7 @@ def load_state(ident):
             base = blank_state(ident)
             base.update(data)
             base["datasetId"] = ident
+            base["focusMarks"] = focus_marks.clean_focus_marks(base.get("focusMarks"))
             return base
         legacy = os.path.join(annotations_dir(), ident + ".json")
         if os.path.exists(legacy):
@@ -453,11 +457,12 @@ SYNCER = GithubSyncer()
 AGENT = agent_bridge.AgentBridge(BASE)
 
 
-def _chat_context_provider(dataset=None):
+def _chat_context_provider(dataset=None, focus=False):
     """Sammelt Chart-Kontext (und optional Screenshot) für den eingebetteten Dialog."""
     ds = dataset or AGENT.active_dataset()
     if not ds:
-        return {"markdown": "", "screenshotPath": None, "notes": ["Kein aktiver Datensatz bekannt"]}
+        return {"markdown": "", "screenshotPath": None, "notes": ["Kein aktiver Datensatz bekannt"],
+                "focus": {"requested": bool(focus), "active": False}}
     chart_state = None
     screenshot_path = None
     if AGENT.client_count() > 0:
@@ -479,11 +484,17 @@ def _chat_context_provider(dataset=None):
         state_exists=state_exists,
         chart_state=chart_state,
         plugin_state={"globalLines": load_global_lines(), "rsiLines": load_rsi_lines()},
+        focus=bool(focus),
+        screenshot_path=screenshot_path if focus else None,
     )
+    focus_info = ctx.get("focus") if isinstance(ctx.get("focus"), dict) else {}
+    focus_shot = focus_info.get("screenshot") if isinstance(focus_info.get("screenshot"), dict) else {}
+    out_screenshot = focus_shot.get("path") if focus_info.get("active") and focus_shot.get("ok") else screenshot_path
     return {
         "datasetId": ds,
         "markdown": agent_context.render_markdown(ctx),
-        "screenshotPath": screenshot_path,
+        "screenshotPath": out_screenshot,
+        "focus": focus_info,
         "notes": ctx.get("notes") or [],
     }
 
@@ -636,8 +647,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
-        if path in ("/", "/index.html"):
+        if path in ("/", "/index.html", "/chat.html"):
             self._agent_set_cookie = True
+        if path == "/chat":
+            location = "/chat.html" + (("?" + parsed.query) if parsed.query else "")
+            self.send_response(302)
+            self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path == "/api/agent/config":
             if not self._require_agent_auth():
                 return
@@ -677,6 +695,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(400, agent_bridge.error_payload(
                     "VALIDATION", "format muss json oder md sein", "$.format"
                 ))
+            focus_raw = (qs.get("focus") or [""])[0].strip().lower()
+            if focus_raw in ("", "0", "false", "no", "off"):
+                focus_mode = False
+            elif focus_raw in ("1", "true", "yes", "on"):
+                focus_mode = True
+            else:
+                return self._json(400, agent_bridge.error_payload(
+                    "VALIDATION", "focus muss true/false sein", "$.focus"
+                ))
             try:
                 limits = {
                     "bars": (qs.get("bars") or [None])[0],
@@ -685,12 +712,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "indicators": (qs.get("indicators") or [None])[0],
                 }
                 chart_state = None
+                screenshot_path = None
                 if AGENT.client_count() > 0:
                     live = AGENT.submit_command(
                         {"cmd": "getState"}, timeout=1.5, dataset=dataset or None, broadcast=True
                     )
                     if live.get("ok") and isinstance(live.get("result"), dict) and live["result"].get("ok"):
                         chart_state = live["result"].get("data")
+                    if focus_mode:
+                        shot = AGENT.submit_command(
+                            {"cmd": "screenshot", "type": "image/png"}, timeout=4.0,
+                            dataset=dataset or None, broadcast=True,
+                        )
+                        if shot.get("ok") and isinstance(shot.get("result"), dict) and shot["result"].get("ok"):
+                            data = shot["result"].get("data")
+                            if isinstance(data, dict) and isinstance(data.get("path"), str):
+                                screenshot_path = data["path"]
                 workspace = load_state(dataset)
                 ctx = agent_context.build_context(
                     BASE, dataset,
@@ -699,6 +736,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     chart_state=chart_state,
                     plugin_state={"globalLines": load_global_lines(), "rsiLines": load_rsi_lines()},
                     limits=limits,
+                    focus=focus_mode,
+                    screenshot_path=screenshot_path,
                 )
                 if fmt == "md":
                     return self._text(200, agent_context.render_markdown(ctx))
@@ -711,6 +750,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if not self._require_agent_auth():
                 return
             return self._serve_agent_events(parsed.query)
+        if path == "/api/agent/focus":
+            if not self._require_agent_auth():
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            dataset = (qs.get("dataset") or qs.get("datasetId") or [""])[0].strip()[:120]
+            if not dataset:
+                dataset = AGENT.active_dataset() or ""
+            if not dataset:
+                return self._json(503, agent_bridge.error_payload(
+                    "NO_CLIENT", "Kein aktiver Datensatz bekannt (Chart-Seite öffnen oder dataset angeben)", "$.dataset"
+                ))
+            if not pine_loop.DATASET_RE.match(dataset):
+                return self._json(400, agent_bridge.error_payload("VALIDATION", "Ungültige Dataset-ID", "$.dataset"))
+            return self._json(200, {
+                "ok": True, "datasetId": dataset,
+                "marks": load_state(dataset).get("focusMarks") or [],
+            })
         if path == "/api/chat/config":
             if not self._require_agent_auth():
                 return
@@ -1017,11 +1073,88 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 permissions = agent_chat.normalize_permissions(data.get("permissions"))
                 if AGENT.is_read_only():
                     permissions = {**permissions, "write": False, "execute": False}
+                focus = data.get("focus", False)
+                if not isinstance(focus, bool):
+                    raise ValueError("focus muss true/false sein")
                 res = CHAT.start_message(
                     data.get("message"), dataset=dataset, permissions=permissions,
+                    focus=focus,
                 )
                 return self._json(200, res)
             except agent_chat.ChatError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
+        if path == "/api/agent/focus":
+            if not self._require_agent_auth():
+                return
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                dataset = data.get("dataset")
+                if dataset is not None and not isinstance(dataset, str):
+                    raise ValueError("dataset must be a string")
+                if not dataset:
+                    dataset = AGENT.active_dataset()
+                if not dataset:
+                    return self._json(503, agent_bridge.error_payload(
+                        "NO_CLIENT", "Kein aktiver Datensatz bekannt (Chart-Seite öffnen oder dataset angeben)", "$.dataset"
+                    ))
+                if not pine_loop.DATASET_RE.match(dataset):
+                    return self._json(400, agent_bridge.error_payload("VALIDATION", "Ungültige Dataset-ID", "$.dataset"))
+                action = str(data.get("action") or "").strip().lower()
+                if not action:
+                    raise focus_marks.FocusMarkError("VALIDATION", "action fehlt (add|remove|clear)", 400)
+                if action not in ("add", "remove", "clear"):
+                    raise focus_marks.FocusMarkError("VALIDATION", "action muss add, remove oder clear sein", 400)
+                destructive = action in ("remove", "clear")
+                if AGENT.is_read_only():
+                    return self._json(403, agent_bridge.error_payload(
+                        "READ_ONLY", f"Fokus-Befehl '{action}' ist im Read-only-Modus nicht erlaubt", "$.action"
+                    ))
+                if destructive and not bool(data.get("confirm", False)) and not AGENT.allow_destructive():
+                    return self._json(409, agent_bridge.error_payload(
+                        "CONFIRMATION_REQUIRED",
+                        f"Destruktiver Befehl 'focus.{action}' benötigt Bestätigung (confirm: true / --confirm)",
+                        "$.action",
+                    ))
+                with STATE_LOCK:
+                    state = load_state(dataset)
+                    current = state.get("focusMarks") or []
+                    mark = None
+                    if action == "add":
+                        raw_mark = data.get("mark") if isinstance(data.get("mark"), dict) else {
+                            k: v for k, v in data.items()
+                            if k in ("kind", "time", "price", "t1", "t2", "p1", "p2", "note", "id")
+                        }
+                        current, mark = focus_marks.add_focus_mark(current, raw_mark)
+                    elif action == "remove":
+                        current = focus_marks.remove_focus_mark(current, data.get("id"))
+                    else:
+                        current = []
+                    clean = focus_marks.clean_focus_marks(current)
+                    state["focusMarks"] = clean
+                    state["updatedAt"] = now_iso()
+                    STORAGE.write_json(dataset + ".json", state)
+                notified = AGENT.notify_dataset(dataset, {
+                    "type": "focus", "datasetId": dataset, "marks": clean,
+                })
+                AGENT.log_entry(
+                    "focus",
+                    command={"cmd": f"focus.{action}", "datasetId": dataset,
+                             "id": mark.get("id") if mark else data.get("id")},
+                    result={"ok": True, "count": len(clean), "notified": notified},
+                )
+                out = {"ok": True, "datasetId": dataset, "marks": clean, "count": len(clean)}
+                if mark is not None:
+                    out["mark"] = mark
+                return self._json(200, out)
+            except focus_marks.FocusMarkError as e:
                 return self._json(e.status, agent_bridge.error_payload(e.code, e.message, "$"))
             except OverflowError as e:
                 return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
@@ -1179,6 +1312,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "ok": True, "dataset": ident, "updatedAt": out["updatedAt"],
                     "count": len(out["drawings"]["drawings"]),
                     "volumeProfiles": len(out["volumeProfiles"]),
+                    "focusMarks": len(out.get("focusMarks") or []),
                     "sync": STORAGE.info(),
                 })
             except OverflowError as e:

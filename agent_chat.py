@@ -149,6 +149,17 @@ def build_prompt(message, context=None, permissions=None, screenshot_path=None):
     dataset = context.get("datasetId")
     if dataset:
         lines.append(f"Aktiver Datensatz: {dataset}")
+    focus = context.get("focus")
+    if isinstance(focus, dict) and focus.get("requested"):
+        if focus.get("active"):
+            lines.append(
+                f"Fokus-Kontext: aktiv (nur markierte Bereiche #{', #'.join(str(n) for n in focus.get('numbers') or [])}; "
+                f"Vollkontext nicht enthalten)"
+            )
+        else:
+            lines.append(
+                "Fokus-Kontext: angefordert, aber keine Markierungen gesetzt – Vollkontext wird verwendet."
+            )
     md = context.get("markdown")
     if isinstance(md, str) and md.strip():
         lines.extend(["", "Chart-Kontext:", md.strip()])
@@ -392,7 +403,7 @@ class ChatService:
     # -- Nachrichten / Jobs ----------------------------------------------------
 
     def start_message(self, message, *, dataset=None, permissions=None, context=None,
-                      screenshot_path=None, adapter=None):
+                      screenshot_path=None, adapter=None, focus=False):
         if not isinstance(message, str) or not message.strip():
             raise ChatError("VALIDATION", "message fehlt oder ist leer", 400)
         message = message.strip()
@@ -400,6 +411,8 @@ class ChatService:
             raise ChatError("VALIDATION", f"message ist zu lang (max. {MAX_MESSAGE_CHARS} Zeichen)", 400)
         if dataset is not None and not isinstance(dataset, str):
             raise ChatError("VALIDATION", "dataset muss ein Text sein", 400)
+        if not isinstance(focus, bool):
+            raise ChatError("VALIDATION", "focus muss true/false sein", 400)
         perms = normalize_permissions(permissions if permissions is not None else self._permissions)
         with self._lock:
             self._permissions = perms
@@ -417,7 +430,7 @@ class ChatService:
                         self._jobs.pop(old, None)
         thread = threading.Thread(
             target=self._run_job,
-            args=(job_id, message, dataset, perms, context, screenshot_path, adapter or self.adapter),
+            args=(job_id, message, dataset, perms, context, screenshot_path, adapter or self.adapter, focus),
             daemon=True,
         )
         thread.start()
@@ -432,17 +445,23 @@ class ChatService:
             job["events"].append(event)
             self._cond.notify_all()
 
-    def _run_job(self, job_id, message, dataset, permissions, context, screenshot_path, adapter):
+    def _run_job(self, job_id, message, dataset, permissions, context, screenshot_path, adapter, focus=False):
         status = "ok"
         final_text = []
-        self._append_history({"role": "user", "text": message, "datasetId": dataset})
+        self._append_history({"role": "user", "text": message, "datasetId": dataset,
+                              "focus": bool(focus)})
         try:
             self._emit(job_id, {"type": "status", "sessionId": self._session_id,
                                 "text": "Kontext wird gesammelt …"})
             ctx = context
             if ctx is None and self.context_provider is not None:
                 try:
-                    ctx = self.context_provider(dataset)
+                    try:
+                        ctx = self.context_provider(dataset, focus=bool(focus))
+                    except TypeError as exc:
+                        if "focus" not in str(exc):
+                            raise
+                        ctx = self.context_provider(dataset)
                 except Exception as exc:
                     ctx = {"notes": [f"Kontext nicht verfügbar: {exc}"]}
             ctx = ctx if isinstance(ctx, dict) else {}
@@ -455,6 +474,7 @@ class ChatService:
                 "message": message,
                 "context": ctx,
                 "permissions": permissions,
+                "focus": bool(focus),
             }
             self._emit(job_id, {"type": "status", "sessionId": self._session_id,
                                 "text": "Agent arbeitet … (erste Antwort kann einige Sekunden dauern)"})

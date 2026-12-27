@@ -34,7 +34,7 @@ tags: [features, steuerung]
   - Aufgaben: [A7: Strategie-Vergleich und Parameter-Sweep](/aufgaben/a7-strategie-vergleich-sweep.md)
 - [KI-Screener & Watchlist](/features/ki-screener-watchlist.md) — Datasets nach Kriterien scannen und Treffer als Watchlist mit Chart-Link anzeigen · **in Umsetzung** · Priorität **mittel**
   - Aufgaben: [A8: KI-Screener und Watchlist](/aufgaben/a8-ki-screener-watchlist.md)
-- [Chart-Fokus & Markierungen](/features/chart-fokus.md) — gemeinsame nummerierte Pins/Rechtecke im Chart und fokussierter Analyse-Kontext mit Ausschnitt-Screenshot · **offen** · Priorität **hoch**
+- [Chart-Fokus & Markierungen](/features/chart-fokus.md) — gemeinsame nummerierte Pins/Rechtecke im Chart und fokussierter Analyse-Kontext mit Ausschnitt-Screenshot · **in Umsetzung** · Priorität **hoch**
   - Aufgaben: [A10: Chart-Fokus-Markierungen (Pin & Rechteck)](/aufgaben/a10-chart-fokus-markierungen.md), [A11: Fokus-Kontext und Ausschnitt-Screenshot](/aufgaben/a11-fokus-kontext-screenshot.md)
 
 # Umgesetzte Features

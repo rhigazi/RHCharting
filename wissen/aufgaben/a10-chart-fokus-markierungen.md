@@ -2,8 +2,8 @@
 type: Task
 title: "A10: Chart-Fokus-Markierungen (Pin & Rechteck)"
 description: Gemeinsame, nummerierte Markierungen im Chart (Pin/Rechteck) mit Persistenz, Agent-Kontext und CLI/API, damit Mensch und Agent über denselben Spot sprechen.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-1-gemeinsam-am-chart.md
@@ -56,4 +56,4 @@ Der Agent kann Markierungen lesen/setzen, sodass beide über „#1“, „#2“ 
 
 # Ergebnisse
 
-*Noch keine.*
+- **2026-12-27 (PM):** Umgesetzt: gemeinsame Validierung/Persistenz in `focus_marks.py`, Workspace-State um `focusMarks` erweitert (sanitize/load rückwärtskompatibel, bestehende States ohne Feld liefern `[]`), Agent-Kontext enthält Markierungen mit Nummer/ID/Dataset/Koordinaten/Notiz und den zugehörigen Bars (begrenzt, deterministisch, ohne Secrets), UI-Plugin `site/focus-marks.mjs` mit Markieren-Modus (Klick = Pin, Ziehen = Rechteck), Nummern-Badges, Notizfeld, Einzel-Löschen und Persistenz; `rh.focus.list|get|add|remove|clear` sowie `chartctl focus list|add|remove|clear` und `/api/agent/focus` (Auth, Read-only-Gate, Bestätigung für destruktive Befehle, Live-SSE-Event `focus`). Tests: `tests/test_focus_marks.py` (State-Sanitize/Roundtrip, Kontext-Aggregation Pin/Rechteck/leer, Node-DOM-Harness Setzen/Löschen/Overlay, API/CLI/Read-only/Validierung). Status: zur Abnahme.

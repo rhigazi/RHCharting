@@ -12,9 +12,9 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 - [A6: KI-Kontext und Chart-Analyse](/aufgaben/a6-ki-kontext-analyse.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A7: Strategie-Vergleich und Parameter-Sweep](/aufgaben/a7-strategie-vergleich-sweep.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A8: KI-Screener und Watchlist](/aufgaben/a8-ki-screener-watchlist.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
-- [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
-- [A10: Chart-Fokus-Markierungen (Pin & Rechteck)](/aufgaben/a10-chart-fokus-markierungen.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
-- [A11: Fokus-Kontext und Ausschnitt-Screenshot](/aufgaben/a11-fokus-kontext-screenshot.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
+- [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
+- [A10: Chart-Fokus-Markierungen (Pin & Rechteck)](/aufgaben/a10-chart-fokus-markierungen.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
+- [A11: Fokus-Kontext und Ausschnitt-Screenshot](/aufgaben/a11-fokus-kontext-screenshot.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 
 # Laufende Aufgaben
 

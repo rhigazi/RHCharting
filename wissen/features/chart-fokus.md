@@ -2,7 +2,7 @@
 type: Feature
 title: Chart-Fokus & Markierungen
 description: Gemeinsame nummerierte Markierungen (Pin/Rechteck) im Chart und ein fokussierter Analyse-Kontext mit Ausschnitt-Screenshot, damit Mensch und Agent über denselben Spot sprechen.
-status: offen
+status: in Umsetzung
 priority: hoch
 tags: [feature, agent, chart, fokus, markierungen]
 ---

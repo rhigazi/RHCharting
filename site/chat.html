@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent-Chat — RHCharting</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0e13; color: #e6e8ee; font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  a { color: #7dd3fc; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  header.top h1 { font-size: 18px; margin: 0 auto 0 0; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #141a24; border: 1px solid #222c3c; color: #aab4c5; white-space: nowrap; }
+  .btn { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #103044; border: 1px solid #1d5878; color: #7dd3fc; cursor: pointer; white-space: nowrap; text-decoration: none; }
+  .btn:hover { background: #143e57; color: #bae6fd; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .muted { color: #8b95a7; }
+  .chat-perms { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12px; color: #cbd5e1; }
+  .chat-perms label { display: inline-flex; align-items: center; gap: 4px; }
+  .chat-log { min-height: 280px; flex: 1; overflow: auto; background: #0c1118; border: 1px solid #1c2431; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .chat-msg { padding: 6px 8px; border-radius: 8px; background: #131b26; border: 1px solid #1d2938; white-space: pre-wrap; word-break: break-word; }
+  .chat-msg.chat-user { background: #132033; border-color: #244061; }
+  .chat-msg.chat-assistant { background: #101c18; border-color: #214034; }
+  .chat-msg.chat-tool { background: #111827; border-color: #25344f; color: #93c5fd; }
+  .chat-msg.chat-permission { background: #241f0f; border-color: #57461a; color: #fcd34d; }
+  .chat-msg.chat-error { background: #2a1215; border-color: #7f1d1d; color: #fecaca; }
+  .chat-tag { font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; color: #8b95a7; margin-right: 4px; }
+  .chat-tool-status { color: #60a5fa; font-size: 11px; }
+  .chat-form { display: flex; gap: 8px; align-items: flex-end; }
+  .chat-form textarea { flex: 1; min-height: 54px; max-height: 180px; resize: vertical; background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
+  .note { color: #8b95a7; font-size: 12px; margin: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Agent-Chat</h1>
+    <span class="pill" id="chat-session">Neue Session</span>
+    <button type="button" class="btn" id="chat-reset" title="Neue persistente Agent-Session starten">↺ Neue Session</button>
+    <a class="btn" id="chat-chart-link" href="/" title="Zurück zum Chart-Tab">Chart</a>
+  </header>
+  <div class="chat-perms">
+    <span>Berechtigungen</span>
+    <label><input type="checkbox" id="chat-perm-read" checked> lesen</label>
+    <label><input type="checkbox" id="chat-perm-write"> schreiben</label>
+    <label><input type="checkbox" id="chat-perm-execute"> ausführen</label>
+    <label title="Nur die gesetzten Fokus-Markierungen und den markierten Ausschnitt senden"><input type="checkbox" id="chat-focus"> nur Fokus</label>
+    <span id="chat-status" class="muted">Bereit</span>
+  </div>
+  <div id="chat-log" class="chat-log" aria-live="polite"></div>
+  <form id="chat-form" class="chat-form">
+    <textarea id="chat-input" rows="2" maxlength="8000" placeholder="Frage zum Chart … (Enter sendet, Shift+Enter neue Zeile)"></textarea>
+    <button type="submit" class="btn" id="chat-send">Senden</button>
+  </form>
+  <p class="note" id="chat-context-note">Teilt Session und Verlauf mit dem Chart-Dialog. Der Kontext kommt vom aktiven Chart-Tab; Tokens/Secrets bleiben außerhalb des Clients.</p>
+</div>
+<script type="module">
+import { createChatPanel } from './agent-chat.mjs';
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const rawDataset = params.get('dataset') || '';
+const datasetId = /^[a-zA-Z0-9_-]{1,120}$/.test(rawDataset) ? rawDataset : '';
+if (datasetId) {
+  const link = $('chat-chart-link');
+  if (link) link.href = '/?set=' + encodeURIComponent(datasetId);
+}
+try {
+  const chat = createChatPanel({
+    fetchImpl: (url, opts) => fetch(url, opts),
+    EventSourceCtor: window.EventSource,
+    datasetId,
+    elements: {
+      log: $('chat-log'), status: $('chat-status'), session: $('chat-session'),
+      input: $('chat-input'), send: $('chat-send'),
+      permRead: $('chat-perm-read'), permWrite: $('chat-perm-write'), permExecute: $('chat-perm-execute'),
+      focusMode: $('chat-focus'),
+    },
+  });
+  window.rhChat = chat;
+  $('chat-reset').addEventListener('click', () => { chat.resetSession(); });
+  $('chat-form').addEventListener('submit', (ev) => { ev.preventDefault(); chat.send(); });
+  $('chat-input').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chat.send(); }
+  });
+  chat.loadConfig();
+  chat.loadHistory();
+} catch (err) {
+  const status = $('chat-status');
+  if (status) status.textContent = 'Chat konnte nicht initialisiert werden: ' + (err && err.message ? err.message : err);
+}
+</script>
+</body>
+</html>
