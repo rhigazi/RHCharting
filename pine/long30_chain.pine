@@ -1,0 +1,31 @@
+//@version=5
+// Long-Kette mit Hebel: eröffnet im Fokusfenster fortlaufend Longs,
+// schließt bei SL/TP in % des eingesetzten Kapitals und steigt sofort wieder ein.
+strategy("Long30Chain", overlay=true, initial_capital=10000,
+     default_qty_type=strategy.fixed, default_qty_value=1,
+     commission_type=strategy.commission.percent, commission_value=0.0,
+     process_orders_on_close=false, calc_on_order_fills=true)
+
+lev     = input.float(30.0, "Hebel", minval=1.0)
+slPct   = input.float(30.0, "Stop in % Kapitalverlust", minval=1.0)
+tpPct   = input.float(30.0, "Target in % Kapitalgewinn (0 = kein Target)", minval=0.0)
+tStart  = input.int(1790689274109, "Fenster Start (ms)")
+tEnd    = input.int(1793981276004, "Fenster Ende (ms)")
+
+inWin = time >= tStart and time <= tEnd
+
+// Positionsgröße: Hebel * aktuelles Eigenkapital / Kurs
+qty = math.max(1, math.floor(strategy.equity * lev / close))
+
+if inWin and strategy.position_size == 0
+    strategy.entry("Long", strategy.long, qty=qty)
+
+if strategy.position_size > 0
+    avg = strategy.position_avg_price
+    stopPrice = avg * (1.0 - slPct / 100.0 / lev)
+    tpPrice   = tpPct > 0 ? avg * (1.0 + tpPct / 100.0 / lev) : na
+    strategy.exit("Exit", from_entry="Long", stop=stopPrice, limit=tpPrice)
+
+// Ende des Fensters: offene Position schließen
+if time > tEnd and strategy.position_size > 0
+    strategy.close("Long", comment="Fensterende")

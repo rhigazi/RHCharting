@@ -1,0 +1,79 @@
+//@version=5
+// Long-Kette mit Hebel im Fokusfenster #1 (DIA 15m) + optionale Einstiegsfilter.
+// Idee: Longs nur in Aufwärtsphasen eröffnen (Trend-/RSI-Filter), Hebel 30,
+// Ausstieg 30 % des Kapitals (SL/TP), Wiedereinstieg sofort wenn Filter erlaubt.
+strategy("Long30ChainF1Filter", overlay=true, initial_capital=10000,
+     default_qty_type=strategy.fixed, default_qty_value=1,
+     commission_type=strategy.commission.percent, commission_value=0.0,
+     process_orders_on_close=false, calc_on_order_fills=true)
+
+lev     = input.float(30.0, "Hebel", minval=1.0)
+slPct   = input.float(30.0, "Stop in % Kapitalverlust", minval=1.0)
+tpPct   = input.float(30.0, "Target in % Kapitalgewinn (0 = kein Target)", minval=0.0)
+tStart  = input.int(1794929400000, "Fenster Start (ms)")
+tEnd    = input.int(1796674500000, "Fenster Ende (ms)")
+
+// --- Filter-Parameter ---
+fLen    = input.int(38, "SMA fast Länge", minval=2)
+sLen    = input.int(80, "SMA slow Länge", minval=2)
+rsiLen  = input.int(21, "RSI Länge", minval=2)
+modeT   = input.int(0, "Trendmodus (0=aus,1=close>fast&fast>slow,2=close>slow&fast>slow,3=fast>slow,4=close>fast,5=close>slow,6=wie1+close>close[1],7=wie1+fast steigt,8=close>slow&slow steigt)", minval=0)
+rsiMax  = input.float(100.0, "RSI max (100 = aus)", minval=0.0)
+rsiMin  = input.float(0.0, "RSI min (0 = aus)", minval=0.0)
+coolBars= input.int(0, "Cooldown Bars nach Exit (0 = aus)", minval=0)
+flipExit= input.int(0, "Trendflip-Exit (1 = Position schließen wenn fast <= slow)", minval=0)
+rsiExitMax = input.float(0.0, "RSI-Exit: Position schließen wenn RSI > (0 = aus)", minval=0.0)
+dipPct  = input.float(0.0, "Dip-Filter: close <= SMA_fast*(1 - x/100) erzwingen (0 = aus)", minval=0.0)
+rsiCrossUp = input.int(0, "RSI-Cross: Einstieg nur wenn RSI rsiMin von unten kreuzt (1 = an)", minval=0)
+
+fast = ta.sma(close, fLen)
+slow = ta.sma(close, sLen)
+rsiV = ta.rsi(close, rsiLen)
+
+inWin = time >= tStart and time < tEnd
+
+okTrend = modeT == 0 ? true :
+  modeT == 1 ? (close > fast and fast > slow) :
+  modeT == 2 ? (close > slow and fast > slow) :
+  modeT == 3 ? (fast > slow) :
+  modeT == 4 ? (close > fast) :
+  modeT == 5 ? (close > slow) :
+  modeT == 6 ? (close > fast and fast > slow and close > close[1]) :
+  modeT == 7 ? (close > fast and fast > slow and fast > fast[1]) :
+  modeT == 8 ? (close > slow and slow > slow[1]) :
+  modeT == 9 ? (fast < slow) :
+  modeT == 10 ? (close < slow and fast < slow) :
+  modeT == 11 ? (close < fast and fast < slow) : true
+
+okRsi = rsiV < rsiMax and rsiV > rsiMin
+okDip = dipPct <= 0 or close <= fast * (1.0 - dipPct / 100.0)
+okCross = rsiCrossUp == 0 or ta.crossover(rsiV, rsiMin)
+
+var int lastExitBar = na
+wasLong = strategy.position_size[1] > 0 and strategy.position_size == 0
+if wasLong
+    lastExitBar := bar_index
+
+coolOk = coolBars <= 0 or na(lastExitBar) or (bar_index - lastExitBar) > coolBars
+
+allow = inWin and okTrend and okRsi and okDip and okCross and coolOk
+
+qty = math.max(1, math.floor(strategy.equity * lev / close))
+
+if allow and strategy.position_size == 0
+    strategy.entry("Long", strategy.long, qty=qty)
+
+if strategy.position_size > 0
+    avg = strategy.position_avg_price
+    stopPrice = avg * (1.0 - slPct / 100.0 / lev)
+    tpPrice   = tpPct > 0 ? avg * (1.0 + tpPct / 100.0 / lev) : na
+    strategy.exit("Exit", from_entry="Long", stop=stopPrice, limit=tpPrice)
+
+if flipExit == 1 and strategy.position_size > 0 and not (fast > slow)
+    strategy.close("Long", comment="Trendflip")
+
+if rsiExitMax > 0 and strategy.position_size > 0 and rsiV > rsiExitMax
+    strategy.close("Long", comment="RSI-Exit")
+
+if time >= tEnd and strategy.position_size > 0
+    strategy.close("Long", comment="Fensterende")

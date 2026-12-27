@@ -23,3 +23,13 @@ wissen/sessions/**/*.lock
 wissen/sessions/postfach/
 wissen/aufgaben/.sperren/
 # Ende Session-Laufzeitdateien
+
+# QMD-Index (projektlokal, generiert)
+.qmd/
+tools/qmd-repo/
+
+# Code-Graph (Graphify, generiert)
+graphify-out/
+
+# Generierte Parameter-Sweep-Ergebnisse (reproduzierbar über `pine sweep`)
+results/sweeps/

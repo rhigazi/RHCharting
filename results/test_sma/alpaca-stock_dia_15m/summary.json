@@ -1,0 +1,16 @@
+{
+  "initial_capital": 10000,
+  "net_profit": -684.81,
+  "net_profit_percent": -6.85,
+  "gross_profit": 944.91,
+  "gross_loss": 1629.72,
+  "total_closed_trades": 28,
+  "winning_trades": 8,
+  "losing_trades": 20,
+  "win_rate": 28.57,
+  "avg_win": 118.11,
+  "avg_loss": 81.3,
+  "profit_factor": 0.58,
+  "max_drawdown": 1182.61,
+  "max_drawdown_percent": 11.47
+}
