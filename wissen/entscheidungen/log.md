@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Projektleitung gibt A15 (Chat leeren / alles löschen) frei
+
+- **Aufgabe:** [A15: Agenten-Chat leeren / alles löschen (Verlauf, Session, Artefakte)](/aufgaben/a15-chat-leeren.md)
+- **Kontext:** Der Agenten-Chat soll vollständig geleert werden können (Verlauf, persistente Session, chatbezogene Artefakte), statt nur eine neue Session zu starten; „Neu“ zurzeit setzt nur die Session-ID zurück.
+- **Entscheidung:** A15 ist umsetzbar (`freigabe: true`); die Umsetzung erfolgt in der Worker-Session, die Master-Session bleibt für Konzeption/Diskussion zuständig.
+- **Begründung:** Ausdrücklicher Freigabe-Auftrag der Projektleitung im Chat („A15 freigegen“).
+- **Auswirkung:** `wissen/aufgaben/a15-chat-leeren.md` auf `freigabe: true`, Aufgabenindex „Freigabe: ja“, Tagesplan-Schritt 15 startbar; Löschdialog mit Bestätigung, optionales Aktionslog-Löschen, Chart-Zustand/Secrets bleiben unberührt.
+
 ## 2026-12-27: Chat-Pop-out als eigenständige Seite mit bestehendem Auth-Cookie
 
 - **Aufgabe:** [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md)

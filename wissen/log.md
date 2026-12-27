@@ -4,6 +4,7 @@
 
 ## 2026-12-27
 
+- **Update** Projektleitung hat A15 (Chat leeren / alles löschen) freigegeben (`freigabe: true`, Entscheidungslog); Umsetzung durch Worker-Session.
 - **Update** Tagesplan an Worker-Stand angeglichen: Schritte 9–14 auf `erledigt` (umgesetzt, zur Abnahme), Rollen 12/14 auf `coder`; A12–A14-Ergebnisse gesichtet (`tests/` 78 passed, 1 skipped).
 - **Creation** A15 (Agenten-Chat leeren / alles löschen: Verlauf + gespeicherte History + OpenCode-Session + chatbezogene Bild-/Kontextartefakte entfernen, laufende Anfragen verwerfen, Bestätigungsdialog, Aktionslog optional, Chart-Zustand/Secrets unberührt; `freigabe: false`).
 - **Update** A12 (Agentenmodus-Rechtegrenzen) umgesetzt: neues Profil `chart-analyst`, `agent_policy.py`-Allowlist für Pfade/Secrets/Shell/Tool-Events, Code-Edit-Ablehnung mit Audit-Log, UI-Labels „Chart lesen/Chart anpassen/Pine ausführen“; Tests `tests/test_agent_permissions.py`, `tests/` 78 passed, 1 skipped; Aufgabe `zur Abnahme`.
