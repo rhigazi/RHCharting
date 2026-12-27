@@ -120,6 +120,15 @@ export function createFocusController({ marks = [], onChange = () => {}, idFacto
     emit();
     return true;
   };
+  const updateMark = (id, patch) => {
+    const index = current.findIndex((m) => m.id === String(id));
+    if (index < 0 || !patch || typeof patch !== 'object') return null;
+    const merged = normalizeFocusMark({ ...current[index], ...patch, id: current[index].id }, current[index].id);
+    if (!merged) return null;
+    current[index] = merged;
+    emit();
+    return { ...merged };
+  };
   const clear = () => {
     current = [];
     emit();
@@ -131,7 +140,7 @@ export function createFocusController({ marks = [], onChange = () => {}, idFacto
     return getMarks();
   };
   return {
-    getMarks, addMark, addPin, addRect, removeMark, setNote, clear, setMarks,
+    getMarks, addMark, addPin, addRect, removeMark, setNote, updateMark, clear, setMarks,
   };
 }
 
@@ -188,17 +197,88 @@ export function installFocusMarks({
     if (hintEl) hintEl.textContent = text;
   }
 
-  function setMode(next) {
+  function setMode(next, { keepSelection = false } = {}) {
     mode = !!next;
-    if (!mode) { drag = null; selectedId = null; }
+    if (!mode) {
+      drag = null;
+      if (!keepSelection) selectedId = null;
+    }
     if (button) {
       if (button.classList) button.classList.toggle('active', mode);
       button.setAttribute('aria-pressed', mode ? 'true' : 'false');
     }
     setHint(mode
-      ? 'Markieren: Klick setzt Pin, Ziehen zieht Rechteck, Esc beendet den Modus.'
-      : 'Markieren-Modus aus. Bestehende Markierungen im Panel auswählen/löschen.');
+      ? 'Markieren: Klick setzt Pin, Ziehen zieht Rechteck. Nach dem Loslassen endet der Modus automatisch (Esc bricht ab).'
+      : 'Mausmodus: Markierung anklicken, an den Anfassern ziehen oder verschieben; Entf löscht.');
     requestRedraw();
+  }
+
+  function handlePoints(mark, view) {
+    if (!mark || mark.kind !== 'rect' || !view || typeof view.project !== 'function') return [];
+    const a = view.project([mark.t1, mark.p1]);
+    const b = view.project([mark.t2, mark.p2]);
+    if (!a || !b || ![a.x, a.y, b.x, b.y].every(Number.isFinite)) return [];
+    const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x);
+    const y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    return [
+      { dir: 'nw', x: x1, y: y1 }, { dir: 'n', x: mx, y: y1 }, { dir: 'ne', x: x2, y: y1 },
+      { dir: 'e', x: x2, y: my }, { dir: 'se', x: x2, y: y2 }, { dir: 's', x: mx, y: y2 },
+      { dir: 'sw', x: x1, y: y2 }, { dir: 'w', x: x1, y: my },
+    ];
+  }
+
+  function findHandleAt(pos, mark) {
+    if (!pos || !mark || mark.kind !== 'rect' || !lastView) return null;
+    for (const h of handlePoints(mark, lastView)) {
+      if (Math.hypot(pos.x - h.x, pos.y - h.y) <= 10) return h.dir;
+    }
+    return null;
+  }
+
+  function startEditDrag(action, mark, e, pos, handle = null) {
+    const anchor = unprojectAt(pos);
+    if (!anchor) return false;
+    drag = {
+      kind: 'edit', action, handle, markId: mark.id,
+      pointerId: e.pointerId, startPos: pos, startAnchor: anchor,
+      orig: { ...mark }, draft: { ...mark },
+    };
+    try {
+      if (container && typeof container.setPointerCapture === 'function' && e.pointerId !== undefined) {
+        container.setPointerCapture(e.pointerId);
+      }
+    } catch { /* ignore */ }
+    requestRedraw();
+    return true;
+  }
+
+  function computeEditDraft(d, anchor) {
+    const orig = d.orig;
+    if (orig.kind === 'pin') {
+      return normalizeFocusMark({
+        ...orig,
+        time: Math.round(orig.time + (anchor[0] - d.startAnchor[0])),
+        price: orig.price + (anchor[1] - d.startAnchor[1]),
+      }, orig.id) || { ...orig };
+    }
+    let t1 = orig.t1, t2 = orig.t2, p1 = orig.p1, p2 = orig.p2;
+    if (d.action === 'move') {
+      const dt = anchor[0] - d.startAnchor[0];
+      const dp = anchor[1] - d.startAnchor[1];
+      t1 = Math.round(orig.t1 + dt);
+      t2 = Math.round(orig.t2 + dt);
+      p1 = orig.p1 + dp;
+      p2 = orig.p2 + dp;
+    } else if (d.action === 'resize') {
+      const dir = d.handle || '';
+      const tAnchor = Math.round(anchor[0]);
+      if (dir.includes('w')) t1 = tAnchor;
+      if (dir.includes('e')) t2 = tAnchor;
+      if (dir.includes('n')) p2 = anchor[1];
+      if (dir.includes('s')) p1 = anchor[1];
+    }
+    return normalizeFocusMark({ ...orig, t1, t2, p1, p2 }, orig.id) || { ...orig };
   }
 
   function eventPos(e) {
@@ -236,12 +316,22 @@ export function installFocusMarks({
       requestRedraw();
       return;
     }
-    // Außerhalb des Modus: Klick auf eine Markierung wählt sie aus (Entf löscht).
+    // Außerhalb des Modus: Anfasser ziehen, Markierung auswählen/verschieben (Entf löscht).
     if (lastView && typeof lastView.project === 'function') {
+      const selected = selectedId ? controller.getMarks().find((m) => m.id === selectedId) : null;
+      if (selected) {
+        const dir = findHandleAt(pos, selected);
+        if (dir) {
+          e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+          startEditDrag('resize', selected, e, pos, dir);
+          return;
+        }
+      }
       const hit = findMarkAt(pos);
       if (hit) {
         e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
         selectedId = hit.id;
+        startEditDrag('move', hit, e, pos, null);
         requestRedraw();
       } else if (selectedId) {
         selectedId = null;
@@ -273,8 +363,17 @@ export function installFocusMarks({
     if (!drag || (drag.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
     const pos = eventPos(e);
-    const anchor = pos ? unprojectAt(pos) : null;
-    if (!pos || !anchor) return;
+    if (!pos) return;
+    if (drag.kind === 'edit') {
+      const anchor = unprojectAt(pos);
+      if (!anchor) return;
+      drag.curPos = pos;
+      drag.draft = computeEditDraft(drag, anchor);
+      requestRedraw();
+      return;
+    }
+    const anchor = unprojectAt(pos);
+    if (!anchor) return;
     drag.cur = anchor;
     drag.curPos = pos;
     requestRedraw();
@@ -285,6 +384,22 @@ export function installFocusMarks({
     if (e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
     const d = drag;
     drag = null;
+    if (d.kind === 'edit') {
+      try {
+        if (commit && d.draft && JSON.stringify(d.draft) !== JSON.stringify(d.orig)) {
+          controller.updateMark(d.markId, d.draft);
+        }
+      } catch (err) {
+        setHint('Markierung nicht geändert: ' + (err && err.message ? err.message : String(err)));
+      }
+      try {
+        if (e && container && typeof container.releasePointerCapture === 'function' && e.pointerId !== undefined) {
+          container.releasePointerCapture(e.pointerId);
+        }
+      } catch { /* ignore */ }
+      requestRedraw();
+      return;
+    }
     if (!commit) { requestRedraw(); return; }
     const pos = e ? eventPos(e) : d.curPos;
     const anchor = (e && pos) ? unprojectAt(e) : d.cur;
@@ -299,7 +414,12 @@ export function installFocusMarks({
           Math.round(d.start[0]), Math.round(d.cur[0]), d.start[1], d.cur[1],
         );
       }
-      if (created) selectedId = created.id;
+      if (created) {
+        selectedId = created.id;
+        // Einmal-Modus: nach dem Loslassen zurück in den normalen Mausmodus,
+        // damit man die neue Markierung direkt an den Anfassern anpassen kann.
+        setMode(false, { keepSelection: true });
+      }
     } catch (err) {
       setHint('Markierung nicht gesetzt: ' + (err && err.message ? err.message : String(err)));
     }
@@ -330,6 +450,14 @@ export function installFocusMarks({
     }
   }
 
+  function drawHandle(ctx, x, y) {
+    ctx.fillStyle = '#fde68a';
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 1;
+    ctx.fillRect(x - 4, y - 4, 8, 8);
+    ctx.strokeRect(x - 4, y - 4, 8, 8);
+  }
+
   function drawMark(ctx, view, mark, index) {
     const color = '#f59e0b';
     const selected = mark.id === selectedId;
@@ -352,6 +480,7 @@ export function installFocusMarks({
         ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
         ctx.fillStyle = color;
         ctx.fill();
+        if (selected && !mode) drawHandle(ctx, p.x, p.y);
         drawBadge(ctx, view, label, p.x + 9, p.y - 18, selected ? color : 'rgba(8,12,20,.92)');
       }
     } else {
@@ -368,6 +497,9 @@ export function installFocusMarks({
         ctx.lineWidth = selected ? 2.4 : 1.5;
         ctx.setLineDash([]);
         ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        if (selected && !mode) {
+          for (const h of handlePoints(mark, view)) drawHandle(ctx, h.x, h.y);
+        }
         drawBadge(ctx, view, label, x1 + 6, Math.max(view.top + 4, y1 + 6), 'rgba(8,12,20,.92)');
       }
     }
@@ -437,8 +569,12 @@ export function installFocusMarks({
     lastView = view;
     lastCanvas = ctx.canvas;
     const marksNow = controller.getMarks();
-    marksNow.forEach((mark, index) => drawMark(ctx, view, mark, index));
-    if (drag) {
+    marksNow.forEach((mark, index) => {
+      const shown = (drag && drag.kind === 'edit' && drag.markId === mark.id && drag.draft)
+        ? drag.draft : mark;
+      drawMark(ctx, view, shown, index);
+    });
+    if (drag && drag.kind !== 'edit') {
       const a = view.project(drag.start);
       const b = view.project(drag.cur);
       if (a && b && Number.isFinite(a.x) && Number.isFinite(b.x)) {
@@ -505,6 +641,11 @@ export function installFocusMarks({
       return ok;
     },
     setNote: (id, note) => controller.setNote(id, note),
+    updateMark: (id, patch) => {
+      const updated = controller.updateMark(id, patch);
+      if (updated) requestRedraw();
+      return updated;
+    },
     clear: () => { const out = controller.clear(); requestRedraw(); return out; },
     setMode,
     get mode() { return mode; },

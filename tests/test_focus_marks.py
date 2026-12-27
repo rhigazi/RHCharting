@@ -240,22 +240,41 @@ const view = {
   project([t, p]) { return { x: (Number(t) - 1000) / 1000 * 400, y: 200 - Number(p) * 2 }; },
   unproject({ x, y }) { return [1000 + Number(x) / 400 * 1000, (200 - Number(y)) / 2]; },
 };
+const ev = (extra) => ({ button: 0, preventDefault(){}, stopPropagation(){}, stopImmediatePropagation(){}, ...extra });
 overlayDraw(ctx, view);
 buttonListeners.click();
 const activeAfterClick = plugin.mode;
-listeners.pointerdown({ button: 0, clientX: 100, clientY: 100, pointerId: 1, preventDefault(){}, stopPropagation(){}, stopImmediatePropagation(){} });
-listeners.pointerup({ clientX: 100, clientY: 100, pointerId: 1, preventDefault(){}, stopPropagation(){}, stopImmediatePropagation(){} });
+listeners.pointerdown(ev({ clientX: 100, clientY: 100, pointerId: 1 }));
+listeners.pointerup(ev({ clientX: 100, clientY: 100, pointerId: 1 }));
 const afterPin = plugin.getMarks();
-// Rechteck per Ziehen
-listeners.pointerdown({ button: 0, clientX: 40, clientY: 40, pointerId: 2, preventDefault(){}, stopPropagation(){}, stopImmediatePropagation(){} });
-listeners.pointermove({ clientX: 200, clientY: 160, pointerId: 2, preventDefault(){}, stopPropagation(){}, stopImmediatePropagation(){} });
-listeners.pointerup({ clientX: 200, clientY: 160, pointerId: 2, preventDefault(){}, stopPropagation(){}, stopImmediatePropagation(){} });
+const modeAfterPin = plugin.mode;
+// Nach dem Loslassen ist der normale Mausmodus aktiv: Klick setzt keinen neuen Punkt.
+listeners.pointerdown(ev({ clientX: 300, clientY: 30, pointerId: 9 }));
+listeners.pointerup(ev({ clientX: 300, clientY: 30, pointerId: 9 }));
+const marksAfterNormalClick = plugin.getMarks();
+// Erneut Markieren-Modus aktivieren und Rechteck ziehen
+buttonListeners.click();
+listeners.pointerdown(ev({ clientX: 40, clientY: 40, pointerId: 2 }));
+listeners.pointermove(ev({ clientX: 200, clientY: 160, pointerId: 2 }));
+listeners.pointerup(ev({ clientX: 200, clientY: 160, pointerId: 2 }));
 const afterRect = plugin.getMarks();
+const modeAfterRect = plugin.mode;
+// Anfasser (se) in normalem Mausmodus ziehen -> Rechteck vergrößern, kein neuer Punkt
+listeners.pointerdown(ev({ clientX: 200, clientY: 160, pointerId: 3 }));
+listeners.pointermove(ev({ clientX: 260, clientY: 180, pointerId: 3 }));
+listeners.pointerup(ev({ clientX: 260, clientY: 180, pointerId: 3 }));
+const afterResize = plugin.getMarks();
+// Rechteck im Mausmodus verschieben (Klick in die Fläche + Ziehen)
+listeners.pointerdown(ev({ clientX: 150, clientY: 110, pointerId: 4 }));
+listeners.pointermove(ev({ clientX: 170, clientY: 120, pointerId: 4 }));
+listeners.pointerup(ev({ clientX: 170, clientY: 120, pointerId: 4 }));
+const afterMove = plugin.getMarks();
 const removed = plugin.removeMark(afterRect[0].id);
 const noteOk = plugin.setNote(afterRect[1].id, 'Notiz');
 const finalMarks = plugin.getMarks();
 const drawn = overlayDraw(ctx, view);
-console.log(JSON.stringify({ activeAfterClick, afterPin, afterRect, removed, noteOk, finalMarks, drawn, changes }));
+console.log(JSON.stringify({ activeAfterClick, afterPin, modeAfterPin, marksAfterNormalClick, afterRect,
+  modeAfterRect, afterResize, afterMove, removed, noteOk, finalMarks, drawn, changes }));
 """
     proc = subprocess.run(
         ["node", "--input-type=module", "-e", code],
@@ -266,13 +285,24 @@ console.log(JSON.stringify({ activeAfterClick, afterPin, afterRect, removed, not
     assert out["activeAfterClick"] is True
     assert len(out["afterPin"]) == 1 and out["afterPin"][0]["kind"] == "pin"
     assert out["afterPin"][0]["time"] == 1250 and out["afterPin"][0]["price"] == 50
+    assert out["modeAfterPin"] is False
+    assert len(out["marksAfterNormalClick"]) == 1
     assert len(out["afterRect"]) == 2 and out["afterRect"][1]["kind"] == "rect"
+    assert out["modeAfterRect"] is False
     rect = out["afterRect"][1]
     assert rect["t1"] == 1100 and rect["t2"] == 1500 and rect["p1"] == 20 and rect["p2"] == 80
+    resized = out["afterResize"]
+    assert len(resized) == 2 and resized[1]["id"] == rect["id"]
+    assert resized[1]["t1"] == 1100 and resized[1]["t2"] == 1650
+    assert resized[1]["p1"] == 10 and resized[1]["p2"] == 80
+    moved = out["afterMove"]
+    assert len(moved) == 2 and moved[1]["id"] == rect["id"]
+    assert moved[1]["t1"] == resized[1]["t1"] + 50 and moved[1]["t2"] == resized[1]["t2"] + 50
+    assert moved[1]["p1"] == resized[1]["p1"] - 5 and moved[1]["p2"] == resized[1]["p2"] - 5
     assert out["removed"] is True and len(out["finalMarks"]) == 1
     assert out["finalMarks"][0]["note"] == "Notiz"
     assert out["drawn"] == []
-    assert out["changes"] == [1, 2, 1, 1]
+    assert out["changes"] == [1, 2, 2, 2, 1, 1]
 
 
 class RunningServer:
