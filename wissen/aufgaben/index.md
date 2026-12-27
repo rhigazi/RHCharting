@@ -11,7 +11,7 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 - [A16: Fehlalarm „Leerer oder ungültiger Shell-Befehl“ im Agentenmodus beheben](/aufgaben/a16-shell-permission-fehlalarm.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A17: Agenten-Chat: Timeout und Prozessabbruch sauber behandeln](/aufgaben/a17-agent-chat-timeout-prozessabbruch.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A18: Tests von Produktions-Auditlog und Chatdaten trennen](/aufgaben/a18-test-isolation-agent-log.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
-- [A19: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps, Daten per Tools abrufen](/aufgaben/a19-tool-first-kontext.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: nein
+- [A19: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps, Daten per Tools abrufen](/aufgaben/a19-tool-first-kontext.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: ja
 
 # Laufende Aufgaben
 

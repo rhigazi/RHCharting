@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps
+
+- **Aufgabe:** [A19: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps, Daten per Tools abrufen](/aufgaben/a19-tool-first-kontext.md)
+- **Kontext:** Der Fokus-Kontext übergab bisher bis zu 500 OHLCV-Bars, Indikatorreihen, Trade-Listen und Zeichnungen vollständig in den Agenten-Prompt. Die Projektleitung sieht darin keinen Sinn: Der Agent soll Anfang/Ende des Bereichs kennen und benötigte Informationen selbst per Tools aus dem System abrufen.
+- **Entscheidung:** A19 ist freigegeben (`freigabe: true`) und wird tool-first umgesetzt: Prompt nur mit kompakten Metadaten (`#N`-Grenzen, Preisbereich, Bar-Anzahl), alle Detaildaten lesend per `chartctl`/Tools on demand; Software-Code, Secrets und generische Shell bleiben gemäß A12 gesperrt.
+- **Begründung:** Ausdrücklicher Freigabe-Auftrag der Projektleitung im Chat („freigegeben“) nach fachlicher Festlegung der tool-first-Richtung.
+- **Auswirkung:** `wissen/aufgaben/a19-tool-first-kontext.md` auf `freigabe: true`, Aufgabenindex „Freigabe: ja“, Tagesplan-Schritt 19 startbar; löst die Daten-Dump-Anteile aus A11/A13 ab, A12-Rechtegrenzen bleiben bestehen.
+
 ## 2026-12-27: Stehender Push-Auftrag nach jeder abgeschlossenen Umsetzung
 
 - **Aufgabe:** keine Aufgabe (Projektleitung)
