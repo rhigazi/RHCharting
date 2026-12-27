@@ -4,7 +4,6 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 
 # Offene Aufgaben
 
-- [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A5: Agent-Aktionslog, Undo und Bestätigungen](/aufgaben/a5-agent-aktionslog.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A7: Strategie-Vergleich und Parameter-Sweep](/aufgaben/a7-strategie-vergleich-sweep.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A8: KI-Screener und Watchlist](/aufgaben/a8-ki-screener-watchlist.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
@@ -18,6 +17,7 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 
 - [A1: Live-Chart-Bridge und chartctl](/aufgaben/a1-live-chart-bridge.md) — `abgeschlossen`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A2: Plugin-Befehle (rh.*)](/aufgaben/a2-plugin-befehle.md) — `abgeschlossen`, Phase Abnahme, Priorität hoch, Freigabe: ja
+- [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md) — `abgeschlossen`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A4: Eingebetteter Dialog (OpenCode-SDK oder acpx)](/aufgaben/a4-eingebetteter-dialog.md) — `abgeschlossen`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A6: KI-Kontext und Chart-Analyse](/aufgaben/a6-ki-kontext-analyse.md) — `abgeschlossen`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A9: Agent-Dialog als eigenes Chat-Fenster (Pop-out)](/aufgaben/a9-chat-popout.md) — `abgeschlossen`, Phase Abnahme, Priorität mittel, Freigabe: ja

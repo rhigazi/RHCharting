@@ -2,7 +2,7 @@
 type: Task
 title: "A3: Pine-Strategie-Loop für den aktiven Datensatz"
 description: Pine schreiben, mit openpinescript für den aktiven Datensatz backtesten, Ergebnisse live in den Chart laden.
-task_status: zur Abnahme
+task_status: abgeschlossen
 phase: Abnahme
 priority: hoch
 assigned_to: ai

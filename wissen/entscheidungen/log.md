@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-27: Projektleitung nimmt A3 (Pine-Strategie-Loop) ab
+
+- **Aufgabe:** [A3: Pine-Strategie-Loop für den aktiven Datensatz](/aufgaben/a3-pine-strategie-loop.md)
+- **Kontext:** Nach Installation von `openpinescript 0.2.2` lief `pine run --name test_sma --file pine/sma_cross.pine` erfolgreich durch (Plots „SMA fast“/„SMA slow“, 56 Trades, `reloaded: true`); die Projektleitung hat den Lauf im Chat bestätigt.
+- **Entscheidung:** A3 ist abgenommen und auf `abgeschlossen` gesetzt.
+- **Begründung:** Ausdrückliche Bestätigung der Projektleitung im Chat („Ja – läuft, abnehmen“).
+- **Auswirkung:** `wissen/aufgaben/a3-pine-strategie-loop.md` und Aufgabenindex aktualisiert.
+
 ## 2026-12-27: Projektleitung nimmt A1, A2, A4, A6 und A9-A14 ab
 
 - **Aufgabe:** [A1: Live-Chart-Bridge und chartctl](/aufgaben/a1-live-chart-bridge.md)
