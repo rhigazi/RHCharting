@@ -36,6 +36,24 @@ export function renderChatItems(items) {
       return `<div class="chat-msg chat-tool" data-role="tool"><span class="chat-tag">Tool</span> `
         + `${escapeHtml(label)} <span class="chat-tool-status">${escapeHtml(status)}</span></div>`;
     }
+    if (role === 'attachment') {
+      const a = (item.attachment && typeof item.attachment === 'object') ? item.attachment : item;
+      const sent = a.sent !== false && a.status !== 'missing' && a.status !== 'unsupported';
+      const kindLabel = a.kind === 'focus' ? 'Fokus-Ausschnitt' : 'Vollchart';
+      const details = [];
+      if (a.width && a.height) details.push(`${a.width}×${a.height} px`);
+      if (a.capturedAt) details.push(String(a.capturedAt));
+      if (a.fallback) details.push('Fallback');
+      const summary = sent
+        ? `Bild gesendet: ${kindLabel}${details.length ? ' · ' + details.join(' · ') : ''}`
+        : `Kein Bild gesendet${a.reason ? ' · ' + a.reason : ''}`;
+      const thumb = (sent && typeof a.previewUrl === 'string' && a.previewUrl.startsWith('/'))
+        ? `<img class="chat-attachment-thumb" src="${escapeHtml(a.previewUrl)}" alt="Gesendetes Bild">`
+        : '';
+      return `<div class="chat-msg chat-attachment" data-role="attachment" data-sent="${sent ? 'true' : 'false'}"`
+        + ` data-kind="${escapeHtml(a.kind || 'none')}"><span class="chat-tag">Bild</span> `
+        + `${escapeHtml(summary)}${thumb}</div>`;
+    }
     if (role === 'permission') {
       return `<div class="chat-msg chat-permission" data-role="permission"><span class="chat-tag">Berechtigung</span> `
         + `${escapeHtml(item.text || item.message || 'Berechtigung erforderlich')}</div>`;
@@ -57,6 +75,7 @@ export function historyToItems(entries) {
     const role = entry.role;
     if (role === 'user' || role === 'assistant') out.push({ role, text: entry.text || '' });
     else if (role === 'tool') out.push({ role: 'tool', name: entry.name, status: entry.status });
+    else if (role === 'attachment') out.push({ role: 'attachment', attachment: entry.attachment || entry });
     else if (role === 'status') out.push({ role: 'status', text: entry.text || '' });
     else if (role === 'permission') out.push({ role: 'permission', text: entry.message || entry.text || '' });
     else if (role === 'error') out.push({ role: 'error', text: entry.message || entry.text || '' });
@@ -210,6 +229,11 @@ export function createChatPanel({ fetchImpl, EventSourceCtor, elements, datasetI
       case 'tool':
         currentAssistant = null;
         state.items.push({ role: 'tool', name: ev.name, status: ev.status });
+        render();
+        break;
+      case 'attachment':
+        currentAssistant = null;
+        state.items.push({ role: 'attachment', attachment: ev.attachment || ev });
         render();
         break;
       case 'permission': {

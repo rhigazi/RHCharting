@@ -5,6 +5,7 @@
 ## 2026-12-27
 
 - **Creation** A15 (Agenten-Chat leeren / alles löschen: Verlauf + gespeicherte History + OpenCode-Session + chatbezogene Bild-/Kontextartefakte entfernen, laufende Anfragen verwerfen, Bestätigungsdialog, Aktionslog optional, Chart-Zustand/Secrets unberührt; `freigabe: false`).
+- **Update** A14 (Screenshot-Anhang & Live-Fokusbild) umgesetzt: `--file`-Bildanhang im OpenCode-Adapter, Attachment-Event/Vorschau in Chat/Pop-out, Vollbild-Fallback bei Crop-Fehler, Prompt-Hinweis ohne Bild; Tests grün; Aufgabe `zur Abnahme`.
 - **Update** A13 (Fokus-Referenzen & Kontextqualität) umgesetzt: `#N` nur für Fokus-Markierungen, Zeichnungen als `Z1…` mit lesbaren Typen, Schutz-Hinweis bei fehlender Markierung, `focusBars`-Default 500, UTC-ISO-Zeiten in JSON/Markdown; Tests grün; Aufgabe `zur Abnahme`.
 - **Update** Projektleitung hat A12–A14 freigegeben (`freigabe: true`, Entscheidungslog); Umsetzung durch Worker-Session.
 - **Creation** A13 (Fokus-Referenzen & Kontextqualität: #N eindeutig, fehlende Markierung melden/klären, ISO-Zeiten, `focusBars` ≥ 500) und A14 (Screenshot-Anhang & Live-Fokusbild: Bild als Anhang an den Agenten, Fallback, UI-Transparenz) aus der Praxis-Diskussion angelegt (`freigabe: false`).

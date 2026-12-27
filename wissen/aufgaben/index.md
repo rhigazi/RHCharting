@@ -17,7 +17,7 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 - [A11: Fokus-Kontext und Ausschnitt-Screenshot](/aufgaben/a11-fokus-kontext-screenshot.md) — `zur Abnahme`, Phase Abnahme, Priorität mittel, Freigabe: ja
 - [A12: Agentenmodus-Rechtegrenzen (kein Software-Code, Chart/Pine erlaubt)](/aufgaben/a12-agentenmodus-rechte.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: ja
 - [A13: Fokus-Referenzen & Kontextqualität (#N eindeutig, lesbare Zeiten, volle Fokus-Bars)](/aufgaben/a13-fokus-referenzen-kontext.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
-- [A14: Screenshot-Anhang & Live-Fokusbild im Agenten-Dialog](/aufgaben/a14-screenshot-agent-anhang.md) — `offen`, Phase 1 Konzept, Priorität hoch, Freigabe: ja
+- [A14: Screenshot-Anhang & Live-Fokusbild im Agenten-Dialog](/aufgaben/a14-screenshot-agent-anhang.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 - [A15: Agenten-Chat leeren / alles löschen (Verlauf, Session, Artefakte)](/aufgaben/a15-chat-leeren.md) — `offen`, Phase 1 Konzept, Priorität mittel, Freigabe: nein
 
 # Laufende Aufgaben

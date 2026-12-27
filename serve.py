@@ -489,15 +489,34 @@ def _chat_context_provider(dataset=None, focus=False):
     )
     focus_info = ctx.get("focus") if isinstance(ctx.get("focus"), dict) else {}
     focus_shot = focus_info.get("screenshot") if isinstance(focus_info.get("screenshot"), dict) else {}
+    notes = list(ctx.get("notes") or [])
+    shot_info = ctx.get("screenshotInfo") if isinstance(ctx.get("screenshotInfo"), dict) else None
     out_screenshot = focus_shot.get("path") if focus_info.get("active") and focus_shot.get("ok") else screenshot_path
+    if focus_info.get("active") and not (focus_shot.get("ok")):
+        fallback = agent_context.screenshot_info(screenshot_path, kind="full", fallback=True) if screenshot_path else None
+        if fallback is not None:
+            out_screenshot = fallback["path"]
+            shot_info = fallback
+            msg = "Fokus-Zuschnitt fehlgeschlagen – Voll-Screenshot wird als Fallback angehängt"
+            if msg not in notes:
+                notes.append(msg)
+        else:
+            out_screenshot = None
+            shot_info = None
+            msg = "Kein Screenshot verfügbar – keine Bildanalyse möglich"
+            if msg not in notes:
+                notes.append(msg)
+    elif shot_info is None and screenshot_path:
+        shot_info = agent_context.screenshot_info(screenshot_path, kind="full")
     return {
         "datasetId": ds,
         "markdown": agent_context.render_markdown(ctx),
         "screenshotPath": out_screenshot,
+        "screenshotInfo": shot_info,
         "focusMarks": ctx.get("focusMarks") or [],
         "focusNumbers": [m.get("number") for m in (ctx.get("focusMarks") or []) if isinstance(m, dict)],
         "focus": focus_info,
-        "notes": ctx.get("notes") or [],
+        "notes": notes,
     }
 
 
@@ -801,6 +820,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except ValueError:
                 limit = 100
             return self._json(200, {"ok": True, "entries": CHAT.history(limit)})
+        if path == "/api/chat/attachment":
+            if not self._require_agent_auth():
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            job_id = (qs.get("job") or [""])[0].strip()[:80]
+            attachment = CHAT.attachment_for_job(job_id) if job_id else None
+            if not attachment:
+                return self._json(404, agent_bridge.error_payload(
+                    "ATTACHMENT_NOT_FOUND", "Kein Bildanhang für diesen Chat-Job", "$.job"
+                ))
+            try:
+                with open(attachment["path"], "rb") as f:
+                    body = f.read()
+            except OSError:
+                return self._json(404, agent_bridge.error_payload(
+                    "ATTACHMENT_NOT_FOUND", "Bildanhang nicht lesbar", "$.job"
+                ))
+            self.send_response(200)
+            self.send_header("Content-Type", attachment.get("mimeType") or "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/api/chat/events":
             if not self._require_agent_auth():
                 return

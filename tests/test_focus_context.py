@@ -597,3 +597,79 @@ def test_a13_chat_integration_missing_mark_hint_without_marks(tmp_path):
     prompt = adapter.requests[0]["prompt"]
     assert "Keine Fokus-Markierung #1 – nicht auf Zeichnung ausweichen" in prompt
     assert "Fokus-Markierungen sind Z1" not in prompt
+
+
+def test_a14_crop_failure_falls_back_to_full_screenshot(tmp_path, monkeypatch):
+    base, times, _ = make_fixture(tmp_path)
+    screenshot = make_png(tmp_path)
+    monkeypatch.setattr(
+        agent_context, "crop_focus_screenshot",
+        lambda *a, **k: {"ok": False, "error": "Zuschnitt fehlgeschlagen"},
+    )
+    ctx = agent_context.build_context(
+        base, DATASET_ID, chart_state={"range": {"from": times[0], "to": times[-1]}},
+        focus=True, screenshot_path=str(screenshot),
+    )
+    assert ctx["focus"]["screenshot"]["ok"] is False
+    assert ctx["focus"]["screenshotFallback"] is True
+    info = ctx["screenshotInfo"]
+    assert info["kind"] == "full" and info["fallback"] is True
+    assert info["path"] == str(screenshot.resolve())
+    assert info["width"] == 200 and info["height"] == 100
+    assert any("Voll-Screenshot wird als Fallback angehängt" in n for n in ctx["notes"])
+    md = agent_context.render_markdown(ctx)
+    assert "Voll-Screenshot als Fallback" in md
+
+    attachment = agent_chat.prepare_attachment(ctx, None, agent_chat.MockChatAdapter())
+    assert attachment["sent"] is True
+    assert attachment["kind"] == "full" and attachment["fallback"] is True
+    prompt = agent_chat.build_prompt("Was siehst du in #1?", {**ctx, "attachment": attachment})
+    assert "Bildanhang: Vollchart" in prompt
+    assert "Voll-Screenshot wird als Fallback angehängt" in prompt
+
+
+def test_a14_polling_live_state_and_screenshot_feed_focus_crop(tmp_path, monkeypatch):
+    import base64
+    base, times, _ = make_fixture(tmp_path)
+    shot = make_png(tmp_path)
+    data_url = "data:image/png;base64," + base64.b64encode(shot.read_bytes()).decode("ascii")
+    old_storage = serve.STORAGE
+    monkeypatch.setattr(serve, "BASE", str(base))
+    monkeypatch.setattr(serve, "STORAGE", storage.StorageManager(base))
+    bridge = agent_bridge.AgentBridge(
+        str(base), screenshot_dir=str(base / "shots"), log_path=str(base / "log.jsonl"),
+    )
+    monkeypatch.setattr(serve, "AGENT", bridge)
+    client = bridge.register_client(dataset=DATASET_ID)
+    stop = threading.Event()
+
+    def browser_poll_loop():
+        while not stop.is_set():
+            for ev in bridge.next_events(client, timeout=0.1):
+                if ev.get("type") != "command":
+                    continue
+                cmd = ev.get("command", {}).get("cmd")
+                if cmd == "getState":
+                    result = {"ok": True, "data": {
+                        "range": {"from": times[0], "to": times[-1], "bars": 8, "count": 8},
+                        "symbol": "TEST", "interval": "5m",
+                    }}
+                elif cmd == "screenshot":
+                    result = {"ok": True, "data": data_url}
+                else:
+                    result = {"ok": False, "error": {"code": "UNKNOWN_COMMAND", "message": cmd}}
+                bridge.deliver_result(ev.get("id"), result)
+
+    thread = threading.Thread(target=browser_poll_loop, daemon=True)
+    thread.start()
+    try:
+        out = serve._chat_context_provider(DATASET_ID, focus=True)
+    finally:
+        stop.set()
+        thread.join(timeout=2)
+        serve.STORAGE = old_storage
+    assert out["focus"]["active"] is True
+    assert out["screenshotPath"] and pathlib.Path(out["screenshotPath"]).is_file()
+    info = out["screenshotInfo"]
+    assert info["kind"] == "focus" and info["width"] > 0 and info["height"] > 0
+    assert "Fokus-Screenshot" in out["markdown"]

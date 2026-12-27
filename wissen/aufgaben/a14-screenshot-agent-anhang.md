@@ -2,8 +2,8 @@
 type: Task
 title: "A14: Screenshot-Anhang & Live-Fokusbild im Agenten-Dialog"
 description: Der Agent muss das Chart-/Fokusbild tatsächlich als Bild erhalten (nicht nur als Pfadtext), Live-State und Screenshot müssen zuverlässig ankommen, und die UI zeigt, welches Bild mitgesendet wurde.
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-4-ki-kontext-analyse.md
@@ -69,4 +69,23 @@ sein, was gesendet wurde.
 
 # Ergebnisse
 
-*Noch keine.*
+- Umgesetzt in `agent_chat.py`, `agent_context.py`, `serve.py`, `site/agent-chat.mjs`,
+  `site/index.html`, `site/chat.html`:
+  - `OpenCodeCliAdapter` hängt Screenshot-/Fokusbilder per `--file <pfad>` an; fehlende oder
+    unlesbare Bildpfade werden als `ATTACHMENT_MISSING` gemeldet. Modell-/Adapterprüfung
+    (`image_support`, u. a. Text-only-Modelle, `RH_CHAT_IMAGES=0`) verhindert Anhänge ohne
+    Bildunterstützung und nennt den Grund im Prompt.
+  - `ChatService` ermittelt Bildanhang (`attachments` im Request für alle Adapter), sendet ein
+    `attachment`-Event mit Art (Fokus/Vollchart), Abmessungen, Zeitpunkt und Vorschau-URL;
+    `attachment_for_job` + `/api/chat/attachment` liefern das Bild authentifiziert an die UI.
+  - Fallback: Bei Crop-Fehler wird der Voll-Screenshot als Fallback angehängt und im Kontext/
+    Prompt vermerkt; ohne Screenshot enthält der Prompt den klaren Hinweis „Keine Bildanalyse
+    behaupten“.
+  - Chat-/Pop-out-UI zeigt Bildstatus, Abmessungen, Zeitpunkt und optionale Vorschau
+    (`renderChatItems` + CSS in `chat.html`/`index.html`, gemeinsames Panel).
+- Tests: `tests/test_agent_chat.py` (+4 A14-Tests: CLI `--file`/Fehler/Text-only, Mock-Attachment
+  + Event + UI-Harness, Prompt-Hinweise), `tests/test_focus_context.py` (+2: Crop-Fallback,
+  Polling-Live-State/Screenshot → Fokus-Crop). `python3 -m pytest tests/test_agent_chat.py
+  tests/test_focus_context.py -q` → 22 passed.
+- Live-/Smoke-Check: noch offen (kein Chart-Tab aktiv); Polling-Pfad per Integrationstest
+  abgedeckt.

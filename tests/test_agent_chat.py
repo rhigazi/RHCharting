@@ -441,3 +441,139 @@ console.log(JSON.stringify({ historyHtml, sent, busyWhileWaiting, progressImmedi
     html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
     assert 'id="chat-dialog"' in html and 'id="chat-log"' in html and "createChatPanel" in html
     assert 'id="chat-perm-read"' in html and 'id="chat-perm-write"' in html and 'id="chat-perm-execute"' in html
+
+
+def _make_attachment_png(tmp_path, name="shot.png"):
+    from PIL import Image
+    path = tmp_path / name
+    Image.new("RGB", (120, 80), (10, 40, 90)).save(path, format="PNG")
+    return path
+
+
+def test_a14_opencode_adapter_attaches_image_files_and_reports_problems(tmp_path):
+    script = tmp_path / "fake_opencode.py"
+    script.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, sys\n"
+        "open(sys.argv[0] + '.args.json', 'w').write(json.dumps(sys.argv[1:]))\n"
+        "print(json.dumps({'type':'step_start','sessionID':'ses_a140000001','part':{}}))\n"
+        "print(json.dumps({'type':'text','sessionID':'ses_a140000001','part':{'type':'text','text':'Bild gesehen'}}))\n",
+        encoding="utf-8",
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    png = _make_attachment_png(tmp_path)
+    adapter = agent_chat.OpenCodeCliAdapter(tmp_path, executable=str(script), timeout=10)
+    events = list(adapter.stream({
+        "sessionId": "ses_a140000001", "prompt": "Was siehst du?",
+        "permissions": {"read": True, "write": False, "execute": False},
+        "attachments": [{"path": str(png), "kind": "focus"}],
+    }))
+    assert [e["type"] for e in events] == ["session", "text"]
+    args = json.loads((tmp_path / "fake_opencode.py.args.json").read_text())
+    assert "--file" in args
+    file_index = args.index("--file")
+    assert args[file_index + 1] == str(png.resolve())
+
+    # Fehlender Bildpfad wird klar gemeldet (und nicht still verschluckt)
+    missing_events = list(adapter.stream({
+        "sessionId": "ses_a140000001", "prompt": "Bild?", "permissions": {},
+        "attachments": [str(tmp_path / "missing.png")],
+    }))
+    err = next(e for e in missing_events if e["type"] == "error")
+    assert err["code"] == "ATTACHMENT_MISSING" and "missing.png" in err["message"]
+    args2 = json.loads((tmp_path / "fake_opencode.py.args.json").read_text())
+    assert "--file" not in args2
+
+    # Text-only-Modell wird geprüft und Anhang abgelehnt
+    text_only = agent_chat.OpenCodeCliAdapter(
+        tmp_path, executable=str(script), timeout=10, model="deepseek-chat",
+    )
+    unsupported = list(text_only.stream({
+        "sessionId": "ses_a140000001", "prompt": "Bild?", "permissions": {},
+        "attachments": [{"path": str(png)}],
+    }))
+    assert any(e["type"] == "error" and e["code"] == "IMAGE_UNSUPPORTED" for e in unsupported)
+    args3 = json.loads((tmp_path / "fake_opencode.py.args.json").read_text())
+    assert "--file" not in args3
+
+
+def test_a14_mock_adapter_receives_attachment_reference_and_event(tmp_path):
+    png = _make_attachment_png(tmp_path)
+    context = {
+        "datasetId": "alpaca-stock_test_5m",
+        "markdown": "# Kontext",
+        "screenshotPath": str(png),
+        "screenshotInfo": {"kind": "focus", "path": str(png), "width": 120, "height": 80,
+                           "bytes": png.stat().st_size, "capturedAt": "2026-12-27T00:00:00.000Z"},
+        "focus": {"requested": True, "active": True, "numbers": [1]},
+        "notes": [],
+    }
+    adapter = agent_chat.MockChatAdapter()
+    service = agent_chat.ChatService(
+        tmp_path / "chat", adapter=adapter, context_provider=lambda ds: context,
+    )
+    started = service.start_message("Was siehst du in #1?", dataset=context["datasetId"], focus=True)
+    events = wait_job(service, started["jobId"])
+    req = adapter.requests[0]
+    assert req["attachments"] and req["attachments"][0]["path"] == str(png.resolve())
+    assert req["attachments"][0]["kind"] == "focus"
+    assert req["attachments"][0]["width"] == 120 and req["attachments"][0]["height"] == 80
+    assert "Bildanhang: Fokus-Ausschnitt (120x80 px" in req["prompt"]
+    attach_events = [e for e in events if e["type"] == "attachment"]
+    assert attach_events and attach_events[0]["attachment"]["sent"] is True
+    assert attach_events[0]["attachment"]["previewUrl"].startswith("/api/chat/attachment?job=")
+    found = service.attachment_for_job(started["jobId"])
+    assert found and found["path"] == str(png.resolve()) and found["kind"] == "focus"
+
+    # Adapter ohne Bildunterstützung: kein Anhang + klarer Prompt-Hinweis
+    no_img = agent_chat.MockChatAdapter()
+    no_img.supports_images = False
+    service2 = agent_chat.ChatService(
+        tmp_path / "chat2", adapter=no_img, context_provider=lambda ds: context,
+    )
+    started2 = service2.start_message("Was siehst du?", dataset=context["datasetId"], focus=True)
+    events2 = wait_job(service2, started2["jobId"])
+    assert no_img.requests[0]["attachments"] == []
+    assert "ohne Bildunterstützung" in no_img.requests[0]["prompt"]
+    assert "Keine Bildanalyse behaupten" in no_img.requests[0]["prompt"]
+    assert not any(e["type"] == "attachment" for e in events2)
+
+    # Fehlender Screenshot: klarer Hinweis im Prompt statt Bildanalyse-Behauptung
+    ctx_missing = {"datasetId": "ds", "markdown": "# Kontext", "notes": [],
+                   "screenshotPath": str(tmp_path / "nope.png")}
+    att = agent_chat.prepare_attachment(ctx_missing, None, agent_chat.MockChatAdapter())
+    assert att["sent"] is False and att["status"] == "missing"
+    prompt = agent_chat.build_prompt("Was siehst du?", {**ctx_missing, "attachment": att})
+    assert "Kein Bildanhang verfügbar" in prompt
+    assert "Keine Bildanalyse behaupten" in prompt
+
+
+def test_a14_frontend_renders_attachment_status_and_preview():
+    code = r"""
+import { renderChatItems } from './site/agent-chat.mjs';
+const html = renderChatItems([
+  { role: 'attachment', attachment: {
+    sent: true, kind: 'focus', width: 320, height: 180,
+    capturedAt: '2026-12-27T01:02:03.000Z', previewUrl: '/api/chat/attachment?job=chat-a14',
+  } },
+  { role: 'attachment', attachment: {
+    sent: false, kind: null, reason: 'Kein Screenshot verfügbar',
+  } },
+]);
+console.log(JSON.stringify({ html }));
+"""
+    proc = subprocess.run(
+        ["node", "--input-type=module", "-e", code],
+        cwd=ROOT, capture_output=True, text=True, timeout=20,
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    html = json.loads(proc.stdout.strip().splitlines()[-1])["html"]
+    assert 'data-role="attachment"' in html
+    assert 'data-sent="true"' in html and 'data-kind="focus"' in html
+    assert "Bild gesendet: Fokus-Ausschnitt · 320×180 px" in html
+    assert "2026-12-27T01:02:03.000Z" in html
+    assert 'src="/api/chat/attachment?job=chat-a14"' in html
+    assert 'data-sent="false"' in html and "Kein Bild gesendet" in html
+    chat_html = (ROOT / "site" / "chat.html").read_text(encoding="utf-8")
+    index_html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+    assert ".chat-attachment-thumb" in chat_html and ".chat-attachment-thumb" in index_html

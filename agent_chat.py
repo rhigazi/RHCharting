@@ -26,6 +26,11 @@ MAX_MESSAGE_CHARS = 8000
 MAX_PROMPT_CHARS = 48000
 MAX_HISTORY = 300
 DEFAULT_PERMISSIONS = {"read": True, "write": False, "execute": False}
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+TEXT_ONLY_MODEL_PATTERNS = (
+    "deepseek-chat", "deepseek-reasoner", "deepseek-r1", "gpt-3.5", "o1-mini",
+)
+ATTACHMENT_LABELS = {"focus": "Fokus-Ausschnitt", "full": "Vollchart"}
 
 
 class ChatError(Exception):
@@ -61,6 +66,121 @@ def normalize_permissions(raw):
                 raise ChatError("VALIDATION", f"permissions.{key} muss true/false sein", 400)
             out[key] = raw[key]
     return out
+
+
+def _iso_from_mtime(path):
+    try:
+        dt = datetime.fromtimestamp(os.path.getmtime(path), tz=timezone.utc)
+        return dt.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    except OSError:
+        return _now_iso()
+
+
+def _image_file_meta(path):
+    """Prüft, ob eine Bilddatei existiert/lesbar ist, und liefert UI-/Prompt-Metadaten."""
+    if not isinstance(path, str) or not path.strip():
+        return None
+    abs_path = os.path.abspath(path.strip())
+    if not os.path.isfile(abs_path):
+        return None
+    ext = os.path.splitext(abs_path)[1].lower()
+    mime = {
+        ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+    }.get(ext)
+    if mime is None:
+        return None
+    width = height = None
+    try:
+        from PIL import Image
+        with Image.open(abs_path) as img:
+            width, height = img.size
+    except Exception:
+        return None
+    if not width or not height:
+        return None
+    try:
+        size_bytes = os.path.getsize(abs_path)
+    except OSError:
+        return None
+    return {
+        "path": abs_path,
+        "mimeType": mime,
+        "width": int(width),
+        "height": int(height),
+        "bytes": size_bytes,
+        "capturedAt": _iso_from_mtime(abs_path),
+    }
+
+
+def adapter_image_support(adapter):
+    """Prüft, ob Adapter/Modell Bildanhänge unterstützt -> (bool, reason)."""
+    fn = getattr(adapter, "image_support", None)
+    if callable(fn):
+        try:
+            res = fn()
+        except Exception as exc:
+            return False, f"Bildunterstützung nicht prüfbar: {exc}"
+        if isinstance(res, tuple):
+            ok = bool(res[0]) if res else False
+            return ok, (res[1] if len(res) > 1 else None)
+        return bool(res), None if res else "Adapter unterstützt keine Bildanhänge"
+    value = getattr(adapter, "supports_images", None)
+    if isinstance(value, bool):
+        return value, None if value else "Adapter unterstützt keine Bildanhänge"
+    return True, None
+
+
+def prepare_attachment(context, screenshot_path, adapter):
+    """Ermittelt den Bildanhang (Fokus/Vollchart), prüft Pfad und Modellfähigkeit."""
+    ctx = context if isinstance(context, dict) else {}
+    info = ctx.get("screenshotInfo") if isinstance(ctx.get("screenshotInfo"), dict) else {}
+    focus = ctx.get("focus") if isinstance(ctx.get("focus"), dict) else {}
+    path = screenshot_path or ctx.get("screenshotPath") or info.get("path")
+    kind = info.get("kind") or ("focus" if focus.get("active") else "full")
+    fallback = bool(info.get("fallback"))
+    result = {
+        "sent": False,
+        "status": "missing",
+        "kind": None,
+        "fallback": fallback,
+        "path": None,
+        "requestedPath": os.path.abspath(str(path)) if isinstance(path, str) and path.strip() else None,
+        "mimeType": None,
+        "width": None,
+        "height": None,
+        "bytes": None,
+        "capturedAt": None,
+        "reason": None,
+    }
+    if not isinstance(path, str) or not path.strip():
+        result["reason"] = "Kein Screenshot verfügbar"
+        return result
+    meta = _image_file_meta(path)
+    if meta is None:
+        result["reason"] = f"Bildpfad fehlt oder ist kein lesbares Bild: {path}"
+        return result
+    result.update({
+        "path": meta["path"], "mimeType": meta["mimeType"], "width": meta["width"],
+        "height": meta["height"], "bytes": meta["bytes"], "capturedAt": meta["capturedAt"],
+    })
+    supported, reason = adapter_image_support(adapter)
+    if not supported:
+        result["status"] = "unsupported"
+        result["reason"] = reason or "Modell/Adapter ohne Bildunterstützung"
+        return result
+    result["sent"] = True
+    result["status"] = "ok"
+    result["kind"] = kind if kind in ATTACHMENT_LABELS else "full"
+    result["attachment"] = {
+        "path": meta["path"],
+        "kind": result["kind"],
+        "mimeType": meta["mimeType"],
+        "width": meta["width"],
+        "height": meta["height"],
+        "bytes": meta["bytes"],
+        "capturedAt": meta["capturedAt"],
+    }
+    return result
 
 
 def _brief(value, limit=240):
@@ -193,6 +313,30 @@ def build_prompt(message, context=None, permissions=None, screenshot_path=None):
     shot = screenshot_path or context.get("screenshotPath")
     if isinstance(shot, str) and shot.strip():
         lines.extend(["", f"Screenshot des aktiven Charts: {shot.strip()}"])
+    attachment = context.get("attachment") if isinstance(context.get("attachment"), dict) else None
+    if attachment:
+        if attachment.get("sent"):
+            label = ATTACHMENT_LABELS.get(attachment.get("kind"), "Bild")
+            lines.append(
+                f"Bildanhang: {label} ({attachment.get('width')}x{attachment.get('height')} px, "
+                f"{attachment.get('capturedAt')}) wird als Bilddatei mitgesendet: {attachment.get('path')}"
+            )
+            if attachment.get("fallback"):
+                lines.append(
+                    "Fokus-Zuschnitt fehlgeschlagen – Voll-Screenshot wird als Fallback angehängt."
+                )
+        elif attachment.get("status") == "unsupported":
+            lines.append(
+                "Hinweis: Kein Bildanhang – Modell/Adapter ohne Bildunterstützung "
+                f"({attachment.get('reason') or 'unbekannt'}). Keine Bildanalyse behaupten; "
+                "nur mit dem Chart-Kontext arbeiten."
+            )
+        else:
+            lines.append(
+                "Hinweis: Kein Bildanhang verfügbar "
+                f"({attachment.get('reason') or 'kein Screenshot'}). Keine Bildanalyse behaupten; "
+                "nur mit dem Chart-Kontext arbeiten."
+            )
     notes = context.get("notes")
     if isinstance(notes, list) and notes:
         lines.extend(["", "Kontext-Hinweise: " + "; ".join(str(n) for n in notes[:10])])
@@ -207,16 +351,53 @@ class OpenCodeCliAdapter:
 
     name = "opencode-cli"
 
-    def __init__(self, base_dir=".", executable=None, timeout=120.0, model=None, agent=None):
+    def __init__(self, base_dir=".", executable=None, timeout=120.0, model=None, agent=None,
+                 supports_images=None):
         self.base_dir = base_dir
         self.executable = executable or os.environ.get("RH_CHAT_OPENCODE_BIN", "opencode")
         self.timeout = float(timeout)
         self.model = model or os.environ.get("RH_CHAT_MODEL") or None
         self.agent = agent or os.environ.get("RH_CHAT_AGENT") or None
+        self._supports_images = supports_images
+        if self._supports_images is None and os.environ.get("RH_CHAT_IMAGES") in ("0", "false", "no"):
+            self._supports_images = False
+
+    def image_support(self):
+        if self._supports_images is not None:
+            ok = bool(self._supports_images)
+            return ok, None if ok else "Bildunterstützung per Konfiguration deaktiviert"
+        model = (self.model or "").lower()
+        for pattern in TEXT_ONLY_MODEL_PATTERNS:
+            if pattern in model:
+                return False, f"Modell {self.model} unterstützt keine Bildanhänge"
+        return True, None
 
     def stream(self, request):
         session_id = request.get("sessionId")
         permissions = normalize_permissions(request.get("permissions"))
+        raw_attachments = request.get("attachments") if isinstance(request.get("attachments"), list) else []
+        attachments = []
+        for item in raw_attachments:
+            path = item.get("path") if isinstance(item, dict) else item
+            if not isinstance(path, str) or not path.strip():
+                yield {"type": "error", "code": "ATTACHMENT_MISSING", "message": "Bildanhang ohne gültigen Pfad"}
+                continue
+            abs_path = os.path.abspath(path.strip())
+            if not os.path.isfile(abs_path):
+                yield {"type": "error", "code": "ATTACHMENT_MISSING", "message": f"Bildanhang fehlt: {abs_path}"}
+                continue
+            if os.path.splitext(abs_path)[1].lower() not in IMAGE_EXTENSIONS:
+                yield {"type": "error", "code": "ATTACHMENT_MISSING", "message": f"Kein Bildformat: {abs_path}"}
+                continue
+            attachments.append(abs_path)
+        if attachments:
+            supported, reason = self.image_support()
+            if not supported:
+                yield {
+                    "type": "error", "code": "IMAGE_UNSUPPORTED",
+                    "message": f"Bildanhang nicht möglich: {reason or 'Modell ohne Bildunterstützung'}",
+                }
+                attachments = []
         cmd = [self.executable, "run", "--format", "json"]
         if session_id:
             cmd.extend(["--session", session_id])
@@ -226,6 +407,8 @@ class OpenCodeCliAdapter:
             cmd.extend(["--model", self.model])
         if self.agent:
             cmd.extend(["--agent", self.agent])
+        for path in attachments:
+            cmd.extend(["--file", path])
         cmd.append(request.get("prompt") or "")
         try:
             proc = subprocess.Popen(
@@ -310,6 +493,7 @@ class MockChatAdapter:
     """Einfacher Mock-Adapter für Tests/Demos (kein externer Prozess)."""
 
     name = "mock"
+    supports_images = True
 
     def __init__(self, responder=None):
         self.responder = responder
@@ -448,6 +632,7 @@ class ChatService:
             job = {
                 "id": job_id, "events": [], "done": False, "status": "running",
                 "sessionId": self._session_id, "createdAt": _now_iso(),
+                "attachment": None,
             }
             self._jobs[job_id] = job
             # alte Jobs begrenzen (nur Speicher)
@@ -491,10 +676,13 @@ class ChatService:
                         ctx = self.context_provider(dataset)
                 except Exception as exc:
                     ctx = {"notes": [f"Kontext nicht verfügbar: {exc}"]}
-            ctx = ctx if isinstance(ctx, dict) else {}
+            ctx = dict(ctx) if isinstance(ctx, dict) else {}
             if dataset and not ctx.get("datasetId"):
                 ctx["datasetId"] = dataset
+            attachment = prepare_attachment(ctx, screenshot_path, adapter)
+            ctx["attachment"] = attachment
             prompt = build_prompt(message, ctx, permissions, screenshot_path or ctx.get("screenshotPath"))
+            attachments = [attachment["attachment"]] if attachment.get("sent") else []
             request = {
                 "sessionId": self._session_id,
                 "prompt": prompt,
@@ -502,9 +690,22 @@ class ChatService:
                 "context": ctx,
                 "permissions": permissions,
                 "focus": bool(focus),
+                "attachments": attachments,
+                "attachment": attachment,
             }
+            public_attachment = {k: v for k, v in attachment.items()
+                                 if k not in ("attachment", "requestedPath")}
+            if attachment.get("sent"):
+                public_attachment["previewUrl"] = "/api/chat/attachment?job=" + job_id
+            with self._lock:
+                job_ref = self._jobs.get(job_id)
+                if job_ref is not None:
+                    job_ref["attachment"] = attachment if attachment.get("sent") else None
             self._emit(job_id, {"type": "status", "sessionId": self._session_id,
                                 "text": "Agent arbeitet … (erste Antwort kann einige Sekunden dauern)"})
+            if attachment.get("sent"):
+                self._emit(job_id, {"type": "attachment", "sessionId": self._session_id,
+                                    "attachment": public_attachment})
             emitted_session = self._session_id
             try:
                 for raw in adapter.stream(request):
@@ -583,6 +784,23 @@ class ChatService:
                 return None
             return {"id": job["id"], "done": job["done"], "status": job["status"],
                     "sessionId": job["sessionId"], "events": list(job["events"])}
+
+    def attachment_for_job(self, job_id):
+        if not isinstance(job_id, str) or not job_id:
+            return None
+        with self._lock:
+            job = self._jobs.get(job_id)
+            attachment = job.get("attachment") if isinstance(job, dict) else None
+        if not isinstance(attachment, dict):
+            return None
+        path = attachment.get("path")
+        if not isinstance(path, str) or not os.path.isfile(path):
+            return None
+        return {
+            "path": path,
+            "mimeType": attachment.get("mimeType") or "image/png",
+            "kind": attachment.get("kind"),
+        }
 
     def wait_events(self, job_id, after=0, timeout=10.0):
         with self._cond:

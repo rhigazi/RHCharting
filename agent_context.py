@@ -608,6 +608,32 @@ def _image_size(path):
         return None, "Screenshot nicht lesbar oder ungültig"
 
 
+def screenshot_info(path, kind="full", fallback=False):
+    """Metadaten eines Screenshots (Abmessungen, Bytes, Zeitpunkt) für UI/Prompt."""
+    if not isinstance(path, str) or not path.strip():
+        return None
+    abs_path = os.path.abspath(path.strip())
+    size, err = _image_size(abs_path)
+    if size is None:
+        return None
+    try:
+        bytes_size = os.path.getsize(abs_path)
+        mtime = os.path.getmtime(abs_path)
+        captured = datetime.fromtimestamp(mtime, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    except OSError:
+        return None
+    return {
+        "path": abs_path,
+        "kind": kind,
+        "fallback": bool(fallback),
+        "mimeType": "image/png",
+        "width": size[0],
+        "height": size[1],
+        "bytes": bytes_size,
+        "capturedAt": captured,
+    }
+
+
 def crop_screenshot_regions(source_path, boxes, out_path=None, *,
                             max_bytes=MAX_FOCUS_SCREENSHOT_BYTES):
     """Schneidet die Union der Pixel-Boxen aus einem Screenshot aus."""
@@ -876,10 +902,20 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
                 focus_info["screenshot"] = shot
                 if shot.get("ok"):
                     context["screenshotPath"] = shot["path"]
+                    context["screenshotInfo"] = screenshot_info(shot["path"], kind="focus")
                 else:
+                    focus_info["screenshotFallback"] = True
                     notes.append(f"Fokus-Screenshot nicht verfügbar: {shot.get('error') or 'unbekannter Fehler'}")
+                    full = screenshot_info(screenshot_path, kind="full", fallback=True)
+                    if full is not None:
+                        context["screenshotPath"] = full["path"]
+                        context["screenshotInfo"] = full
+                        notes.append("Voll-Screenshot wird als Fallback angehängt")
+                    else:
+                        notes.append("Auch kein Voll-Screenshot verfügbar – keine Bildanalyse möglich")
             else:
                 notes.append("Fokus-Screenshot nicht verfügbar (kein Screenshot)")
+                notes.append("Kein Screenshot verfügbar – keine Bildanalyse möglich")
             context["focus"] = focus_info
     return context
 
@@ -939,6 +975,13 @@ def render_markdown(context):
                 )
             elif isinstance(shot, dict):
                 lines.append(f"- Fokus-Screenshot: nicht verfügbar ({shot.get('error') or 'Fehler'})")
+                info = context.get("screenshotInfo")
+                if isinstance(info, dict) and info.get("fallback"):
+                    lines.append(
+                        f"- Bildanhang: Voll-Screenshot als Fallback ({info.get('width')}x{info.get('height')} px)"
+                    )
+                else:
+                    lines.append("- Bildanhang: kein Screenshot verfügbar")
         else:
             lines.append("- Fokusmodus: angefordert, aber keine Markierungen – Vollkontext verwendet")
     lines.append("")
