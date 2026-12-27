@@ -2,7 +2,7 @@
 type: Task
 title: "A15: Agenten-Chat leeren / alles löschen (Verlauf, Session, Artefakte)"
 description: "Agenten-Chat im Chart und Pop-out vollständig leeren: sichtbaren und gespeicherten Verlauf löschen, persistente Agent-/OpenCode-Session entfernen, chatbezogene Bild-/Kontextartefakte aufräumen und laufende Anfragen verwerfen – Chart-Zustand und Secrets bleiben unberührt."
-task_status: in Umsetzung
+task_status: zur Abnahme
 phase: Abnahme
 priority: mittel
 assigned_to: ai
@@ -138,4 +138,11 @@ danach sauber mit einer leeren, neuen Session starten.
   Agent-Dialog rechts abgeschnitten („Schließen“ halb sichtbar), horizontale Scrollbar. Aufgabe
   um responsives Kopfzeilen-/Overflow-Layout für Dialog und Pop-out erweitert; Status wieder
   `in Umsetzung`.
+- **2026-12-27 (Layout-Nachtrag umgesetzt):** Kopfzeilen in eingebettetem Dialog und Pop-out
+  umbrechen sauber (`flex-wrap`, Buttons `flex: 0 0 auto`), Session-Pill kürzt per Ellipsis
+  (`min-width: 0`, `overflow: hidden`, `text-overflow: ellipsis`), Dialoge bleiben per
+  `max-width`/`max-height` im Viewport und kappen Overflow (`overflow: hidden` bzw.
+  `overflow-x: hidden`), lange Chat-Inhalte brechen mit `min-width: 0`/
+  `overflow-wrap: anywhere` um. CSS-/DOM-Check `test_chat_layout_wraps_and_contains_overflow`
+  in `tests/test_chat_clear.py` ergänzt; fokussierte Chat-Tests: 24 passed.
 

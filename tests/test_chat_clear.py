@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import json
 import pathlib
+import re
 import socketserver
 import subprocess
 import sys
@@ -418,3 +419,62 @@ console.log(JSON.stringify({ opened, before1, before2, afterOpen1, afterCancel, 
     chat_html = (ROOT / "site" / "chat.html").read_text(encoding="utf-8")
     assert 'id="chat-reset"' in index_html and "↺ Neu" in index_html
     assert 'id="chat-reset"' in chat_html and "↺ Neue Session" in chat_html
+
+
+def _css_rules(html):
+    style = html.split("<style>", 1)[1].split("</style>", 1)[0]
+    rules = {}
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", style):
+        decls = {}
+        for part in body.split(";"):
+            if ":" in part:
+                key, value = part.split(":", 1)
+                decls[key.strip()] = value.strip()
+        for selector in selectors.split(","):
+            rules.setdefault(selector.strip(), {}).update(decls)
+    return rules
+
+
+def test_chat_layout_wraps_and_contains_overflow():
+    index_html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+    chat_html = (ROOT / "site" / "chat.html").read_text(encoding="utf-8")
+
+    # Eingebetteter Dialog: Kopfzeile umbricht, Dialog bleibt im Viewport,
+    # Session-Pill kürzt und lange Chat-Inhalte sprengen den Dialog nicht.
+    index = _css_rules(index_html)
+    assert index[".data-dialog"]["overflow"] == "hidden"
+    assert "max-width" in index[".data-dialog"] and "max-height" in index[".data-dialog"]
+    assert index[".data-dialog .dhead"]["flex-wrap"] == "wrap"
+    dialog = index[".chat-dialog"]
+    assert "max-width" in dialog and "max-height" in dialog
+    pill = index[".chat-dialog .dhead .pill"]
+    assert pill["min-width"] == "0" and pill["overflow"] == "hidden"
+    assert pill["text-overflow"] == "ellipsis" and pill["white-space"] == "nowrap"
+    assert index[".chat-dialog .dhead .btn"]["flex"] == "0 0 auto"
+    assert index[".chat-log"]["min-width"] == "0"
+    assert index[".chat-log"]["overflow-x"] == "hidden"
+    msg = index[".chat-msg"]
+    assert msg["min-width"] == "0" and msg["max-width"] == "100%"
+    assert msg["overflow-wrap"] == "anywhere"
+    assert index[".chat-form textarea"]["min-width"] == "0"
+
+    main_header = re.search(r'<dialog id="chat-dialog".*?<div class="dhead">(.*?)</div>', index_html, re.S)
+    assert main_header
+    for element_id in ("chat-session", "chat-popout", "chat-reset", "chat-clear", "chat-close"):
+        assert f'id="{element_id}"' in main_header.group(1)
+
+    # Pop-out: Topbar umbricht, Pill kürzt, Inhalte und Bestätigungsdialog bleiben im Viewport.
+    popout = _css_rules(chat_html)
+    assert popout["header.top"]["flex-wrap"] == "wrap"
+    assert popout[".wrap"]["min-width"] == "0"
+    assert popout[".pill"]["min-width"] == "0" and popout[".pill"]["overflow"] == "hidden"
+    assert popout[".pill"]["text-overflow"] == "ellipsis"
+    assert popout[".chat-log"]["min-width"] == "0" and popout[".chat-log"]["overflow-x"] == "hidden"
+    assert popout[".chat-msg"]["min-width"] == "0" and popout[".chat-msg"]["overflow-wrap"] == "anywhere"
+    assert popout[".chat-form textarea"]["min-width"] == "0"
+    assert popout["html"]["overflow-x"] == "hidden" and popout["body"]["overflow-x"] == "hidden"
+    assert "max-width" in popout["dialog.clear-dialog"]
+    topbar = re.search(r'<header class="top">(.*?)</header>', chat_html, re.S)
+    assert topbar
+    for element_id in ("chat-session", "chat-reset", "chat-clear", "chat-chart-link"):
+        assert f'id="{element_id}"' in topbar.group(1)
