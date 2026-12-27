@@ -353,7 +353,7 @@
         <label><input type="checkbox" id="chat-perm-read" checked> lesen</label>
         <label><input type="checkbox" id="chat-perm-write"> schreiben</label>
         <label><input type="checkbox" id="chat-perm-execute"> ausführen</label>
-        <label class="chat-focus-mode" title="Nur die gesetzten Fokus-Markierungen und den markierten Ausschnitt senden"><input type="checkbox" id="chat-focus"> nur Fokus</label>
+        <label class="chat-focus-mode" title="Nur die gesetzten Fokus-Markierungen und den markierten Ausschnitt senden"><input type="checkbox" id="chat-focus" checked> nur Fokus</label>
         <span id="chat-status" class="muted">Bereit</span>
       </div>
       <div id="chat-log" class="chat-log" aria-live="polite"></div>
@@ -429,56 +429,73 @@ function startAgentClient({ chart, datasetId, rhExecutor, readOnly }) {
       return { ok: false, error: { code: 'OPERATION_FAILED', message: err && err.message ? err.message : String(err), path: '$' } };
     }
   };
-  const connect = () => {
-    if (stopped) return;
-    try {
-      const url = '/api/agent/events?dataset=' + encodeURIComponent(datasetId)
-        + '&label=' + encodeURIComponent(D.meta.symbol || datasetId);
-      source = new EventSource(url);
-      source.addEventListener('ready', (ev) => {
-        try { console.log('[agent-bridge] verbunden', JSON.parse(ev.data)); } catch { /* ignore */ }
-      });
-      source.addEventListener('command', async (ev) => {
-        let msg = null;
-        try { msg = JSON.parse(ev.data); } catch { return; }
-        if (!msg || typeof msg.id !== 'string') return;
-        const result = await execute(msg.command, { id: msg.id });
-        try {
-          await fetch('/api/agent/result', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: msg.id, result }),
-          });
-        } catch (e) { console.warn('[agent-bridge] result', e); }
-      });
-      source.addEventListener('focus', (ev) => {
-        let msg = null;
-        try { msg = JSON.parse(ev.data); } catch { return; }
-        if (!msg || (msg.datasetId && msg.datasetId !== datasetId)) return;
-        const marks = Array.isArray(msg.marks) ? msg.marks : [];
-        if (focusMarksPlugin && typeof focusMarksPlugin.setMarks === 'function') {
-          focusMarksPlugin.setMarks(marks, { silent: true });
-        }
-        workspace.focusMarks = normalizeFocusMarks(marks);
-      });
-      source.addEventListener('reload', async (ev) => {
-        let msg = {};
-        try { msg = JSON.parse(ev.data); } catch { /* ignore */ }
-        try { if (typeof saveWorkspace === 'function') await saveWorkspace('agent-reload'); } catch { /* ignore */ }
-        const next = new URLSearchParams(location.search);
-        next.set('set', msg.datasetId || datasetId);
-        next.set('_agentReload', String(Date.now()));
-        location.search = next.toString();
-      });
-      source.onerror = () => {
-        if (!stopped && source && source.readyState === EventSource.CLOSED) {
-          source = null;
-          setTimeout(connect, 3000);
-        }
-      };
-    } catch (e) { console.warn('[agent-bridge] EventSource', e); }
+  let clientId = null;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const handleEvent = async (msg) => {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'command') {
+      if (typeof msg.id !== 'string') return;
+      const result = await execute(msg.command, { id: msg.id });
+      try {
+        await fetch('/api/agent/result', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: msg.id, result }),
+        });
+      } catch (e) { console.warn('[agent-bridge] result', e); }
+      return;
+    }
+    if (msg.type === 'focus') {
+      if (msg.datasetId && msg.datasetId !== datasetId) return;
+      const marks = Array.isArray(msg.marks) ? msg.marks : [];
+      if (focusMarksPlugin && typeof focusMarksPlugin.setMarks === 'function') {
+        focusMarksPlugin.setMarks(marks, { silent: true });
+      }
+      workspace.focusMarks = normalizeFocusMarks(marks);
+      return;
+    }
+    if (msg.type === 'reload') {
+      try { if (typeof saveWorkspace === 'function') await saveWorkspace('agent-reload'); } catch { /* ignore */ }
+      const next = new URLSearchParams(location.search);
+      next.set('set', msg.datasetId || datasetId);
+      next.set('_agentReload', String(Date.now()));
+      location.search = next.toString();
+    }
   };
-  connect();
-  window.rhAgent = { execute, readOnly: !!readOnly, undo, get source() { return source; } };
+  const register = async () => {
+    const r = await fetch('/api/agent/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataset: datasetId, label: D.meta.symbol || datasetId }),
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const body = await r.json();
+    if (!body || body.ok !== true || typeof body.clientId !== 'string') {
+      throw new Error('Registrierung fehlgeschlagen');
+    }
+    clientId = body.clientId;
+    console.log('[agent-bridge] verbunden', body);
+  };
+  const pollLoop = async () => {
+    while (!stopped) {
+      try {
+        if (!clientId) await register();
+        const r = await fetch(
+          '/api/agent/poll?client=' + encodeURIComponent(clientId) + '&timeout=5',
+          { cache: 'no-store' },
+        );
+        if (r.status === 404) { clientId = null; await sleep(300); continue; }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const body = await r.json().catch(() => ({}));
+        const events = Array.isArray(body.events) ? body.events : [];
+        for (const msg of events) await handleEvent(msg);
+      } catch (e) {
+        console.warn('[agent-bridge] poll', e);
+        clientId = null;
+        await sleep(1500);
+      }
+    }
+  };
+  pollLoop();
+  window.rhAgent = { execute, readOnly: !!readOnly, undo, get source() { return source; }, get clientId() { return clientId; } };
   document.body.dataset.agent = 'ready';
 }
 const fmt = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });

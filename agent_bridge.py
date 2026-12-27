@@ -315,6 +315,10 @@ class AgentBridge:
             pending = len(self._pending)
         return {"ok": True, "readOnly": self.is_read_only(), "clients": clients, "pending": pending}
 
+    def get_client(self, client_id):
+        with self._lock:
+            return self._clients.get(str(client_id or ""))
+
     def next_event(self, client, timeout=10.0):
         try:
             msg = client.queue.get(timeout=timeout)
@@ -322,6 +326,22 @@ class AgentBridge:
             return None
         client.last_seen = time.time()
         return msg
+
+    def next_events(self, client, timeout=5.0):
+        """Wartet kurz auf mindestens ein Event und gibt alle bereitliegenden zurück."""
+        try:
+            first = client.queue.get(timeout=timeout)
+        except queue.Empty:
+            client.last_seen = time.time()
+            return []
+        client.last_seen = time.time()
+        events = [first]
+        while True:
+            try:
+                events.append(client.queue.get_nowait())
+            except queue.Empty:
+                break
+        return events
 
     def pick_client(self, dataset=None):
         with self._lock:
@@ -353,7 +373,7 @@ class AgentBridge:
                 items = [c for c in items if c.dataset == wanted]
         if not items:
             return None
-        return max(items, key=lambda c: c.connected_at)
+        return max(items, key=lambda c: max(c.last_seen or 0.0, c.connected_at or 0.0))
 
     def submit_command(self, command, timeout=None, dataset=None, confirm=False, broadcast=False):
         bad = validate_command_envelope(command)

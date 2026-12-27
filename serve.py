@@ -466,12 +466,12 @@ def _chat_context_provider(dataset=None, focus=False):
     chart_state = None
     screenshot_path = None
     if AGENT.client_count() > 0:
-        live = AGENT.submit_command({"cmd": "getState"}, timeout=1.5, dataset=ds, broadcast=True)
+        live = AGENT.submit_command({"cmd": "getState"}, timeout=3.0, dataset=ds, broadcast=True)
         if live.get("ok") and isinstance(live.get("result"), dict) and live["result"].get("ok"):
             chart_state = live["result"].get("data")
             # Screenshot nur anfragen, wenn der Chart-Browser erreichbar ist (spart Timeouts).
             shot = AGENT.submit_command(
-                {"cmd": "screenshot", "type": "image/png"}, timeout=4.0, dataset=ds, broadcast=True
+                {"cmd": "screenshot", "type": "image/png"}, timeout=8.0, dataset=ds, broadcast=True
             )
             if shot.get("ok") and isinstance(shot.get("result"), dict) and shot["result"].get("ok"):
                 data = shot["result"].get("data")
@@ -485,7 +485,7 @@ def _chat_context_provider(dataset=None, focus=False):
         chart_state=chart_state,
         plugin_state={"globalLines": load_global_lines(), "rsiLines": load_rsi_lines()},
         focus=bool(focus),
-        screenshot_path=screenshot_path if focus else None,
+        screenshot_path=screenshot_path,
     )
     focus_info = ctx.get("focus") if isinstance(ctx.get("focus"), dict) else {}
     focus_shot = focus_info.get("screenshot") if isinstance(focus_info.get("screenshot"), dict) else {}
@@ -707,6 +707,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 limits = {
                     "bars": (qs.get("bars") or [None])[0],
+                    "focusBars": (qs.get("focusBars") or qs.get("focus_bars") or [None])[0],
                     "drawings": (qs.get("drawings") or [None])[0],
                     "trades": (qs.get("trades") or [None])[0],
                     "indicators": (qs.get("indicators") or [None])[0],
@@ -715,13 +716,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 screenshot_path = None
                 if AGENT.client_count() > 0:
                     live = AGENT.submit_command(
-                        {"cmd": "getState"}, timeout=1.5, dataset=dataset or None, broadcast=True
+                        {"cmd": "getState"}, timeout=3.0, dataset=dataset or None, broadcast=True
                     )
                     if live.get("ok") and isinstance(live.get("result"), dict) and live["result"].get("ok"):
                         chart_state = live["result"].get("data")
                     if focus_mode:
                         shot = AGENT.submit_command(
-                            {"cmd": "screenshot", "type": "image/png"}, timeout=4.0,
+                            {"cmd": "screenshot", "type": "image/png"}, timeout=8.0,
                             dataset=dataset or None, broadcast=True,
                         )
                         if shot.get("ok") and isinstance(shot.get("result"), dict) and shot["result"].get("ok"):
@@ -746,6 +747,24 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(exc.status, agent_bridge.error_payload(exc.code, exc.message, "$"))
             except Exception as exc:
                 return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(exc), "$"))
+        if path == "/api/agent/poll":
+            if not self._require_agent_auth():
+                return
+            self.close_connection = True
+            qs = urllib.parse.parse_qs(parsed.query)
+            client_id = (qs.get("client") or [""])[0].strip()[:80]
+            client = AGENT.get_client(client_id)
+            if client is None:
+                return self._json(404, agent_bridge.error_payload(
+                    "NO_CLIENT", "Unbekannter Poll-Client (Chart-Seite neu laden)", "$.client"
+                ))
+            try:
+                timeout = float((qs.get("timeout") or ["5"])[0])
+            except ValueError:
+                timeout = 5.0
+            timeout = max(0.1, min(timeout, 15.0))
+            events = AGENT.next_events(client, timeout=timeout)
+            return self._json(200, {"ok": True, "clientId": client.id, "events": events})
         if path == "/api/agent/events":
             if not self._require_agent_auth():
                 return
@@ -872,6 +891,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/agent/register":
+            if not self._require_agent_auth():
+                return
+            try:
+                try:
+                    data = self._read_json()
+                except OverflowError:
+                    data = {}
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                dataset = data.get("dataset")
+                label = data.get("label")
+                if dataset is not None and not isinstance(dataset, str):
+                    raise ValueError("dataset must be a string")
+                if label is not None and not isinstance(label, str):
+                    raise ValueError("label must be a string")
+                client = AGENT.register_client(dataset=dataset or "", label=label or "")
+                return self._json(200, {
+                    "ok": True, "clientId": client.id,
+                    "datasetId": client.dataset, "readOnly": AGENT.is_read_only(),
+                })
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
         if path == "/api/agent/command":
             if not self._require_agent_auth():
                 return

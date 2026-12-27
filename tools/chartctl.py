@@ -482,6 +482,8 @@ def cmd_context(args):
         value = getattr(args, f"context_{key}", None)
         if value is not None:
             params[key] = value
+    if getattr(args, "context_focus_bars", None) is not None:
+        params["focusBars"] = args.context_focus_bars
     path = "/api/agent/context?" + urllib.parse.urlencode(params)
     status, raw, content_type = request_raw(args, "GET", path)
     text = raw.decode("utf-8", "replace")
@@ -625,6 +627,7 @@ def build_parser():
     p_context.add_argument("--format", choices=["json", "md"], default="json", help="Ausgabeformat (Default: json)")
     p_context.add_argument("--focus", action="store_true", help="Nur markierten Fokus-Kontext + Ausschnitt-Screenshot senden")
     p_context.add_argument("--bars", dest="context_bars", type=int, help="Maximale Anzahl letzte Bars (Default 20)")
+    p_context.add_argument("--focus-bars", dest="context_focus_bars", type=int, help="Maximale Anzahl Fokus-Bars (Default 200)")
     p_context.add_argument("--drawings", dest="context_drawings", type=int, help="Maximale Anzahl Zeichnungen (Default 20)")
     p_context.add_argument("--trades", dest="context_trades", type=int, help="Maximale Anzahl Trades (Default 10)")
     p_context.add_argument("--indicators", dest="context_indicators", type=int, help="Maximale Anzahl Indikatoren (Default 20)")

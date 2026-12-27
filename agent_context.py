@@ -19,8 +19,8 @@ from pathlib import Path
 import pine_loop
 from focus_marks import clean_focus_marks
 
-DEFAULT_LIMITS = {"bars": 20, "drawings": 20, "trades": 10, "indicators": 20}
-MAX_LIMITS = {"bars": 200, "drawings": 200, "trades": 100, "indicators": 50}
+DEFAULT_LIMITS = {"bars": 20, "focusBars": 200, "drawings": 20, "trades": 10, "indicators": 20}
+MAX_LIMITS = {"bars": 200, "focusBars": 1000, "drawings": 200, "trades": 100, "indicators": 50}
 DATASET_RE = pine_loop.DATASET_RE
 MAX_FOCUS_SCREENSHOT_BYTES = 2 * 1024 * 1024
 
@@ -138,9 +138,9 @@ def _price_summary(bars):
     return out
 
 
-def _collect_indicators(payload):
-    """Aktuelle Indikatorwerte aus Legacy-Pine- und generischen Bundle-Datasets."""
-    items = []
+def _indicator_series(payload):
+    """Indikator-Reihen (Werte index-aligned zu den Bars) aus Legacy/Generic-Datasets."""
+    series = []
     if isinstance(payload.get("indicators"), list):
         for ind in payload["indicators"]:
             if not isinstance(ind, dict):
@@ -148,40 +148,81 @@ def _collect_indicators(payload):
             for out in ind.get("outputs") or []:
                 if not isinstance(out, dict):
                     continue
-                items.append({
+                series.append({
                     "id": ind.get("id"),
                     "label": out.get("label") or out.get("key") or ind.get("name") or ind.get("id"),
                     "pane": ind.get("pane") or "overlay",
-                    "latest": _last_finite(out.get("values")),
+                    "values": out.get("values") if isinstance(out.get("values"), list) else [],
                 })
-        return items
+        return series
     sma_labels = payload.get("meta", {}).get("smaLabels") or ["SMA fast", "SMA slow"]
     sma = payload.get("pineSma") if isinstance(payload.get("pineSma"), dict) else {}
     for key, label in zip(("fast", "slow"), (sma_labels + ["SMA slow"])[:2]):
         if key in sma:
-            items.append({
+            series.append({
                 "id": "PINE_SMA", "label": label, "pane": "overlay",
-                "latest": _last_finite(sma.get(key)),
+                "values": sma.get(key) if isinstance(sma.get(key), list) else [],
             })
     rsi = payload.get("pineRsi") if isinstance(payload.get("pineRsi"), dict) else {}
     rsi_label = payload.get("meta", {}).get("rsiLabel") or "RSI"
     for key, values in rsi.items():
         if isinstance(values, list):
-            items.append({
+            series.append({
                 "id": "PINE_RSI21" if key == "rsi" else f"PINE_{str(key).upper()}",
                 "label": rsi_label if key == "rsi" else str(key),
                 "pane": "separate",
-                "latest": _last_finite(values),
+                "values": values,
             })
     for extra in payload.get("extraPlots") or []:
         if isinstance(extra, dict):
-            items.append({
+            series.append({
                 "id": "PINE_EXTRA",
                 "label": extra.get("label") or extra.get("key") or "Plot",
                 "pane": "overlay",
-                "latest": _last_finite(extra.get("values")),
+                "values": extra.get("values") if isinstance(extra.get("values"), list) else [],
             })
+    return series
+
+
+def _collect_indicators(payload):
+    """Aktuelle Indikatorwerte aus Legacy-Pine- und generischen Bundle-Datasets."""
+    items = []
+    for item in _indicator_series(payload):
+        items.append({
+            "id": item["id"], "label": item["label"], "pane": item["pane"],
+            "latest": _last_finite(item["values"]),
+        })
     return items
+
+
+def _focus_indicator_stats(payload, bars, focus_bars):
+    if not focus_bars:
+        return []
+    focus_times = {t for t in (_bar_time(b) for b in focus_bars) if t is not None}
+    indices = [i for i, b in enumerate(bars) if _bar_time(b) in focus_times]
+    if not indices:
+        return []
+    lo, hi = min(indices), max(indices)
+    out = []
+    for item in _indicator_series(payload):
+        values = item.get("values") or []
+        chunk = []
+        for i in range(lo, min(hi + 1, len(values))):
+            v = _num(values[i])
+            if v is not None:
+                chunk.append(v)
+        if not chunk:
+            continue
+        out.append({
+            "id": item["id"], "label": item["label"], "pane": item["pane"],
+            "first": round(chunk[0], 4),
+            "last": round(chunk[-1], 4),
+            "min": round(min(chunk), 4),
+            "max": round(max(chunk), 4),
+            "latest": round(chunk[-1], 4),
+            "samples": len(chunk),
+        })
+    return out
 
 
 def _compact_drawing(item, index):
@@ -353,9 +394,59 @@ def _bars_for_mark(mark, bars):
     return []
 
 
+def _focus_intervals(marks):
+    """Zeitintervalle des Fokus: Rechtecke plus Spanne zwischen >=2 Pins."""
+    intervals = []
+    pins = []
+    for mark in marks:
+        if mark.get("kind") == "rect":
+            intervals.append((min(mark["t1"], mark["t2"]), max(mark["t1"], mark["t2"]), False))
+        elif mark.get("kind") == "pin":
+            pins.append(mark["time"])
+    if len(pins) >= 2:
+        intervals.append((min(pins), max(pins), False))
+    else:
+        for t in pins:
+            intervals.append((t, t, True))
+    return intervals
+
+
+def _focus_bars_for_marks(marks, bars):
+    """Alle Bars im markierten Fokus: Rechtecke und Spanne zwischen Pins."""
+    intervals = _focus_intervals(marks)
+    if not intervals:
+        return []
+    times = [t for t in (_bar_time(b) for b in bars) if t is not None]
+    out = []
+    for bar in bars:
+        t = _bar_time(bar)
+        if t is None:
+            continue
+        matched = False
+        for lo, hi, exact in intervals:
+            if exact:
+                if t == lo:
+                    matched = True
+                    break
+            elif lo <= t <= hi:
+                matched = True
+                break
+        if not matched and len([m for m in marks if m.get("kind") == "pin"]) == 1:
+            # Ein einzelner Pin: nächstgelegener Bar, falls Zeit nicht exakt passt.
+            mark = next(m for m in marks if m.get("kind") == "pin")
+            nearest = min(range(len(bars)), key=lambda i: abs((_bar_time(bars[i]) or 0) - mark["time"]))
+            if bars[nearest] is bar:
+                matched = True
+        if matched:
+            out.append(bar)
+    return out
+
+
 def _collect_focus_marks(marks, dataset_id, bars, bar_budget, notes):
     out = []
     remaining = max(0, int(bar_budget))
+    pin_count = sum(1 for m in marks if m.get("kind") == "pin")
+    span_bars = _focus_bars_for_marks(marks, bars) if pin_count >= 2 else None
     for i, mark in enumerate(marks):
         item = {
             "number": i + 1,
@@ -373,12 +464,16 @@ def _collect_focus_marks(marks, dataset_id, bars, bar_budget, notes):
             item["p1"] = mark["p1"]
             item["p2"] = mark["p2"]
         mark_bars = _bars_for_mark(mark, bars)
+        if span_bars:
+            # Zwei oder mehr Pins definieren eine gemeinsame Spanne.
+            mark_bars = span_bars
         shown = mark_bars[:remaining] if remaining > 0 else []
         if len(mark_bars) > len(shown):
             notes.append(f"Fokus-Bars von #{i + 1} auf {len(shown)} von {len(mark_bars)} gekürzt")
         remaining -= len(shown)
         item["bars"] = [x for x in (_compact_bar(b) for b in shown) if x is not None]
         item["barCount"] = len(mark_bars)
+        item["summary"] = _price_summary(mark_bars) if mark_bars else None
         out.append(item)
     return out
 
@@ -648,7 +743,7 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
     else:
         range_out = compact_chart.get("range")
 
-    focus_items = _collect_focus_marks(marks, dataset_id, bars, bar_limit, notes)
+    focus_items = _collect_focus_marks(marks, dataset_id, bars, lim["focusBars"], notes)
     context = {
         "ok": True,
         "datasetId": dataset_id,
@@ -674,15 +769,15 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
             }
         else:
             focus_bar_map = {}
-            for mark in marks:
-                for bar in _bars_for_mark(mark, bars):
-                    t = _bar_time(bar)
-                    if t is not None:
-                        focus_bar_map[t] = bar
+            for bar in _focus_bars_for_marks(marks, bars):
+                t = _bar_time(bar)
+                if t is not None:
+                    focus_bar_map[t] = bar
             focus_bars = [focus_bar_map[t] for t in sorted(focus_bar_map)]
-            if len(focus_bars) > bar_limit:
-                notes.append(f"Fokus-Bars auf die letzten {bar_limit} von {len(focus_bars)} begrenzt")
-                focus_bars = focus_bars[-bar_limit:] if bar_limit > 0 else []
+            focus_bar_limit = lim["focusBars"]
+            if len(focus_bars) > focus_bar_limit:
+                notes.append(f"Fokus-Bars auf die letzten {focus_bar_limit} von {len(focus_bars)} begrenzt")
+                focus_bars = focus_bars[-focus_bar_limit:] if focus_bar_limit > 0 else []
             if not focus_bars:
                 notes.append("Keine Bars im markierten Zeitraum gefunden")
             mark_times = []
@@ -693,6 +788,7 @@ def build_context(base_dir, dataset_id, *, workspace_state=None, chart_state=Non
                     mark_times.extend([mark["t1"], mark["t2"]])
             context["priceSummary"] = _price_summary(focus_bars) if focus_bars else None
             context["lastBars"] = [x for x in (_compact_bar(b) for b in focus_bars) if x is not None]
+            context["focusIndicators"] = _focus_indicator_stats(payload, bars, focus_bars)
             focus_info = {
                 "requested": True,
                 "active": True,
@@ -774,6 +870,7 @@ def render_markdown(context):
     lines.append("")
 
     marks = context.get("focusMarks") or []
+    focus_active = isinstance(focus_info, dict) and bool(focus_info.get("active"))
     if marks:
         lines.append(f"## Fokus-Markierungen ({len(marks)})")
         for mark in marks:
@@ -786,15 +883,27 @@ def render_markdown(context):
                     f"Preis {_fmt(mark.get('p1'))}–{_fmt(mark.get('p2'))}"
                 )
             mark_bars = mark.get("bars") or []
-            bars_text = ", ".join(
-                f"{b.get('time')}:C={_fmt(b.get('close'))}" for b in mark_bars[:8]
-            )
-            more = " …" if len(mark_bars) > 8 else ""
             lines.append(
                 f"- #{mark.get('number')} {mark.get('kind')} ({mark.get('id')}, {mark.get('datasetId')}) "
                 f"{where}{note} · {mark.get('barCount', len(mark_bars))} Bars"
-                + (f": {bars_text}{more}" if bars_text else "")
             )
+            summary = mark.get("summary")
+            if isinstance(summary, dict):
+                lines.append(
+                    f"  - Bereich: Open {_fmt(summary.get('firstClose'))}, "
+                    f"Close {_fmt(summary.get('lastClose'))}, "
+                    f"Δ {_fmt(summary.get('changePercent'))} %, "
+                    f"High {_fmt(summary.get('high'))}, Low {_fmt(summary.get('low'))}"
+                )
+            if not focus_active and mark_bars:
+                lines.append("  - Bars im markierten Bereich:")
+                lines.append("    | Zeit (UTC ms) | O | H | L | C | V |")
+                lines.append("    |---|---|---|---|---|---|")
+                for b in mark_bars:
+                    lines.append(
+                        f"    | {b.get('time')} | {_fmt(b.get('open'))} | {_fmt(b.get('high'))} | "
+                        f"{_fmt(b.get('low'))} | {_fmt(b.get('close'))} | {_fmt(b.get('volume'), 0)} |"
+                    )
         lines.append("")
 
     bars = context.get("lastBars") or []
@@ -819,6 +928,17 @@ def render_markdown(context):
     else:
         lines.append("- keine Indikatoren")
     lines.append("")
+
+    focus_indicators = context.get("focusIndicators") or []
+    if focus_indicators:
+        lines.append(f"## Indikatoren im Fokuszeitraum ({len(focus_indicators)})")
+        for ind in focus_indicators:
+            lines.append(
+                f"- {ind.get('id')} · {ind.get('label')}: Start {_fmt(ind.get('first'), 4)}, "
+                f"Ende {_fmt(ind.get('last'), 4)}, Min {_fmt(ind.get('min'), 4)}, "
+                f"Max {_fmt(ind.get('max'), 4)}"
+            )
+        lines.append("")
 
     drawings = context.get("drawings") or {}
     lines.append(f"## Zeichnungen ({drawings.get('count', 0)})")

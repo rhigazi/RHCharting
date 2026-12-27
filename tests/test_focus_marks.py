@@ -447,6 +447,6 @@ def test_frontend_html_contains_focus_ui():
     html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
     assert 'id="focus-tool"' in html and 'id="focus-list"' in html and 'id="focus-hint"' in html
     assert "installFocusMarks" in html and "normalizeFocusMarks" in html
-    assert "addEventListener('focus'" in html
+    assert "msg.type === 'focus'" in html and "focusMarksPlugin.setMarks" in html
     plugin = (ROOT / "site" / "focus-marks.mjs").read_text(encoding="utf-8")
     assert "export function installFocusMarks" in plugin and "export function createFocusController" in plugin

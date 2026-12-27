@@ -87,7 +87,7 @@ def test_focus_aggregation_multiple_marks_and_limits(tmp_path):
     ctx = agent_context.build_context(
         base, DATASET_ID, chart_state={"range": {"from": times[0], "to": times[-1]}},
         focus=True, screenshot_path=str(screenshot),
-        limits={"bars": 2, "drawings": 5, "trades": 5, "indicators": 5},
+        limits={"bars": 2, "focusBars": 2, "drawings": 5, "trades": 5, "indicators": 5},
     )
     assert ctx["focus"]["requested"] is True and ctx["focus"]["active"] is True
     assert ctx["focus"]["markCount"] == 2 and ctx["focus"]["numbers"] == [1, 2]
@@ -113,10 +113,48 @@ def test_focus_aggregation_multiple_marks_and_limits(tmp_path):
     again = agent_context.build_context(
         base, DATASET_ID, chart_state={"range": {"from": times[0], "to": times[-1]}},
         focus=True, screenshot_path=str(screenshot),
-        limits={"bars": 2, "drawings": 5, "trades": 5, "indicators": 5},
+        limits={"bars": 2, "focusBars": 2, "drawings": 5, "trades": 5, "indicators": 5},
     )
     assert again["lastBars"] == ctx["lastBars"]
     assert again["focusMarks"] == ctx["focusMarks"]
+
+
+def test_focus_full_mark_bars_two_pins_span_and_markdown_summary(tmp_path):
+    base, times, _ = make_fixture(tmp_path)
+    # Standard-Fokusbudget (200) enthält alle Bars des markierten Rechtecks + Pin
+    ctx = agent_context.build_context(
+        base, DATASET_ID, chart_state={"range": {"from": times[0], "to": times[-1]}},
+        focus=True,
+    )
+    assert ctx["focus"]["barCount"] == 3
+    assert [b["time"] for b in ctx["lastBars"]] == [times[2], times[4], times[5]]
+    assert ctx["focusMarks"][0]["barCount"] == 1
+    assert ctx["focusMarks"][1]["barCount"] == 2
+    assert ctx["focusMarks"][0]["summary"]["lastClose"] == 103
+    assert ctx["focusIndicators"] == []  # Fixture hat keine Indikatorreihen
+    md = agent_context.render_markdown(ctx)
+    assert "Bereich: Open 103, Close 103, Δ 0 %" in md
+    assert "Bereich: Open 105, Close 106, Δ 0.95 %" in md
+    assert "## Fokus-Markierungen (2)" in md
+
+    # Ohne Fokusmodus: Markierungs-Bars inkl. OHLCV-Tabelle im normalen Kontext
+    normal = agent_context.build_context(base, DATASET_ID)
+    assert len(normal["focusMarks"][1]["bars"]) == 2
+    normal_md = agent_context.render_markdown(normal)
+    assert "Bars im markierten Bereich:" in normal_md
+    assert f"| {times[4]} |" in normal_md
+
+    # Zwei Pins definieren die Spanne dazwischen (inkl. aller Bars)
+    state_path = base / "state" / f"{DATASET_ID}.json"
+    data = json.loads(state_path.read_text(encoding="utf-8"))
+    data["focusMarks"] = [
+        {"id": "p1", "kind": "pin", "time": times[1], "price": 102},
+        {"id": "p2", "kind": "pin", "time": times[5], "price": 106},
+    ]
+    state_path.write_text(json.dumps(data), encoding="utf-8")
+    span = agent_context.build_context(base, DATASET_ID, focus=True)
+    assert [b["time"] for b in span["lastBars"]] == times[1:6]
+    assert span["focus"]["barCount"] == 5
 
 
 def test_focus_without_marks_falls_back_to_full_context(tmp_path):
@@ -397,7 +435,7 @@ def test_focus_context_http_cli_and_chat_flag(tmp_path, monkeypatch):
 def test_chat_frontend_focus_switch_and_html_markers():
     html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
     chat_html = (ROOT / "site" / "chat.html").read_text(encoding="utf-8")
-    assert 'id="chat-focus"' in html and 'id="chat-focus"' in chat_html
+    assert 'id="chat-focus" checked' in html and 'id="chat-focus" checked' in chat_html
     assert "nur Fokus" in html and "nur Fokus" in chat_html
     code = r"""
 import { createChatPanel } from './site/agent-chat.mjs';
@@ -418,6 +456,7 @@ const fetchImpl = async (url, opts) => {
 class FakeEventSource { constructor(url) { this.url = url; } addEventListener() {} close() {} }
 const panel = createChatPanel({ fetchImpl, EventSourceCtor: FakeEventSource, elements, datasetId: 'alpaca-stock_test_5m' });
 await panel.send();
+panel.dispose();
 console.log(JSON.stringify({ body }));
 """
     proc = subprocess.run(

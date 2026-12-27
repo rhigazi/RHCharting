@@ -201,6 +201,43 @@ def test_allow_destructive_env_bypasses_confirmation(monkeypatch):
     assert result["response"]["ok"] is True
 
 
+def test_register_and_poll_transport_delivers_command(tmp_path):
+    bridge = agent_bridge.AgentBridge(ROOT, screenshot_dir=str(tmp_path))
+    with RunningServer(bridge, tmp_path) as srv:
+        headers = {"X-Agent-Token": TOKEN}
+        status, body, _ = http_json(srv.port, "POST", "/api/agent/register",
+                                    {"dataset": "ds-poll", "label": "TEST"}, headers)
+        assert status == 200 and body["ok"] is True and body["clientId"].startswith("c-")
+        client_id = body["clientId"]
+        holder = {}
+
+        def send():
+            holder["response"] = bridge.submit_command(
+                {"cmd": "getState"}, timeout=2.0, dataset="ds-poll"
+            )
+
+        thread = threading.Thread(target=send)
+        thread.start()
+        status, body, _ = http_json(
+            srv.port, "GET", f"/api/agent/poll?client={client_id}&timeout=2", headers=headers
+        )
+        assert status == 200 and body["ok"] is True
+        assert len(body["events"]) == 1
+        msg = body["events"][0]
+        assert msg["type"] == "command" and msg["command"] == {"cmd": "getState"}
+        assert bridge.deliver_result(msg["id"], {"ok": True, "data": {"pong": 1}}) is True
+        thread.join(timeout=3)
+        assert holder["response"]["ok"] is True
+        assert holder["response"]["result"]["data"] == {"pong": 1}
+        # Unbekannter Poll-Client -> 404
+        status, body, _ = http_json(
+            srv.port, "GET", "/api/agent/poll?client=missing&timeout=0.1", headers=headers
+        )
+        assert status == 404 and body["error"]["code"] == "NO_CLIENT"
+        status, _, _ = http_json(srv.port, "POST", "/api/agent/register", {"dataset": "x"})
+        assert status == 401
+
+
 def test_broadcast_readonly_reaches_multiple_clients():
     bridge = agent_bridge.AgentBridge(ROOT)
     stale = bridge.register_client(dataset="ds-1")
