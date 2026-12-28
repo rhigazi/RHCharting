@@ -427,7 +427,47 @@
         <p class="storage-note">Gemounteter Ordner funktioniert direkt in Colab (<code>/content/drive/MyDrive/…</code>) oder mit der Google-Drive-Desktop-App. Für die API muss der Drive-Ordner mit dem Service-Account als Bearbeiter geteilt sein.</p>
       </section>
 
-      <label class="storage-check"><input type="checkbox" id="storage-data-sync"> Datenabruf-Ergebnisse automatisch ins Git-Repo pushen (Opt-in; schreibt <code>cache/</code>, <code>site/datasets/</code>, <code>config/data.json</code>, <code>data/</code>, <code>results/</code> ins <code>origin/main</code>). Standardmäßig aus – nur für Repo-Besitzer aktivieren.</label>
+      <section class="storage-section" id="local-backup-section">
+        <h3>Lokales Backup/Ziel</h3>
+        <p class="storage-note">Sichert unabhängig von GitHub/Google Drive auf diesem Rechner. Lokal heißt: nur dieser Rechner; ein gemounteter Ordner kann auch auf ein externes Laufwerk zeigen (Ordner muss existieren). Secrets (Tokens, <code>.env</code>, Service-Account-Dateien, Chat-/KI-Konfiguration) werden nie mitgesichert.</p>
+        <label class="storage-field"><span>Lokales Backup-Ziel (Ordnerpfad)</span>
+          <input id="backup-path" type="text" placeholder="z. B. ~/RHCharting-Backup oder /mnt/backup/RHCharting" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="storage-grid" id="backup-scopes">
+          <label class="storage-check"><input type="checkbox" id="backup-scope-state" data-backup-scope="state"> Workspace-State</label>
+          <label class="storage-check"><input type="checkbox" id="backup-scope-pine" data-backup-scope="pine"> Pine-Skripte (<code>pine/</code>)</label>
+          <label class="storage-check"><input type="checkbox" id="backup-scope-results" data-backup-scope="results"> Ergebnisse (<code>results/</code>)</label>
+          <label class="storage-check"><input type="checkbox" id="backup-scope-datasets" data-backup-scope="datasets"> Datasets (<code>site/datasets/</code>)</label>
+          <label class="storage-check"><input type="checkbox" id="backup-scope-config" data-backup-scope="config"> Daten-Konfiguration (<code>config/data.json</code>)</label>
+          <label class="storage-check"><input type="checkbox" id="backup-scope-data" data-backup-scope="data"> Rohdaten (<code>data/</code>)</label>
+          <label class="storage-check"><input type="checkbox" id="backup-scope-cache" data-backup-scope="cache"> Cache (<code>cache/</code> – optional, ggf. groß)</label>
+        </div>
+        <label class="storage-check"><input type="checkbox" id="backup-auto"> Automatisch nach Änderungen/Intervall lokal sichern</label>
+        <label class="storage-field"><span>Intervall (Minuten)</span>
+          <input id="backup-interval" type="number" min="1" max="1440" value="30">
+        </label>
+        <div class="data-actions">
+          <button type="button" class="btn" id="backup-now">Jetzt lokal sichern</button>
+          <button type="button" class="btn" id="backup-restore">Wiederherstellen</button>
+          <button type="button" class="btn" id="backup-export">Backup exportieren</button>
+          <button type="button" class="btn" id="backup-import-btn">Backup importieren</button>
+          <input id="backup-import-file" type="file" accept=".zip,application/zip" hidden>
+          <span class="data-status" id="backup-status"></span>
+        </div>
+        <div class="data-summary" id="backup-summary"></div>
+      </section>
+
+      <section class="storage-section" id="data-sync-section">
+        <h3>Data-Sync (Datenabruf &amp; Pine-Ergebnisse)</h3>
+        <label class="storage-check"><input type="checkbox" id="storage-data-sync"> Datenabruf-Ergebnisse automatisch synchronisieren (Opt-in; schreibt <code>cache/</code>, <code>site/datasets/</code>, <code>config/data.json</code>, <code>data/</code>, <code>results/</code>). Standardmäßig aus.</label>
+        <label class="storage-field"><span>Data-Sync-Ziel</span>
+          <select id="storage-data-sync-mode">
+            <option value="git">Git-Repo (Push nach origin/main)</option>
+            <option value="local">Lokaler Ordner (Backup-Ziel)</option>
+          </select>
+        </label>
+        <p class="storage-note">Git-Modus verhält sich wie bisher und pusht ins <code>origin/main</code>. Lokal-Modus spiegelt dieselben Daten in das oben gewählte lokale Backup-Ziel.</p>
+      </section>
 
       <div class="data-actions">
         <button type="button" class="btn" id="storage-save">💾 Speichern &amp; anwenden</button>
@@ -526,6 +566,7 @@ import { createUndoController } from './agent-actions.mjs';
 import { createWatchlistController, bindWatchlistClicks } from './watchlist-ui.mjs';
 import { createChatPanel, openChatPopout, createKiConfigDialog } from './agent-chat.mjs';
 import { createPineStudioController } from './pine-studio.mjs';
+import { createStorageBackupController, BACKUP_SCOPES } from './storage-backup.mjs';
 import { normalizeFocusMarks } from './focus-marks.mjs';
 const params = new URLSearchParams(location.search);
 const setId = (params.get('set') || '').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -1200,6 +1241,28 @@ pollDataStatus().catch(() => {});
 if (dataJobState && dataJobState.state === 'running') startDataPolling();
 
 // ---------------------------------------------------------------- Speicher-Einstellungen (Lokal / GitHub / Google Drive)
+const storageBackupCtrl = createStorageBackupController({
+  fetchImpl: (...args) => fetch(...args),
+  confirmImpl: (msg) => window.confirm(msg),
+  downloadImpl: (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  elements: {
+    path: $('backup-path'),
+    auto: $('backup-auto'),
+    interval: $('backup-interval'),
+    scopes: Object.fromEntries(BACKUP_SCOPES.map((s) => [s.id, $('backup-scope-' + s.id)])),
+    status: $('backup-status'),
+    summary: $('backup-summary'),
+  },
+});
 function setStorageStatus(text, isErr = false, isOk = false) {
   const el = $('storage-status');
   if (!el) return;
@@ -1217,8 +1280,9 @@ function updateStorageSections() {
   $('gd-creds-file-field').hidden = mode !== 'api';
   $('gd-creds-json-field').hidden = mode !== 'api';
 }
-function fillStorageForm(cfg, status) {
+function fillStorageForm(cfg, status, backup) {
   const gh = cfg.github || {}, gd = cfg.gdrive || {};
+  const ds = cfg.dataSync || {};
   $('storage-backend').value = cfg.backend || 'local';
   $('storage-local-dir').value = cfg.localDir || '.rhcharting/state';
   $('storage-auto-sync').checked = cfg.autoSync !== false;
@@ -1232,7 +1296,9 @@ function fillStorageForm(cfg, status) {
   $('gd-folder-id').value = gd.folderId || '';
   $('gd-credentials-file').value = gd.credentialsFile || '';
   $('gd-credentials-json').value = '';
-  $('storage-data-sync').checked = !!(cfg.dataSync && cfg.dataSync.enabled);
+  $('storage-data-sync').checked = !!ds.enabled;
+  $('storage-data-sync-mode').value = ds.mode === 'local' ? 'local' : 'git';
+  storageBackupCtrl.fill(cfg, backup || {});
   updateStorageSections();
   const labels = { local: 'Lokal', github: 'GitHub', gdrive: 'Google Drive' };
   const parts = [
@@ -1268,7 +1334,8 @@ function readStorageForm() {
     autoSync: $('storage-auto-sync').checked,
     github: gh,
     gdrive: gd,
-    dataSync: { enabled: $('storage-data-sync').checked },
+    dataSync: { enabled: $('storage-data-sync').checked, mode: $('storage-data-sync-mode').value || 'git' },
+    localBackup: storageBackupCtrl.read(),
   };
 }
 async function openStorageDialog() {
@@ -1280,7 +1347,7 @@ async function openStorageDialog() {
     const r = await fetch('/api/storage', { cache: 'no-store' });
     const out = await r.json();
     if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
-    fillStorageForm(out.config || {}, out.status || {});
+    fillStorageForm(out.config || {}, out.status || {}, out.backup || {});
     setStorageStatus('Bereit', false, true);
   } catch (e) {
     setStorageStatus('Einstellungen konnten nicht geladen werden: ' + e.message, true);
@@ -1302,7 +1369,7 @@ $('storage-save').addEventListener('click', async () => {
     });
     const out = await r.json().catch(() => ({}));
     if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
-    fillStorageForm(out.config || {}, out.status || {});
+    fillStorageForm(out.config || {}, out.status || {}, out.backup || {});
     setStorageStatus('Gespeichert und aktiv. Bei Backend-Wechsel ggf. Seite neu laden.', false, true);
     if (out.status) paintGithub(out.status);
     refreshSyncStatus();
@@ -1322,6 +1389,15 @@ $('storage-test').addEventListener('click', async () => {
   } catch (e) {
     setStorageStatus('✗ Test fehlgeschlagen: ' + e.message, true);
   }
+});
+$('backup-now').addEventListener('click', async () => { await storageBackupCtrl.backupNow(); });
+$('backup-restore').addEventListener('click', async () => { await storageBackupCtrl.restore(); });
+$('backup-export').addEventListener('click', async () => { await storageBackupCtrl.exportBackup(); });
+$('backup-import-btn').addEventListener('click', () => $('backup-import-file').click());
+$('backup-import-file').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (file) await storageBackupCtrl.importBackup(file);
+  e.target.value = '';
 });
 
 // ---------------------------------------------------------------- statische Karten/Tabellen (legacy Pine + generische Bundles)

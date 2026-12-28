@@ -11,18 +11,43 @@ Secrets (GitHub-Token, Service-Account-JSON) werden nie an die UI zurückgegeben
 """
 import base64
 import copy
+import hashlib
+import io
 import json
 import os
 import re
+import shutil
+import stat
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from datetime import datetime, timezone
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_LOCAL_DIR = ".rhcharting/state"
+SCOPE_IDS = ("state", "pine", "results", "datasets", "config", "data", "cache")
+DEFAULT_BACKUP_SCOPES = ["state", "pine", "results", "datasets", "config", "data"]
+DATA_SYNC_SCOPES = ("cache", "datasets", "config", "data", "results")
+BACKUP_MANIFEST = "backup-manifest.json"
+BACKUP_VERSION = 1
+# Dateinamen/Pfadteile, die niemals in ein Backup oder einen Export gehoeren.
+SECRET_NAMES = {
+    "storage.json",
+    "agent_token",
+    "github_token",
+    "gdrive_service_account.json",
+    "chat_config.json",
+    "chat_history.json",
+    "chat_session.json",
+    "agent_log.jsonl",
+    "service_account.json",
+    "credentials.json",
+    "auth.json",
+    "opencode.json",
+}
 DEFAULT_CONFIG = {
     "version": 1,
     "backend": "local",
@@ -30,7 +55,13 @@ DEFAULT_CONFIG = {
     "autoSync": True,
     "github": {"repo": "", "branch": "main", "path": "state", "tokenFile": ""},
     "gdrive": {"mode": "mounted", "path": "", "folderId": "", "credentialsFile": ""},
-    "dataSync": {"enabled": False},
+    "dataSync": {"enabled": False, "mode": "git"},
+    "localBackup": {
+        "path": "",
+        "scopes": list(DEFAULT_BACKUP_SCOPES),
+        "auto": False,
+        "intervalMinutes": 30,
+    },
 }
 BACKENDS = ("local", "github", "gdrive")
 BACKEND_LABELS = {"local": "Lokal", "github": "GitHub", "gdrive": "Google Drive"}
@@ -83,6 +114,35 @@ def _read_config_file(path):
         return {}
 
 
+def is_secret_path(rel):
+    """True, wenn ein relativer Pfad Secrets/Konfiguration enthaelt (fail-closed)."""
+    rel = str(rel or "").replace("\\", "/").strip("/")
+    if not rel:
+        return True
+    parts = [p for p in rel.split("/") if p not in ("", ".")]
+    for part in parts:
+        low = part.lower()
+        if low in (".rhcharting", ".git", ".env", ".env.local", ".ssh"):
+            return True
+        if low.startswith(".env.") or low in SECRET_NAMES:
+            return True
+        if "service_account" in low or low.endswith("_token") or low.endswith(".pem"):
+            return True
+    return False
+
+
+def normalize_scopes(value, default=None):
+    """Validiert eine Bereichsliste gegen SCOPE_IDS; None -> Default."""
+    if value is None:
+        return list(default if default is not None else DEFAULT_BACKUP_SCOPES)
+    if isinstance(value, str):
+        value = [p.strip() for p in value.split(",") if p.strip()]
+    if not isinstance(value, (list, tuple, set)):
+        return list(default if default is not None else DEFAULT_BACKUP_SCOPES)
+    chosen = {str(v).strip().lower() for v in value}
+    return [s for s in SCOPE_IDS if s in chosen]
+
+
 def normalize_config(raw=None, base_dir=BASE_DIR):
     cfg = _deep_copy(DEFAULT_CONFIG)
     raw = raw if isinstance(raw, dict) else {}
@@ -111,6 +171,18 @@ def normalize_config(raw=None, base_dir=BASE_DIR):
     })
     ds = raw.get("dataSync") if isinstance(raw.get("dataSync"), dict) else {}
     cfg["dataSync"]["enabled"] = _as_bool(ds.get("enabled"), bool(raw.get("dataSyncEnabled", False)))
+    mode = str(ds.get("mode") or cfg["dataSync"]["mode"]).strip().lower()
+    cfg["dataSync"]["mode"] = "local" if mode == "local" else "git"
+    lb = raw.get("localBackup") if isinstance(raw.get("localBackup"), dict) else {}
+    cfg["localBackup"]["path"] = str(lb.get("path") if lb.get("path") is not None
+                                    else cfg["localBackup"]["path"]).strip()
+    cfg["localBackup"]["scopes"] = normalize_scopes(lb.get("scopes"), cfg["localBackup"]["scopes"])
+    cfg["localBackup"]["auto"] = _as_bool(lb.get("auto"), cfg["localBackup"]["auto"])
+    try:
+        interval = int(lb.get("intervalMinutes", cfg["localBackup"]["intervalMinutes"]))
+    except (TypeError, ValueError):
+        interval = cfg["localBackup"]["intervalMinutes"]
+    cfg["localBackup"]["intervalMinutes"] = max(1, min(1440, interval))
 
     env = os.environ
     if env.get("RHCHARTING_STORAGE_BACKEND"):
@@ -145,6 +217,14 @@ def normalize_config(raw=None, base_dir=BASE_DIR):
         cfg["gdrive"]["credentialsFile"] = env["RHCHARTING_GDRIVE_CREDENTIALS"].strip()
     if env.get("RHCHARTING_DATA_SYNC") is not None:
         cfg["dataSync"]["enabled"] = _as_bool(env.get("RHCHARTING_DATA_SYNC"), cfg["dataSync"]["enabled"])
+    if env.get("RHCHARTING_DATA_SYNC_MODE"):
+        m = env["RHCHARTING_DATA_SYNC_MODE"].strip().lower()
+        cfg["dataSync"]["mode"] = "local" if m == "local" else "git"
+    if env.get("RHCHARTING_LOCAL_BACKUP_PATH"):
+        cfg["localBackup"]["path"] = env["RHCHARTING_LOCAL_BACKUP_PATH"].strip()
+    if env.get("RHCHARTING_LOCAL_BACKUP_AUTO") is not None:
+        cfg["localBackup"]["auto"] = _as_bool(env.get("RHCHARTING_LOCAL_BACKUP_AUTO"),
+                                             cfg["localBackup"]["auto"])
     return cfg
 
 
@@ -521,6 +601,11 @@ class StorageManager:
         self._timer = None
         self._pending = set()
         self._pending_key = None
+        self._backup_lock = threading.RLock()
+        self._backup_auto_timer = None
+        self._backup_interval_timer = None
+        self.backup_state = {"state": "idle", "lastBackup": None, "files": 0, "bytes": 0,
+                             "copied": 0, "skipped": 0, "message": "", "error": None}
         self.config = None
         self.local_dir = ""
         self.backend = None
@@ -575,6 +660,7 @@ class StorageManager:
                 self.status.update({"state": "paused", "message": "Auto-Sync aus – manuell synchronisieren"})
             else:
                 self.status.update({"state": "idle", "message": "bereit"})
+        self._restart_backup_interval_timer()
         return self.info()
 
     def local_path(self, name):
@@ -629,11 +715,13 @@ class StorageManager:
             if not self.backend.is_remote:
                 self.status.update({"state": "ok", "lastSync": now_iso(),
                                      "message": "Lokal gespeichert", "commit": None})
+                self.schedule_backup("state")
                 return
             self._pending.add(name)
             if not self.config["autoSync"]:
                 self.status.update({"state": "paused",
                                     "message": f"{len(self._pending)} Datei(en) ausstehend (Auto-Sync aus)"})
+                self.schedule_backup("state")
                 return
             self.status.update({"state": "pending",
                                 "message": f"Änderung {name} – Sync in {self.debounce:g}s"})
@@ -642,6 +730,7 @@ class StorageManager:
             self._timer = threading.Timer(self.debounce, self.sync_now)
             self._timer.daemon = True
             self._timer.start()
+            self.schedule_backup("state")
 
     def list_local_names(self):
         names = []
@@ -744,6 +833,612 @@ class StorageManager:
                         "lastReadError": None,
                     })
             return self.info()
+
+    # -- Lokales Backup / Restore / Export / Import ---------------------------
+
+    def data_sync_mode(self):
+        with self._lock:
+            return (self.config.get("dataSync") or {}).get("mode") or "git"
+
+    def _backup_config(self):
+        with self._lock:
+            return _deep_copy(self.config.get("localBackup") or {})
+
+    def _workspace_scope_root(self, scope):
+        if scope == "state":
+            return self.local_dir
+        if scope == "pine":
+            return os.path.join(self.base_dir, "pine")
+        if scope == "results":
+            return os.path.join(self.base_dir, "results")
+        if scope == "datasets":
+            return os.path.join(self.base_dir, "site", "datasets")
+        if scope == "config":
+            return os.path.join(self.base_dir, "config", "data.json")
+        if scope == "data":
+            return os.path.join(self.base_dir, "data")
+        if scope == "cache":
+            return os.path.join(self.base_dir, "cache")
+        raise StorageError(f"Unbekannter Backup-Bereich: {scope}")
+
+    @staticmethod
+    def _scope_dest_prefix(scope):
+        return {
+            "state": "state",
+            "pine": "pine",
+            "results": "results",
+            "datasets": "site/datasets",
+            "config": "config/data.json",
+            "data": "data",
+            "cache": "cache",
+        }[scope]
+
+    def _scope_for_rel(self, rel):
+        rel = rel.replace("\\", "/").lstrip("/")
+        if rel == "config/data.json":
+            return "config"
+        for scope, prefix in (("datasets", "site/datasets/"), ("state", "state/"),
+                              ("pine", "pine/"), ("results", "results/"),
+                              ("data", "data/"), ("cache", "cache/")):
+            if rel.startswith(prefix):
+                return scope
+        return None
+
+    def _rel_to_workspace_path(self, rel):
+        rel = rel.replace("\\", "/")
+        scope = self._scope_for_rel(rel)
+        if scope is None or is_secret_path(rel):
+            raise StorageError(f"Unerlaubter Pfad im Backup: {rel}")
+        if scope == "config":
+            root = os.path.abspath(self.base_dir)
+            target = os.path.join(root, "config", "data.json")
+        elif scope == "state":
+            root = os.path.abspath(self.local_dir)
+            rest = rel[len("state/"):]
+            target = os.path.join(root, *rest.split("/"))
+        else:
+            root = os.path.abspath(self.base_dir)
+            prefix = self._scope_dest_prefix(scope) + "/"
+            rest = rel[len(prefix):]
+            target = os.path.join(root, *prefix.rstrip("/").split("/"), *rest.split("/"))
+        target = os.path.abspath(target)
+        try:
+            inside = os.path.commonpath([root, target]) == root
+        except ValueError:
+            inside = False
+        if not inside or target == root:
+            raise StorageError(f"Unerlaubter Pfad im Backup: {rel}")
+        return target
+
+    def _selected_scopes(self, scopes):
+        if scopes is None:
+            scopes = self._backup_config().get("scopes")
+            if scopes is None:
+                scopes = list(DEFAULT_BACKUP_SCOPES)
+        if isinstance(scopes, str):
+            scopes = [p.strip() for p in scopes.split(",") if p.strip()]
+        if not isinstance(scopes, (list, tuple, set)):
+            raise StorageError("Bereiche müssen eine Liste sein")
+        chosen = []
+        for item in scopes:
+            s = str(item or "").strip().lower()
+            if not s:
+                continue
+            if s not in SCOPE_IDS:
+                raise StorageError(f"Unbekannter Backup-Bereich: {item}")
+            if s not in chosen:
+                chosen.append(s)
+        out = [s for s in SCOPE_IDS if s in chosen]
+        if not out:
+            raise StorageError("Keine Backup-Bereiche ausgewählt")
+        return out
+
+    def _backup_target_dir(self, override=None):
+        raw = override if override is not None else self._backup_config().get("path")
+        raw = str(raw or "").strip()
+        if not raw:
+            raise StorageError("Kein lokales Backup-Ziel konfiguriert (Pfad fehlt)")
+        target = _resolve(self.base_dir, raw)
+        if not os.path.exists(target):
+            raise StorageError(f"Lokales Backup-Ziel (Ordner) fehlt: {target}")
+        if not os.path.isdir(target):
+            raise StorageError(f"Lokales Backup-Ziel ist kein Ordner: {target}")
+        if not os.access(target, os.W_OK):
+            raise StorageError(f"Lokales Backup-Ziel nicht beschreibbar: {target}")
+        return os.path.abspath(target)
+
+    def _resolve_backup_source(self, source=None):
+        raw = source if source is not None else self._backup_config().get("path")
+        raw = str(raw or "").strip()
+        if not raw:
+            raise StorageError("Kein lokales Backup-Ziel konfiguriert (Pfad fehlt)")
+        directory = _resolve(self.base_dir, raw)
+        if not os.path.isdir(directory):
+            raise StorageError(f"Lokales Backup-Ziel nicht gefunden: {directory}")
+        return os.path.abspath(directory)
+
+    def _collect_scope_files(self, scope):
+        root = self._workspace_scope_root(scope)
+        prefix = self._scope_dest_prefix(scope)
+        out = []
+        if scope == "config":
+            rel = "config/data.json"
+            if os.path.isfile(root) and not os.path.islink(root) and not is_secret_path(rel):
+                out.append((rel, root, scope))
+            return out
+        if not os.path.isdir(root):
+            return out
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            dirnames[:] = sorted(
+                d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))
+            )
+            for name in sorted(filenames):
+                full = os.path.join(dirpath, name)
+                if os.path.islink(full) or not os.path.isfile(full):
+                    continue
+                rel_inside = os.path.relpath(full, root).replace(os.sep, "/")
+                rel = f"{prefix}/{rel_inside}"
+                if is_secret_path(rel) or is_secret_path(rel_inside):
+                    continue
+                out.append((rel, full, scope))
+        return out
+
+    @staticmethod
+    def _sha256_file(path):
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest()
+
+    def _atomic_copy_file(self, src, dst):
+        parent = os.path.dirname(dst)
+        tmp = f"{dst}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            os.makedirs(parent, exist_ok=True)
+            with open(src, "rb") as fin, open(tmp, "wb") as fout:
+                shutil.copyfileobj(fin, fout, 1024 * 1024)
+                fout.flush()
+                os.fsync(fout.fileno())
+            os.replace(tmp, dst)
+        except OSError as e:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            raise StorageError(f"Kopieren fehlgeschlagen ({src} -> {dst}): {e}") from e
+
+    def _atomic_extract(self, zf, zinfo, dst):
+        parent = os.path.dirname(dst)
+        tmp = f"{dst}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            os.makedirs(parent, exist_ok=True)
+            with zf.open(zinfo, "r") as fin, open(tmp, "wb") as fout:
+                shutil.copyfileobj(fin, fout, 1024 * 1024)
+                fout.flush()
+                os.fsync(fout.fileno())
+            os.replace(tmp, dst)
+        except OSError as e:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            raise StorageError(f"Schreiben fehlgeschlagen ({dst}): {e}") from e
+
+    @staticmethod
+    def _read_manifest(root):
+        path = os.path.join(root, BACKUP_MANIFEST)
+        if not os.path.isfile(path):
+            return None
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else None
+        except Exception:
+            return None
+
+    def backup_local(self, scopes=None, target=None, reason="manual", update_status=True):
+        with self._backup_lock:
+            try:
+                selected = self._selected_scopes(scopes)
+                target_dir = self._backup_target_dir(target)
+                prev = self._read_manifest(target_dir) or {}
+                prev_map = {}
+                for entry in prev.get("files") or []:
+                    if isinstance(entry, dict) and entry.get("path"):
+                        prev_map[str(entry["path"])] = entry
+                entries, seen = [], set()
+                copied = skipped = total_bytes = 0
+                for sc in selected:
+                    for rel, src, scope in self._collect_scope_files(sc):
+                        if rel in seen or is_secret_path(rel):
+                            continue
+                        seen.add(rel)
+                        try:
+                            size = os.path.getsize(src)
+                            src_hash = self._sha256_file(src)
+                        except OSError as e:
+                            raise StorageError(f"Quelle nicht lesbar: {src}: {e}") from e
+                        dst = os.path.join(target_dir, *rel.split("/"))
+                        if os.path.commonpath([target_dir, os.path.abspath(dst)]) != target_dir:
+                            raise StorageError(f"Unerlaubter Zielpfad: {rel}")
+                        same = False
+                        if os.path.isfile(dst) and not os.path.islink(dst):
+                            try:
+                                same = (os.path.getsize(dst) == size
+                                        and self._sha256_file(dst) == src_hash)
+                            except OSError:
+                                same = False
+                        if same:
+                            skipped += 1
+                        else:
+                            self._atomic_copy_file(src, dst)
+                            copied += 1
+                        entries.append({"path": rel, "scope": scope, "size": size,
+                                        "sha256": src_hash})
+                        total_bytes += size
+                for rel, old in prev_map.items():
+                    if rel in seen or is_secret_path(rel):
+                        continue
+                    old_scope = old.get("scope") or self._scope_for_rel(rel)
+                    if old_scope in selected:
+                        continue
+                    dst = os.path.join(target_dir, *rel.split("/"))
+                    if os.path.isfile(dst):
+                        entries.append({"path": rel, "scope": old_scope,
+                                        "size": int(old.get("size") or 0),
+                                        "sha256": old.get("sha256") or ""})
+                entries.sort(key=lambda e: e["path"])
+                present_scopes = {e.get("scope") for e in entries}
+                manifest_scopes = [s for s in SCOPE_IDS if s in selected or s in present_scopes]
+                manifest = {
+                    "version": BACKUP_VERSION,
+                    "createdAt": now_iso(),
+                    "app": "RHCharting",
+                    "scopes": manifest_scopes,
+                    "files": entries,
+                    "fileCount": len(entries),
+                    "totalBytes": sum(int(e.get("size") or 0) for e in entries),
+                }
+                _atomic_write_bytes(
+                    os.path.join(target_dir, BACKUP_MANIFEST),
+                    (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+                )
+                result = {"ok": True, "path": target_dir, "scopes": selected,
+                          "copied": copied, "skipped": skipped, "files": len(entries),
+                          "bytes": manifest["totalBytes"], "createdAt": manifest["createdAt"],
+                          "reason": reason}
+                if update_status:
+                    with self._lock:
+                        self.backup_state.update({
+                            "state": "ok", "lastBackup": manifest["createdAt"],
+                            "files": len(entries), "bytes": manifest["totalBytes"],
+                            "copied": copied, "skipped": skipped, "error": None,
+                            "message": f"{copied} neu, {skipped} unverändert · {len(entries)} Dateien",
+                        })
+                return result
+            except Exception as e:
+                err = e if isinstance(e, StorageError) else StorageError(f"Lokales Backup fehlgeschlagen: {e}")
+                if update_status:
+                    with self._lock:
+                        self.backup_state.update({"state": "error", "error": str(err)[:300],
+                                                  "message": str(err)[:300]})
+                if err is e:
+                    raise
+                raise err from e
+
+    def backup_status(self):
+        with self._lock:
+            cfg = _deep_copy(self.config.get("localBackup") or {})
+            st = dict(self.backup_state)
+        raw = str(cfg.get("path") or "").strip()
+        target = _resolve(self.base_dir, raw) if raw else ""
+        manifest = self._read_manifest(target) if target and os.path.isdir(target) else None
+        if manifest:
+            st["lastBackup"] = manifest.get("createdAt")
+            st["files"] = manifest.get("fileCount", len(manifest.get("files") or []))
+            st["bytes"] = manifest.get("totalBytes", 0)
+            if st.get("state") in ("idle", None):
+                st["state"] = "ok"
+                st["message"] = "Backup vorhanden"
+        st.update({
+            "configured": bool(target),
+            "path": target,
+            "rawPath": raw,
+            "scopes": cfg.get("scopes") or [],
+            "auto": bool(cfg.get("auto")),
+            "intervalMinutes": cfg.get("intervalMinutes") or 30,
+        })
+        return st
+
+    def _rollback_dir(self):
+        raw = str(self._backup_config().get("path") or "").strip()
+        if raw:
+            root = os.path.join(self._backup_target_dir(None), "_rollback")
+        else:
+            root = os.path.join(self.base_dir, ".rhcharting", "rollback")
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+        try:
+            os.makedirs(os.path.join(root, stamp), exist_ok=True)
+        except OSError as e:
+            raise StorageError(f"Rollback-Ordner nicht anlegbar: {e}") from e
+        return os.path.join(root, stamp)
+
+    def restore_local(self, scopes=None, confirm=False, source=None):
+        if not confirm:
+            raise StorageError("Wiederherstellung erfordert Bestätigung")
+        with self._backup_lock:
+            source_dir = self._resolve_backup_source(source)
+            manifest = self._read_manifest(source_dir)
+            if not manifest:
+                raise StorageError(f"Kein lokales Backup gefunden (Manifest fehlt): {source_dir}")
+            file_entries = [e for e in (manifest.get("files") or []) if isinstance(e, dict)]
+            if scopes is None:
+                base_scopes = manifest.get("scopes")
+                if not base_scopes:
+                    present = {e.get("scope") for e in file_entries}
+                    base_scopes = [s for s in SCOPE_IDS if s in present]
+                selected = self._selected_scopes(base_scopes or None)
+            else:
+                selected = self._selected_scopes(scopes)
+            chosen = [e for e in file_entries if e.get("scope") in selected and e.get("path")]
+            if not chosen:
+                raise StorageError("Keine passenden Dateien im lokalen Backup gefunden")
+            plan = []
+            for e in chosen:
+                rel = str(e["path"])
+                if is_secret_path(rel):
+                    raise StorageError(f"Secret-Datei im Backup abgelehnt: {rel}")
+                src = os.path.abspath(os.path.join(source_dir, *rel.split("/")))
+                try:
+                    inside = os.path.commonpath([source_dir, src]) == source_dir
+                except ValueError:
+                    inside = False
+                if not inside:
+                    raise StorageError(f"Unerlaubter Pfad im Backup: {rel}")
+                if not os.path.isfile(src) or os.path.islink(src):
+                    raise StorageError(f"Backup-Datei fehlt oder ist ungültig: {rel}")
+                dst = self._rel_to_workspace_path(rel)
+                plan.append((src, dst, int(e.get("size") or os.path.getsize(src))))
+            rollback_dir = self._rollback_dir()
+            self.backup_local(scopes=selected, target=rollback_dir, reason="pre-restore",
+                              update_status=False)
+            restored = total = 0
+            try:
+                for src, dst, size in plan:
+                    self._atomic_copy_file(src, dst)
+                    restored += 1
+                    total += size
+            except Exception as e:
+                raise StorageError(
+                    f"Wiederherstellung fehlgeschlagen (Rollback unter {rollback_dir}): {e}"
+                ) from e
+            with self._lock:
+                self.backup_state.update({"state": "ok", "error": None,
+                                          "message": f"{restored} Datei(en) wiederhergestellt"})
+            return {"ok": True, "scopes": selected, "files": restored, "bytes": total,
+                    "source": source_dir, "rollbackPath": rollback_dir}
+
+    def export_backup(self, scopes=None):
+        with self._backup_lock:
+            selected = self._selected_scopes(scopes)
+            collected = []
+            for sc in selected:
+                collected.extend(self._collect_scope_files(sc))
+            collected.sort(key=lambda t: t[0])
+            entries = []
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for rel, src, scope in collected:
+                    if is_secret_path(rel):
+                        continue
+                    try:
+                        with open(src, "rb") as f:
+                            data = f.read()
+                    except OSError as e:
+                        raise StorageError(f"Quelle nicht lesbar: {src}: {e}") from e
+                    zf.writestr(rel, data)
+                    entries.append({"path": rel, "scope": scope, "size": len(data),
+                                    "sha256": hashlib.sha256(data).hexdigest()})
+                manifest = {
+                    "version": BACKUP_VERSION,
+                    "createdAt": now_iso(),
+                    "app": "RHCharting",
+                    "scopes": [s for s in SCOPE_IDS if any(e["scope"] == s for e in entries)
+                               or s in selected],
+                    "files": entries,
+                    "fileCount": len(entries),
+                    "totalBytes": sum(e["size"] for e in entries),
+                }
+                zf.writestr(BACKUP_MANIFEST,
+                            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+            return buf.getvalue(), manifest
+
+    def _validate_zip(self, raw):
+        if not isinstance(raw, (bytes, bytearray)) or not raw:
+            raise ValueError("Leeres ZIP-Archiv")
+        try:
+            zf = zipfile.ZipFile(io.BytesIO(bytes(raw)))
+        except (zipfile.BadZipFile, OSError, ValueError) as e:
+            raise ValueError(f"Ungültiges ZIP-Archiv: {e}") from e
+        entries = []
+        manifest = None
+        total_size = 0
+        with zf:
+            infos = zf.infolist()
+            if len(infos) > 20000:
+                raise ValueError("ZIP enthält zu viele Einträge")
+            for info in infos:
+                if info.is_dir():
+                    continue
+                name = info.filename
+                if "\\" in name:
+                    raise ValueError(f"Unerlaubter Pfad im ZIP: {name}")
+                parts = name.split("/")
+                if (name.startswith("/") or re.match(r"^[A-Za-z]:", name)
+                        or any(p in ("", ".", "..") for p in parts)):
+                    raise ValueError(f"Unerlaubter Pfad im ZIP: {name}")
+                mode = (info.external_attr >> 16) & 0o170000
+                if mode == stat.S_IFLNK:
+                    raise ValueError(f"Symbolische Links sind im Backup nicht erlaubt: {name}")
+                if info.flag_bits & 0x1:
+                    raise ValueError("Verschlüsselte ZIP-Einträge werden nicht unterstützt")
+                if name == BACKUP_MANIFEST:
+                    if info.file_size > 2 * 1024 * 1024:
+                        raise ValueError("Backup-Manifest ist zu groß")
+                    try:
+                        manifest = json.loads(zf.read(info).decode("utf-8"))
+                    except Exception as e:
+                        raise ValueError(f"Backup-Manifest ungültig: {e}") from e
+                    if not isinstance(manifest, dict):
+                        raise ValueError("Backup-Manifest ungültig")
+                    continue
+                if is_secret_path(name):
+                    raise ValueError(f"Secret-Datei ist im Backup nicht erlaubt: {name}")
+                scope = self._scope_for_rel(name)
+                if scope is None:
+                    raise ValueError(f"Unerlaubter Pfad im Backup: {name}")
+                total_size += int(info.file_size)
+                if info.file_size > 256 * 1024 * 1024 or total_size > 1024 * 1024 * 1024:
+                    raise ValueError("ZIP-Archiv ist zu groß")
+                entries.append({"rel": name, "scope": scope, "size": int(info.file_size)})
+        return entries, manifest
+
+    def inspect_import(self, raw, scopes=None):
+        with self._backup_lock:
+            entries, manifest = self._validate_zip(raw)
+            if scopes is not None:
+                selected = self._selected_scopes(scopes)
+            else:
+                present = {e["scope"] for e in entries}
+                selected = [s for s in SCOPE_IDS if s in present]
+            chosen = [e for e in entries if e["scope"] in selected]
+            if not chosen:
+                raise ValueError("Keine passenden Backup-Dateien für die gewählten Bereiche")
+            per_scope = {}
+            for e in chosen:
+                item = per_scope.setdefault(e["scope"], {"files": 0, "bytes": 0})
+                item["files"] += 1
+                item["bytes"] += e["size"]
+            return {
+                "ok": True,
+                "dryRun": True,
+                "summary": {
+                    "files": len(chosen),
+                    "bytes": sum(e["size"] for e in chosen),
+                    "scopes": selected,
+                    "perScope": per_scope,
+                    "createdAt": manifest.get("createdAt") if manifest else None,
+                },
+            }
+
+    def apply_import(self, raw, scopes=None, confirm=False):
+        if not confirm:
+            raise StorageError("Import erfordert Bestätigung")
+        with self._backup_lock:
+            try:
+                entries, _manifest = self._validate_zip(raw)
+            except ValueError as e:
+                raise StorageError(str(e)) from e
+            if scopes is None:
+                present = {e["scope"] for e in entries}
+                selected = [s for s in SCOPE_IDS if s in present]
+            else:
+                selected = self._selected_scopes(scopes)
+            chosen = [e for e in entries if e["scope"] in selected]
+            if not chosen:
+                raise StorageError("Keine passenden Backup-Dateien für die gewählten Bereiche")
+            for e in chosen:
+                self._rel_to_workspace_path(e["rel"])
+            rollback_dir = self._rollback_dir()
+            self.backup_local(scopes=selected, target=rollback_dir, reason="pre-import",
+                              update_status=False)
+            restored = total = 0
+            try:
+                with zipfile.ZipFile(io.BytesIO(bytes(raw))) as zf:
+                    by_name = {info.filename: info for info in zf.infolist()}
+                    for e in chosen:
+                        info = by_name.get(e["rel"])
+                        if info is None:
+                            raise StorageError(f"ZIP-Eintrag fehlt: {e['rel']}")
+                        dst = self._rel_to_workspace_path(e["rel"])
+                        self._atomic_extract(zf, info, dst)
+                        restored += 1
+                        total += e["size"]
+            except Exception as e:
+                message = str(e) if isinstance(e, StorageError) else f"Import fehlgeschlagen: {e}"
+                raise StorageError(
+                    f"{message} (Rollback verfügbar unter {rollback_dir})"
+                ) from e
+            with self._lock:
+                self.backup_state.update({"state": "ok", "error": None,
+                                          "message": f"{restored} Datei(en) importiert"})
+            return {"ok": True, "applied": True, "scopes": selected, "files": restored,
+                    "bytes": total, "rollbackPath": rollback_dir}
+
+    def data_sync_local(self, paths=None):
+        scopes = []
+        if paths:
+            mapping = (("site/datasets", "datasets"), ("config/data.json", "config"),
+                       ("cache", "cache"), ("data", "data"), ("results", "results"))
+            for p in paths:
+                p = str(p or "").replace("\\", "/").strip("/")
+                for prefix, scope in mapping:
+                    if (p == prefix or p.startswith(prefix + "/")) and scope not in scopes:
+                        scopes.append(scope)
+        else:
+            scopes = list(DATA_SYNC_SCOPES)
+        if not scopes:
+            raise StorageError("Keine Datensync-Pfade erkannt")
+        result = self.backup_local(scopes=scopes, reason="dataSync")
+        result["message"] = f"{result['copied']} Datei(en) lokal gespiegelt -> {result['path']}"
+        return result
+
+    def schedule_backup(self, reason="auto", delay=3.0):
+        cfg = self._backup_config()
+        if not cfg.get("auto") or not str(cfg.get("path") or "").strip():
+            return
+        with self._lock:
+            if self._backup_auto_timer is not None:
+                self._backup_auto_timer.cancel()
+            timer = threading.Timer(float(delay), self._run_auto_backup, args=(reason,))
+            timer.daemon = True
+            self._backup_auto_timer = timer
+            timer.start()
+
+    def _run_auto_backup(self, reason="auto"):
+        try:
+            self.backup_local(scopes=self._backup_config().get("scopes"), reason=reason)
+        except Exception:
+            pass
+
+    def _restart_backup_interval_timer(self):
+        with self._lock:
+            old = self._backup_interval_timer
+            self._backup_interval_timer = None
+            cfg = dict((self.config or {}).get("localBackup") or {})
+        if old is not None:
+            old.cancel()
+        if not cfg.get("auto") or not str(cfg.get("path") or "").strip():
+            return
+        try:
+            minutes = float(cfg.get("intervalMinutes") or 30)
+        except (TypeError, ValueError):
+            minutes = 30.0
+        minutes = max(1.0, minutes)
+        timer = threading.Timer(minutes * 60.0, self._interval_backup_tick)
+        timer.daemon = True
+        with self._lock:
+            self._backup_interval_timer = timer
+        timer.start()
+
+    def _interval_backup_tick(self):
+        try:
+            self._run_auto_backup("interval")
+        finally:
+            self._restart_backup_interval_timer()
 
     def info(self):
         with self._lock:

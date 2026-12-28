@@ -55,6 +55,7 @@ STATE_DIR = STORAGE.local_dir
 PORT = int(os.environ.get("LUMEN_PINE_PORT", "8765"))
 MAX_BODY = 8 * 1024 * 1024
 MAX_BUNDLE_BODY = 64 * 1024 * 1024
+MAX_BACKUP_BODY = 256 * 1024 * 1024
 AUTO_SYNC = os.environ.get("LUMEN_AUTO_GITHUB_SYNC", "1").strip().lower() not in ("0", "false", "no", "off")
 SYNC_DEBOUNCE = float(os.environ.get("LUMEN_SYNC_DEBOUNCE", "6"))
 STATE_LOCK = threading.RLock()
@@ -302,6 +303,11 @@ class GithubSyncer:
     def enabled(self, refresh=False):
         if not AUTO_SYNC or not STORAGE.data_sync_enabled():
             return False
+        if STORAGE.data_sync_mode() == "local":
+            cfg = STORAGE.public_config().get("localBackup") or {}
+            has_path = bool(str(cfg.get("path") or "").strip())
+            self._enabled = has_path
+            return has_path
         if self._enabled is not None and not refresh:
             return self._enabled
         ok = False
@@ -315,19 +321,26 @@ class GithubSyncer:
         return ok
 
     def info(self):
+        local_mode = STORAGE.data_sync_mode() == "local"
         if self.enabled():
             if self.status.get("state") == "disabled":
-                self.status.update({"enabled": True, "state": "idle", "message": "bereit"})
+                self.status.update({"enabled": True, "state": "idle",
+                                    "message": "Lokaler Datensync bereit" if local_mode else "bereit"})
         else:
-            self.status.update({"enabled": False, "state": "disabled",
-                                "message": "Datensync deaktiviert (Opt-in in Speicher-Einstellungen)"})
+            if local_mode and STORAGE.data_sync_enabled():
+                message = "Lokaler Datensync: Backup-Ziel fehlt"
+            else:
+                message = "Datensync deaktiviert (Opt-in in Speicher-Einstellungen)"
+            self.status.update({"enabled": False, "state": "disabled", "message": message})
         st = dict(self.status)
         st["debounceSec"] = SYNC_DEBOUNCE
+        st["mode"] = "local" if local_mode else "git"
         return st
 
     def schedule(self, ident=None):
         if not self.enabled():
-            self.status.update({"enabled": False, "state": "disabled", "message": "Git-Sync deaktiviert"})
+            self.status.update({"enabled": False, "state": "disabled",
+                                "message": "Datensync deaktiviert"})
             return
         with self.timer_lock:
             self.status.update({"enabled": True, "state": "pending",
@@ -407,9 +420,24 @@ class GithubSyncer:
             self.paths_timer.start()
 
     def sync_paths(self, paths, message):
-        """Addet/committet nur die angegebenen Pfade und pusht nach origin/main."""
+        """Spiegelt Pfade lokal oder addet/committet sie und pusht nach origin/main."""
         if not self.enabled():
-            return {"ok": False, "message": "Git-Sync deaktiviert"}
+            return {"ok": False, "message": "Datensync deaktiviert"}
+        if STORAGE.data_sync_mode() == "local":
+            with self.run_lock:
+                self.status.update({"enabled": True, "state": "syncing",
+                                    "message": "Spiegele Daten in das lokale Backup-Ziel …"})
+                try:
+                    res = STORAGE.data_sync_local(paths)
+                    self.status.update({"state": "ok", "lastSync": now_iso(),
+                                        "message": res.get("message") or "Lokal gespiegelt"})
+                    return {"ok": True, "mode": "local",
+                            "message": res.get("message") or "Lokal gespiegelt",
+                            "path": res.get("path"), "files": res.get("files"),
+                            "copied": res.get("copied"), "skipped": res.get("skipped")}
+                except Exception as e:
+                    self.status.update({"state": "error", "message": str(e)[:300]})
+                    return {"ok": False, "mode": "local", "message": str(e)[:300]}
         paths = [p for p in paths if os.path.exists(os.path.join(self.git_dir, p))]
         if not paths:
             return {"ok": False, "message": "Keine zu synchronisierenden Pfade vorhanden"}
@@ -601,6 +629,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _bytes(self, code, body, content_type, headers=None):
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
+
     def _id(self, path, prefix):
         m = re.fullmatch(prefix + r"/([a-zA-Z0-9_-]{1,120})", path)
         return m.group(1) if m else None
@@ -617,6 +654,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return json.loads(raw)
         except Exception as e:
             raise ValueError(f"invalid JSON: {e}")
+
+    def _read_raw(self, max_bytes=MAX_BACKUP_BODY):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ValueError("bad Content-Length")
+        if length <= 0 or length > max_bytes:
+            raise OverflowError(f"body empty or too large (>{max_bytes // (1024 * 1024)} MB)")
+        return self.rfile.read(length)
 
     # -- Agent-Bridge ---------------------------------------------------------
 
@@ -1042,14 +1088,36 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/storage":
+            if not self._require_agent_auth():
+                return
             try:
                 return self._json(200, {
                     "ok": True,
                     "config": STORAGE.public_config(),
                     "status": STORAGE.info(),
+                    "backup": STORAGE.backup_status(),
+                    "dataSyncStatus": SYNCER.info(),
                     "backends": list(storage.BACKENDS),
                     "labels": storage.BACKEND_LABELS,
                 })
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/storage/backup/export":
+            if not self._require_agent_auth():
+                return
+            try:
+                qs = urllib.parse.parse_qs(parsed.query)
+                scopes = (qs.get("scopes") or [""])[0]
+                scopes = [s.strip() for s in scopes.split(",") if s.strip()] or None
+                data, manifest = STORAGE.export_backup(scopes=scopes)
+                AGENT.log_entry("storage.export", scopes=manifest.get("scopes"),
+                                files=manifest.get("fileCount"), bytes=manifest.get("totalBytes"))
+                stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+                return self._bytes(200, data, "application/zip", {
+                    "Content-Disposition": f'attachment; filename="rhcharting-backup-{stamp}.zip"',
+                })
+            except (storage.StorageError, ValueError) as e:
+                return self._json(400, {"ok": False, "error": str(e)})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/sync/status":
@@ -1102,6 +1170,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 command={"cmd": "pine.file.save", "name": res["name"]},
                 result={"ok": True, "bytes": res["size"], "created": res["created"]},
             )
+            STORAGE.schedule_backup("pine")
             return self._json(200, res)
         except pine_files.PineFileError as e:
             AGENT.log_entry(
@@ -1208,6 +1277,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "type": "reload", "datasetId": res["datasetId"], "name": res["name"],
                 })
                 res["reloaded"] = reloaded
+                STORAGE.schedule_backup("pine")
                 AGENT.log_entry(
                     "pine",
                     command={"cmd": "pine.run", "name": res["name"], "datasetId": res["datasetId"]},
@@ -1254,6 +1324,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     max_runs=data.get("maxRuns", pine_sweep.MAX_RUNS),
                     sort_by=data.get("sortBy") if isinstance(data.get("sortBy"), str) else "netProfitPercent",
                 )
+                STORAGE.schedule_backup("pine")
                 AGENT.log_entry(
                     "pine",
                     command={"cmd": "pine.sweep", "name": res["name"], "datasetId": res["datasetId"],
@@ -1623,20 +1694,110 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/storage":
+            if not self._require_agent_auth():
+                return
             try:
                 data = self._read_json()
                 STORAGE.save_config(data)
                 SYNCER._enabled = None
+                cfg = STORAGE.public_config()
+                lb = cfg.get("localBackup") or {}
+                ds = cfg.get("dataSync") or {}
+                AGENT.log_entry("storage.config", backend=cfg.get("backend"),
+                                autoSync=bool(cfg.get("autoSync")),
+                                dataSyncEnabled=bool(ds.get("enabled")),
+                                dataSyncMode=ds.get("mode") or "git",
+                                backupPath=lb.get("path") or "",
+                                backupScopes=lb.get("scopes") or [],
+                                backupAuto=bool(lb.get("auto")))
                 return self._json(200, {
                     "ok": True,
-                    "config": STORAGE.public_config(),
+                    "config": cfg,
                     "status": STORAGE.info(),
+                    "backup": STORAGE.backup_status(),
                 })
             except (ValueError, OverflowError) as e:
                 return self._json(400, {"ok": False, "error": str(e)})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/storage/backup":
+            if not self._require_agent_auth():
+                return
+            try:
+                try:
+                    data = self._read_json()
+                except OverflowError:
+                    data = {}
+                if not isinstance(data, dict):
+                    data = {}
+                res = STORAGE.backup_local(scopes=data.get("scopes"), reason="manual")
+                AGENT.log_entry("storage.backup", scopes=res.get("scopes"),
+                                files=res.get("files"), bytes=res.get("bytes"),
+                                copied=res.get("copied"), skipped=res.get("skipped"))
+                return self._json(200, {"ok": True, **res, "backup": res,
+                                        "backupStatus": STORAGE.backup_status(),
+                                        "sync": STORAGE.info()})
+            except (storage.StorageError, ValueError) as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/storage/restore":
+            if not self._require_agent_auth():
+                return
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    data = {}
+                if not bool(data.get("confirm")):
+                    return self._json(400, {"ok": False,
+                                            "error": "Wiederherstellung erfordert Bestätigung (confirm=true)"})
+                res = STORAGE.restore_local(scopes=data.get("scopes"), confirm=True,
+                                            source=data.get("sourcePath") or data.get("source"))
+                AGENT.log_entry("storage.restore", scopes=res.get("scopes"),
+                                files=res.get("files"), bytes=res.get("bytes"))
+                return self._json(200, {"ok": True, **res, "restore": res,
+                                        "backupStatus": STORAGE.backup_status(),
+                                        "sync": STORAGE.info()})
+            except (storage.StorageError, ValueError) as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/storage/backup/import":
+            if not self._require_agent_auth():
+                return
+            try:
+                raw = self._read_raw()
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            try:
+                qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                apply_flag = (qs.get("apply") or ["0"])[0].strip().lower() in ("1", "true", "yes")
+                confirm_flag = (qs.get("confirm") or ["0"])[0].strip().lower() in ("1", "true", "yes")
+                scopes_raw = (qs.get("scopes") or [""])[0]
+                scopes = [s.strip() for s in scopes_raw.split(",") if s.strip()] or None
+                if apply_flag:
+                    if not confirm_flag:
+                        return self._json(400, {"ok": False,
+                                                "error": "Import erfordert Bestätigung (confirm=1)"})
+                    res = STORAGE.apply_import(raw, scopes=scopes, confirm=True)
+                    AGENT.log_entry("storage.import", scopes=res.get("scopes"),
+                                    files=res.get("files"), bytes=res.get("bytes"))
+                    return self._json(200, {"ok": True, **res,
+                                            "backupStatus": STORAGE.backup_status()})
+                return self._json(200, STORAGE.inspect_import(raw, scopes=scopes))
+            except (storage.StorageError, ValueError) as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/storage/test":
+            if not self._require_agent_auth():
+                return
             try:
                 try:
                     data = self._read_json()

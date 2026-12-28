@@ -2,12 +2,12 @@
 type: Task
 title: "A23: Lokal speichern ohne Cloud – lokales Backup/Sync für State, Pine, Ergebnisse und Daten"
 description: "Im Speicher-Dialog ein lokales Ziel einrichten, das unabhängig von GitHub/Google Drive auf der lokalen Platte sichert: Workspace-State, Pine-Skripte, Ergebnisse, Datasets/Daten und Konfiguration (ohne Secrets), inkl. 'Jetzt sichern', Automatik, Status und Wiederherstellen/Export-Import."
-task_status: offen
-phase: 1 Konzept
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-1-gemeinsam-am-chart.md
-feature: /features/agent-aktionslog.md
+feature: /features/lokales-backup.md
 freigabe: true
 ---
 
@@ -97,4 +97,17 @@ Speicher-Dialog.
 
 # Ergebnisse
 
-*Noch keine.*
+- Umgesetzt: `storage.py` um lokales Backup-Ziel (`localBackup.path/scopes/auto/intervalMinutes`) und
+  `dataSync.mode` (`git`/`local`) erweitert; atomare, inkrementelle Kopien mit Manifest,
+  Secret-Ausschluss, Rollback vor Restore/Import, ZIP-Export/Import mit Validierung gegen
+  Pfad-Traversal/Symlinks/Secrets, lokalem Data-Sync-Spiegeln und Auto-Sicherung.
+- Endpunkte in `serve.py`: `GET /api/storage` (um Backup-/Sync-Status erweitert),
+  `POST /api/storage` (Audit), `POST /api/storage/backup`, `POST /api/storage/restore`,
+  `GET /api/storage/backup/export`, `POST /api/storage/backup/import` – alle Token/Cookie-
+  authentifiziert und auditiert; GitHub-/Drive-Backends unverändert.
+- UI: Speicher-Dialog um Abschnitt „Lokales Backup/Ziel“ (Pfad, Umfang-Checkboxen, Auto/Intervall,
+  „Jetzt lokal sichern“, „Wiederherstellen“, „Backup exportieren/importieren“, Status) und
+  Data-Sync-Modus-Auswahl erweitert; Controller in `site/storage-backup.mjs`.
+- Tests: `tests/test_local_backup.py` (7 Tests: Backup/Secret-Ausschluss/inkrementell,
+  Restore+Rollback, Fehlerfälle, Export/Import-Roundtrip+Traversal, Data-Sync lokal vs. Git,
+  HTTP-Auth/Audit, UI-DOM-Harness); `python3 -m pytest tests/ -q` → 128 passed.

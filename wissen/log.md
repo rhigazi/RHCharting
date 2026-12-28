@@ -2,6 +2,10 @@
 
 <!-- Einträge neueste zuerst; Format: ## YYYY-MM-DD (ISO-Datum), darunter Stichpunkte mit **Update**/**Creation**/**Deprecation** -->
 
+## 2026-12-28
+
+- **Update** A23 (Lokal speichern ohne Cloud) umgesetzt: lokales Backup/Ziel in `storage.py` und Speicher-Dialog (Pfad, Umfang-Checkboxen, „Jetzt lokal sichern“, „Wiederherstellen“ mit Bestätigung/Rollback, Auto/Intervall, Status), ZIP-Export/Import mit Validierung, Data-Sync-Modus `git`/`local` (Opt-in, GitHub unverändert), Secret-Ausschluss, authentifizierte/auditierte Endpunkte; `tests/test_local_backup.py` + `tests/` 128 passed; A23 `zur Abnahme`.
+
 ## 2026-12-27
 
 - **Update** A22 (Pine-Studio-Dialog) umgesetzt: `pine_files.py` mit strikt auf `pine/<slug>.pine` begrenzter Liste/Lesen/Speichern (Traversal/Symlinks/Unterordner/Endungen abgelehnt, UTF-8, 256 KiB), Endpunkte `GET /api/pine/files|file`, `POST`/`PUT /api/pine/file` mit Auth, Read-only-Gate und Audit ohne Quelltext; UI-Dialog `ƒ Pine` (`site/pine-studio.mjs`, `site/index.html`) mit Dateiliste, Editor, Speichern, „Speichern & Testen“/„Testen/Ausführen“ inkl. Status/Kennzahlen/Fehlerbox, Überschreib-/Ungespeichert-Bestätigungen, Dataset-Auswahl und Sweep-Vergleichstabelle mit „Variante laden“; `tests/test_pine_studio.py` + `tests/` 121 passed, Live-HTTP-Smoke mit `sma_cross.pine` und kaputtem Skript; A22 `zur Abnahme`.
