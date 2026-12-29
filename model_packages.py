@@ -1018,6 +1018,70 @@ class ModelManager:
             "summary": summary,
         }
 
+    def apply_model(self, model_id, dataset_id, params=None):
+        """Führt das Modell auf dem Dataset aus und liefert Chart-Overlay-Daten.
+
+        Anders als ``run_model`` wird kein neues Bundle-Dataset geschrieben und kein
+        Eintrag in ``site/datasets/manifest.json`` angelegt. Der bestehende Chart wird
+        im Frontend um Indikatoren und Signal-Marker ergänzt.
+        """
+        manifest, d, payload, request, response = self.run_adapter(model_id, dataset_id, params)
+        indicators = self._outputs_to_indicators(manifest, response)
+        signals = self._signal_markers(manifest, payload, response)
+        summary = self._output_summary(manifest, response)
+        return {
+            "ok": True,
+            "modelId": manifest["id"],
+            "modelVersion": manifest["version"],
+            "sourceDatasetId": dataset_id,
+            "params": dict(params or {}),
+            "summary": summary,
+            "indicators": indicators,
+            "signals": signals,
+        }
+
+    def _signal_markers(self, manifest, payload, response):
+        outputs = response.get("outputs") or {}
+        sig_spec = next((o for o in manifest["outputs"] if o.get("semantic") == "signal"), None)
+        if not sig_spec:
+            sig_spec = next((o for o in manifest["outputs"] if o.get("key") == "signal"), None)
+        if not sig_spec:
+            return []
+        sig_vals = outputs.get(sig_spec["key"]) or []
+        conf_spec = next((o for o in manifest["outputs"] if o.get("semantic") == "confidence"), None)
+        conf_vals = outputs.get(conf_spec["key"]) if conf_spec else None
+        bars = payload.get("bars") or []
+        markers = []
+        for i, raw in enumerate(sig_vals):
+            if i >= len(bars):
+                break
+            if raw is None or isinstance(raw, bool):
+                continue
+            try:
+                val = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if val not in (-1, 1):
+                continue
+            bar = bars[i]
+            kind = "high" if val < 0 else "low"
+            price = bar.get("high") if kind == "high" else bar.get("low")
+            if price is None:
+                price = bar.get("close")
+            try:
+                t = int(bar["time"])
+                price_f = float(price)
+            except (KeyError, TypeError, ValueError):
+                continue
+            marker = {"time": t, "price": price_f, "kind": kind, "signal": val}
+            if conf_vals is not None and i < len(conf_vals) and conf_vals[i] is not None:
+                try:
+                    marker["confidence"] = round(float(conf_vals[i]), 4)
+                except (TypeError, ValueError):
+                    pass
+            markers.append(marker)
+        return markers
+
     def _build_bundle(self, manifest, payload, response, source_dataset_id):
         meta = payload.get("meta") or {}
         outputs = response["outputs"]
@@ -1066,19 +1130,39 @@ class ModelManager:
 
     def _outputs_to_indicators(self, manifest, outputs):
         palette = ["#60a5fa", "#4ade80", "#fb7185", "#f59e0b", "#a78bfa", "#22d3ee"]
-        groups = {}
+        signal_palette = ["#fb7185", "#f59e0b", "#a78bfa"]
+        # Separate Panes nach Bedeutung bündeln: Wahrscheinlichkeiten/Werte und Signale
+        # getrennt, damit Signale im Chart klar sichtbar sind (eigene Skala -1..1).
+        groups = []
+        group_index = {}
         for spec in manifest["outputs"]:
             if spec["kind"] == "boolean":
                 continue
-            pane = spec.get("pane") or "separate"
-            groups.setdefault(pane, []).append(spec)
+            pane = "overlay" if spec.get("pane") == "overlay" else "separate"
+            if pane == "overlay":
+                kind = "overlay"
+            else:
+                kind = "signals" if spec["kind"] == "signal" else "values"
+            key = (pane, kind)
+            if key not in group_index:
+                group_index[key] = len(groups)
+                groups.append((pane, kind, []))
+            groups[group_index[key]][2].append(spec)
         indicators = []
         base = re.sub(r"[^A-Za-z0-9]", "_", manifest["id"]).upper()
-        for gi, (pane, specs) in enumerate(groups.items()):
-            suffix = "PROB" if pane == "separate" and all(s["kind"] == "probability" for s in specs) else f"OUT{gi}"
+        for pane, kind, specs in groups:
+            if pane == "overlay":
+                suffix, label_suffix = "OVL", "Overlay"
+            elif kind == "signals":
+                suffix, label_suffix = "SIG", "Signale"
+            elif all(s["kind"] == "probability" for s in specs):
+                suffix, label_suffix = "PROB", "Wahrscheinlichkeiten"
+            else:
+                suffix, label_suffix = "VAL", "Werte"
             suffix_part = f"_{suffix}"
             max_base = max(1, 41 - len("MODEL_") - len(suffix_part))
             ind_id = f"MODEL_{base[:max_base]}{suffix_part}"
+            colors = signal_palette if kind == "signals" else palette
             outs = []
             for oi, spec in enumerate(specs):
                 vals = outputs.get(spec["key"], [])
@@ -1097,30 +1181,36 @@ class ModelManager:
                     "key": spec["key"],
                     "label": spec["label"],
                     "style": style,
-                    "color": spec.get("color") or palette[oi % len(palette)],
+                    "color": spec.get("color") or colors[oi % len(colors)],
                     "values": clean,
                 })
             ind = {
                 "id": ind_id,
-                "name": f"{manifest['name']} · {pane}",
-                "shortName": manifest["name"][:18],
+                "name": f"{manifest['name']} · {label_suffix}",
+                "shortName": (manifest["name"][:18] + " " + suffix)[:24],
                 "pane": pane,
                 "precision": 4 if any(s["kind"] == "probability" for s in specs) else 2,
                 "outputs": outs,
                 "category": "Modell",
                 "description": f"Ausgaben von {manifest['id']} {manifest['version']}",
             }
-            ranges = [s.get("range") for s in specs if s.get("range")]
-            if ranges:
-                ind["range"] = {
-                    "min": min(r[0] for r in ranges),
-                    "max": max(r[1] for r in ranges),
-                }
-            if any(s["kind"] == "signal" for s in specs):
-                ind.setdefault("range", {"min": -1, "max": 1})
+            if kind == "signals":
+                ind["range"] = {"min": -1, "max": 1}
                 ind["levels"] = [{"value": -1, "label": "Hoch"},
                                  {"value": 0, "label": "Neutral"},
                                  {"value": 1, "label": "Tief"}]
+            else:
+                ranges = [s.get("range") for s in specs if s.get("range")]
+                if ranges:
+                    ind["range"] = {
+                        "min": min(r[0] for r in ranges),
+                        "max": max(r[1] for r in ranges),
+                    }
+                if any(s["kind"] == "signal" for s in specs):
+                    ind.setdefault("range", {"min": -1, "max": 1})
+                    ind["levels"] = [{"value": -1, "label": "Hoch"},
+                                     {"value": 0, "label": "Neutral"},
+                                     {"value": 1, "label": "Tief"}]
             indicators.append(ind)
         if not indicators:
             # Fallback: at least one numeric output if manifest only declares booleans.

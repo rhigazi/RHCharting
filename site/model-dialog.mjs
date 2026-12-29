@@ -19,6 +19,9 @@ export function createModelDialogController({
   confirmImpl = (message) => window.confirm(message),
   getDatasetId = () => '',
   onOpenDataset = (id) => { window.location.href = '/?set=' + encodeURIComponent(id); },
+  getAppliedModelIds = () => [],
+  onApplyModel = null,
+  onRemoveModelFromChart = null,
   elements = {},
 } = {}) {
   const el = elements;
@@ -80,9 +83,13 @@ export function createModelDialogController({
       el.list.innerHTML = '<p class="muted">Noch keine Modelle installiert.</p>';
       return;
     }
+    const appliedIds = new Set(
+      typeof getAppliedModelIds === 'function' ? (getAppliedModelIds() || []) : [],
+    );
     el.list.innerHTML = models.map((m) => {
       const status = m.status || 'unbekannt';
       const ready = status === 'bereit';
+      const isApplied = appliedIds.has(m.id);
       const evalCfg = m.evaluation || {};
       const ts = evalCfg.threshold ?? 0.5;
       const cd = evalCfg.cooldown_bars ?? 5;
@@ -101,7 +108,8 @@ export function createModelDialogController({
             <label>Cooldown <input type="number" step="1" min="0" max="100" value="${esc(cd)}" data-param="cooldown_bars"></label>
           </div>
           <div class="model-card-actions">
-            <button type="button" class="btn" data-act="run" ${ready ? '' : 'disabled'}>Im Chart anwenden</button>
+            <button type="button" class="btn" data-act="run" ${ready ? '' : 'disabled'}>${isApplied ? 'Im Chart aktualisieren' : 'Im Chart anwenden'}</button>
+            ${isApplied ? '<button type="button" class="btn" data-act="unapply">Aus Chart entfernen</button>' : ''}
             <button type="button" class="btn" data-act="evaluate" ${ready ? '' : 'disabled'}>Bewerten</button>
             <button type="button" class="btn" data-act="details">Details</button>
             <button type="button" class="btn" data-act="remove">Entfernen</button>
@@ -251,21 +259,48 @@ export function createModelDialogController({
       setStatus('Kein Dataset ausgewählt.', true);
       return;
     }
+    if (act === 'unapply') {
+      setStatus(`Entferne Modell ${modelId} aus dem Chart …`);
+      try {
+        const removeImpl = typeof onRemoveModelFromChart === 'function'
+          ? onRemoveModelFromChart : async () => ({ removed: true });
+        await removeImpl(modelId);
+        await refresh();
+        setStatus(`Modell ${modelId} aus dem Chart entfernt.`);
+      } catch (e) {
+        setStatus('Entfernen aus dem Chart fehlgeschlagen: ' + e.message, true);
+      }
+      return;
+    }
     if (act === 'run') {
       setStatus(`Wende Modell ${modelId} auf ${datasetId} an …`);
       if (resultEl) { resultEl.hidden = false; resultEl.textContent = 'Läuft …'; }
       try {
-        const res = await api('/api/models/' + encodeURIComponent(modelId) + '/run', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ datasetId, params }),
-        });
-        setStatus(`Fertig: ${res.datasetId}`);
-        if (resultEl) {
-          resultEl.innerHTML = `<div>Ergebnis-Dataset: <strong>${esc(res.datasetId)}</strong>
-            · Signale: ${esc(res.summary?.signals ?? '–')} / ${esc(res.summary?.bars ?? '–')} Bars
-            · gültig: ${esc(res.summary?.validRate ?? '–')} %</div>
-            <button type="button" class="btn" data-act="open-result">Ergebnis öffnen</button>`;
-          resultEl.dataset.openId = res.datasetId || '';
+        let res;
+        if (typeof onApplyModel === 'function') {
+          res = await onApplyModel(modelId, params);
+        } else {
+          res = await api('/api/models/' + encodeURIComponent(modelId) + '/apply', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ datasetId, params }),
+          });
+        }
+        const summary = res && res.summary ? res.summary : {};
+        const signalCount = res && res.signalCount != null
+          ? res.signalCount : (summary.signals ?? (Array.isArray(res?.signals) ? res.signals.length : '–'));
+        await refresh();
+        setStatus(`Modell ${modelId} im bestehenden Chart ergänzt.`);
+        const html = `<div>Im bestehenden Chart aktiv: <strong>${esc(modelId)}</strong>
+          · Signale: ${esc(signalCount)} / ${esc(summary.bars ?? '–')} Bars
+          · gültig: ${esc(summary.validRate ?? '–')} %
+          <br><span class="muted">Preis-Chart-Marker: rot ▼ Hoch · grün ▲ Tief</span></div>`;
+        const newCard = el.list && typeof el.list.querySelector === 'function'
+          ? el.list.querySelector(`.model-card[data-model-id="${esc(modelId)}"]`) : null;
+        const newResult = newCard && typeof newCard.querySelector === 'function'
+          ? newCard.querySelector('[data-role="result"]') : resultEl;
+        if (newResult) {
+          newResult.hidden = false;
+          newResult.innerHTML = html;
         }
       } catch (e) {
         setStatus('Anwenden fehlgeschlagen: ' + e.message, true);

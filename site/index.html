@@ -615,6 +615,7 @@ import { createWatchlistController, bindWatchlistClicks } from './watchlist-ui.m
 import { createChatPanel, openChatPopout, createKiConfigDialog } from './agent-chat.mjs';
 import { createPineStudioController } from './pine-studio.mjs';
 import { createModelDialogController } from './model-dialog.mjs';
+import { bundleIndicatorDef, fetchAppliedOverlays, createModelOverlayController, normalizeModelOverlays } from './model-overlay.mjs';
 import { createStorageBackupController, BACKUP_SCOPES } from './storage-backup.mjs';
 import { normalizeFocusMarks } from './focus-marks.mjs';
 const params = new URLSearchParams(location.search);
@@ -781,6 +782,7 @@ function emptyWorkspace() {
     version: 1, datasetId, updatedAt: null,
     drawings: { version: 3, drawings: [] },
     indicators: null, appearance: null, effects: null, volumeProfiles: [], focusMarks: [],
+    modelOverlays: [],
   };
 }
 function normalizeWorkspace(raw) {
@@ -794,6 +796,7 @@ function normalizeWorkspace(raw) {
   if (raw.appearance && typeof raw.appearance === 'object') out.appearance = raw.appearance;
   if (typeof raw.effects === 'string') out.effects = raw.effects;
   out.focusMarks = normalizeFocusMarks(raw.focusMarks);
+  out.modelOverlays = normalizeModelOverlays(raw.modelOverlays);
   if (Array.isArray(raw.volumeProfiles)) {
     out.volumeProfiles = raw.volumeProfiles
       .filter(p => p && Number.isFinite(Number(p.t1)) && Number.isFinite(Number(p.t2)))
@@ -852,6 +855,7 @@ function captureLumenWorkspace() {
     effects: storageOk ? localStorage.getItem(effectsKey) : null,
     volumeProfiles: vp ? vp.getProfiles() : (workspace.volumeProfiles || []),
     focusMarks: focusMarksPlugin ? focusMarksPlugin.getMarks() : (workspace.focusMarks || []),
+    modelOverlays: normalizeModelOverlays(workspace.modelOverlays),
   };
 }
 function captureScopedKeys() {
@@ -864,6 +868,7 @@ function captureScopedKeys() {
     effects: (storageOk ? localStorage.getItem(effectsKey) : null) || (cached && cached.effects) || null,
     volumeProfiles: (cached && Array.isArray(cached.volumeProfiles)) ? cached.volumeProfiles : [],
     focusMarks: (cached && Array.isArray(cached.focusMarks)) ? cached.focusMarks : [],
+    modelOverlays: (cached && Array.isArray(cached.modelOverlays)) ? cached.modelOverlays : [],
   };
 }
 async function loadInitialWorkspace() {
@@ -896,6 +901,7 @@ async function loadInitialWorkspace() {
     effects: local.effects,
     volumeProfiles: local.volumeProfiles,
     focusMarks: local.focusMarks,
+    modelOverlays: local.modelOverlays,
   });
   paintSave('Workspace: lokal', true);
   return workspace;
@@ -983,7 +989,7 @@ $('import-file').addEventListener('change', async (e) => {
     writeKey(effectsKey, ws.effects);
     const r = await fetch(STATE_API, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ drawings: ws.drawings, indicators: ws.indicators, appearance: ws.appearance, effects: ws.effects, volumeProfiles: ws.volumeProfiles, focusMarks: ws.focusMarks }),
+      body: JSON.stringify({ drawings: ws.drawings, indicators: ws.indicators, appearance: ws.appearance, effects: ws.effects, volumeProfiles: ws.volumeProfiles, focusMarks: ws.focusMarks, modelOverlays: ws.modelOverlays }),
     });
     const out = await r.json().catch(() => ({}));
     if (!r.ok || !out.ok) throw new Error(out.error || ('HTTP ' + r.status));
@@ -1628,40 +1634,7 @@ try {
   for (const id of oldIds) unregisterIndicator(id);
 
   if (genericBundle) {
-    for (const ind of bundleIndicators) {
-      const def = {
-        id: ind.id,
-        name: ind.name || ind.id,
-        shortName: ind.shortName || ind.name || ind.id,
-        category: ind.category || 'Import',
-        description: ind.description || 'Aus RHCharting Bundle importierte Datenreihe.',
-        pane: ind.pane === 'separate' ? 'separate' : 'overlay',
-        inputs: [],
-        outputs: (ind.outputs || []).map((o) => ({
-          key: o.key, label: o.label || o.key, style: o.style || 'line', color: o.color || '#60a5fa',
-        })),
-        precision: Number.isInteger(ind.precision) ? ind.precision : 2,
-        compute(ctx) {
-          const n = ctx.length;
-          const res = {};
-          for (const o of ind.outputs || []) {
-            const vals = o.values || [];
-            const arr = new Array(n);
-            for (let i = 0; i < n; i++) {
-              const v = vals[i];
-              arr[i] = (v == null || !Number.isFinite(Number(v))) ? NaN : Number(v);
-            }
-            res[o.key] = arr;
-          }
-          return res;
-        },
-      };
-      if (Array.isArray(ind.levels) && ind.levels.length) def.levels = ind.levels;
-      if (ind.range && Number.isFinite(Number(ind.range.min)) && Number.isFinite(Number(ind.range.max))) {
-        def.range = { min: Number(ind.range.min), max: Number(ind.range.max) };
-      }
-      registerIndicator(def);
-    }
+    for (const ind of bundleIndicators) registerIndicator(bundleIndicatorDef(ind));
   } else {
     // Die Reihen wurden in Python von OpenPineScript berechnet (chart.csv) und liegen index-aligned zu den Bars vor.
     registerIndicator({
@@ -1724,6 +1697,26 @@ try {
     }
   }
 
+  // Gespeicherte Modell-Anwendungen (A24) vor dem Mount laden und Indikatoren
+  // registrieren, damit der bestehende Chart ohne neues Dataset ergänzt wird.
+  let restoredModelResults = [];
+  try {
+    restoredModelResults = await fetchAppliedOverlays({
+      overlays: workspace.modelOverlays || [],
+      datasetId,
+      fetchImpl: (url, opts) => fetch(url, opts),
+    });
+    for (const res of restoredModelResults) {
+      for (const ind of res.indicators || []) {
+        if (!ind || !ind.id) continue;
+        try { unregisterIndicator(ind.id); } catch (_) { /* ignore */ }
+        registerIndicator(bundleIndicatorDef(ind));
+      }
+    }
+  } catch (e) {
+    console.warn('[model-overlay] preload', e);
+  }
+
   const chart = mountChart($('chart'), {
     label: D.meta.symbol, height: `${initialChartHeight}px`,
     theme: 'dark', intervalMs: D.meta.intervalMs,
@@ -1750,6 +1743,32 @@ try {
 
   await chart.ready;
   await chart.indicators.ready();
+
+  // Modell-Overlay (A24): Indikatoren + sichtbare Signal-Marker im bestehenden Chart.
+  try {
+    const modelOverlays = createModelOverlayController({
+      chart,
+      registerIndicator,
+      unregisterIndicator,
+      fetchImpl: (url, opts) => fetch(url, opts),
+      getDatasetId: () => datasetId,
+      getOverlays: () => workspace.modelOverlays || [],
+      setOverlays: (list) => {
+        workspace.modelOverlays = normalizeModelOverlays(list);
+        scheduleSave();
+      },
+    });
+    for (const res of restoredModelResults) {
+      try {
+        modelOverlays.activateResult(res, { persist: false, replace: false });
+      } catch (e) {
+        console.warn('[model-overlay] restore', e);
+      }
+    }
+    window.rhModelOverlays = modelOverlays;
+  } catch (e) {
+    console.warn('[model-overlay] init', e);
+  }
 
   // Falls der Server-Zustand von Lumen nicht vollständig aus localStorage geladen wurde, explizit importieren.
   if (serverHadState && workspace.drawings) {
@@ -2019,6 +2038,15 @@ try {
     confirmImpl: (message) => window.confirm(message),
     getDatasetId: () => (typeof datasetId !== 'undefined' ? datasetId : ''),
     onOpenDataset: (id) => { window.location.href = '/?set=' + encodeURIComponent(id); },
+    getAppliedModelIds: () => (window.rhModelOverlays ? window.rhModelOverlays.getAppliedIds() : []),
+    onApplyModel: (modelId, params) => {
+      if (!window.rhModelOverlays) throw new Error('Chart-Overlay ist nicht verfügbar.');
+      return window.rhModelOverlays.applyModel(modelId, params);
+    },
+    onRemoveModelFromChart: (modelId) => {
+      if (!window.rhModelOverlays) return { removed: true };
+      return window.rhModelOverlays.removeModel(modelId);
+    },
     elements: {
       dialog: $('model-dialog'), status: $('model-status'), closeBtn: $('model-close'),
       dropZone: $('model-drop'), pickBtn: $('model-pick'), fileInput: $('model-file'),

@@ -204,6 +204,23 @@ def _bridge(tmp_path, monkeypatch):
                                     log_path=str(tmp_path / "agent.jsonl"))
 
 
+def test_state_sanitizes_model_overlays():
+    state = serve.sanitize_state({
+        "modelOverlays": [
+            {"modelId": "turning_point_baseline_opt",
+             "params": {"threshold": 0.55, "cooldown_bars": 7}},
+            {"modelId": "Bad ID!", "params": {}},
+            {"modelId": "turning_point_baseline_opt", "params": {"threshold": 0.9}},
+            {"modelId": "demo_model", "params": {"threshold": 2, "cooldown_bars": -1}},
+        ],
+    }, "ds1")
+    assert state["modelOverlays"] == [
+        {"modelId": "turning_point_baseline_opt",
+         "params": {"threshold": 0.55, "cooldown_bars": 7}},
+        {"modelId": "demo_model", "params": {}},
+    ]
+
+
 def test_models_api_end_to_end(tmp_path, monkeypatch):
     base = tmp_path / "ws"
     (base / "site").mkdir(parents=True)
@@ -248,11 +265,22 @@ def test_models_api_end_to_end(tmp_path, monkeypatch):
         assert final and final["status"] == "done", final
         status, listed = http(srv.port, "GET", "/api/models")
         assert listed["models"][0]["status"] == "bereit"
-        # Anwenden -> Bundle-Dataset
+        # Anwenden -> Bundle-Dataset (Export/CLI-Weg)
         status, run = http(srv.port, "POST", "/api/models/api_tp_model/run",
                            payload={"datasetId": ds_id, "params": {"threshold": 0.5}})
         assert status == 200 and run["datasetId"]
         assert (mgr.site_dir / "datasets" / (run["datasetId"] + ".js")).is_file()
+        # Chart-Overlay -> kein neues Dataset, nur Indikatoren + Signal-Marker
+        files_before = sorted(p.name for p in (mgr.site_dir / "datasets").iterdir())
+        manifest_before = (mgr.site_dir / "datasets" / "manifest.json").read_text(encoding="utf-8")
+        status, applied = http(srv.port, "POST", "/api/models/api_tp_model/apply",
+                               payload={"datasetId": ds_id, "params": {"threshold": 0.5}})
+        assert status == 200 and applied["modelId"] == "api_tp_model"
+        assert applied["sourceDatasetId"] == ds_id
+        assert isinstance(applied["indicators"], list) and applied["indicators"]
+        assert isinstance(applied["signals"], list)
+        assert sorted(p.name for p in (mgr.site_dir / "datasets").iterdir()) == files_before
+        assert (mgr.site_dir / "datasets" / "manifest.json").read_text(encoding="utf-8") == manifest_before
         # Bewerten -> Report
         status, ev = http(srv.port, "POST", "/api/models/api_tp_model/evaluate",
                           payload={"datasetId": ds_id})

@@ -255,6 +255,39 @@ def test_install_smoke_run_visualize_and_remove(tmp_path):
     assert not (mgr.models_dir / "demo_model").exists()
 
 
+def test_apply_model_enriches_chart_without_new_dataset(tmp_path):
+    mgr = make_manager(tmp_path)
+    adapter = ADAPTER.replace("'signal': [0] * n,", "'signal': [0, -1, 1],")
+    expected = dict(EXPECTED)
+    expected["outputs"] = {"score": [0.25] * 3, "signal": [0, -1, 1]}
+    pkg, _ = make_package(tmp_path, model_id="apply_model", adapter=adapter, expected=expected)
+    review = mgr.stage_zip(zip_pkg(pkg), "apply.zip")
+    done = wait_job(mgr, mgr.start_install_job(review["stagedId"])["id"])
+    assert done["status"] == "done", done
+    ds_id = write_dataset(mgr.site_dir)
+    before_files = sorted(p.name for p in (mgr.site_dir / "datasets").iterdir())
+    res = mgr.apply_model("apply_model", ds_id)
+    after_files = sorted(p.name for p in (mgr.site_dir / "datasets").iterdir())
+    assert before_files == after_files
+    manifest = json.loads((mgr.site_dir / "datasets" / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest == []
+    assert res["sourceDatasetId"] == ds_id
+    assert res["summary"]["signals"] == 2
+    # Werte und Signale liegen getrennt in eigenen Panes (Skala -1..1 für Signale).
+    inds = {i["id"]: i for i in res["indicators"]}
+    assert "MODEL_APPLY_MODEL_VAL" in inds and "MODEL_APPLY_MODEL_SIG" in inds
+    sig_ind = inds["MODEL_APPLY_MODEL_SIG"]
+    assert sig_ind["pane"] == "separate"
+    assert sig_ind["range"] == {"min": -1, "max": 1}
+    assert [l["label"] for l in sig_ind["levels"]] == ["Hoch", "Neutral", "Tief"]
+    assert sig_ind["outputs"][0]["style"] == "histogram"
+    # Signal-Marker für Preis-Chart: -1 -> Hoch am High, +1 -> Tief am Low.
+    assert res["signals"] == [
+        {"time": 1766700000000 + 1 * 300000, "price": 103.0, "kind": "high", "signal": -1},
+        {"time": 1766700000000 + 2 * 300000, "price": 101.0, "kind": "low", "signal": 1},
+    ]
+
+
 def test_smoke_failure_marks_error_and_blocks_run(tmp_path):
     mgr = make_manager(tmp_path)
     pkg, _ = make_package(tmp_path, smoke_fail=True)

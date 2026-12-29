@@ -729,9 +729,15 @@ muss nichts davon implementieren, aber das Paket muss zu diesem Ablauf passen.
 - Die Modellwahl erfolgt pro Dataset/Chart-Zustand, nicht global fest verdrahtet.
 - „Im Chart anwenden" fragt Parameter ab (z. B. `threshold`, `cooldown_bars`) und ruft den
   Adapter für die Bars des aktiven Datasets auf.
+- Der **bestehende Chart wird direkt ergänzt** – es entsteht kein neues Dataset und kein
+  neuer Eintrag in `site/datasets/manifest.json` oder im Dataset-Umschalter.
 - Die Ausgaben werden gemäß `outputs`/`pane`/`style` als Chart-Indikatoren dargestellt
-  (z. B. Wahrscheinlichkeiten als separates Pane, Signal als Histogramm, optional
-  Overlay/Marker). Zusätzlich werden Kennzahlen-Karten aus der Bewertung angezeigt.
+  (Wahrscheinlichkeiten/Werte und Signale in getrennten Panes; Signale mit Skala `-1..1`).
+  Zusätzlich zeichnet RHCharting die `signal`-Werte als sichtbare Marker im Preis-Chart
+  (rot ▼ „Hoch" bei `-1`, grün ▲ „Tief" bei `+1`) und listet sie im Modell-Dialog.
+- Die aktive Modell-Anwendung wird pro Dataset im Workspace-State (`modelOverlays`) vermerkt
+  und beim Laden erneut auf den bestehenden Chart angewendet; „Aus Chart entfernen" entfernt
+  Indikatoren und Marker wieder.
 - Mehrere Modelle können parallel installiert und auf demselben Dataset verglichen werden.
 
 ### 11.4 Entfernen
@@ -748,7 +754,8 @@ Dieselben Schritte sind über CLI und HTTP verfügbar (für Tests/Automatisierun
   `compare --models <ids> --dataset <dataset>`
 - HTTP: `GET /api/models`, `POST /api/models/import` (rohes ZIP, Staging),
   `POST /api/models/install/<stagedId>`, `GET /api/models/jobs/<jobId>`,
-  `POST /api/models/<id>/run`, `POST /api/models/<id>/evaluate`,
+  `POST /api/models/<id>/apply` (Chart-Overlay ohne neues Dataset),
+  `POST /api/models/<id>/run` (Bundle-Dataset-Export), `POST /api/models/<id>/evaluate`,
   `POST /api/models/discard/<stagedId>`,
   `DELETE /api/models/<id>` (mit Bestätigung).
 

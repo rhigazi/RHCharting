@@ -175,7 +175,35 @@ def blank_state(ident):
         "effects": None,
         "volumeProfiles": [],
         "focusMarks": [],
+        "modelOverlays": [],
     }
+
+
+def _clean_model_overlays(items):
+    """Bereinigt im Workspace-State gespeicherte Modell-Anwendungen (A24)."""
+    out = []
+    if not isinstance(items, list):
+        return out
+    seen = set()
+    for item in items[:16]:
+        if not isinstance(item, dict):
+            continue
+        model_id = str(item.get("modelId") or "").strip()
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{2,63}", model_id) or model_id in seen:
+            continue
+        seen.add(model_id)
+        params = {}
+        raw_params = item.get("params") if isinstance(item.get("params"), dict) else {}
+        threshold = raw_params.get("threshold")
+        if (isinstance(threshold, (int, float)) and not isinstance(threshold, bool)
+                and math.isfinite(float(threshold)) and 0.0 <= float(threshold) <= 1.0):
+            params["threshold"] = float(threshold)
+        cooldown = raw_params.get("cooldown_bars")
+        if (isinstance(cooldown, int) and not isinstance(cooldown, bool)
+                and 0 <= cooldown <= 1000):
+            params["cooldown_bars"] = cooldown
+        out.append({"modelId": model_id, "params": params})
+    return out
 
 
 def _clean_profiles(items):
@@ -217,6 +245,7 @@ def sanitize_state(data, ident):
     out["effects"] = eff if isinstance(eff, str) else None
     out["volumeProfiles"] = _clean_profiles(data.get("volumeProfiles"))
     out["focusMarks"] = focus_marks.clean_focus_marks(data.get("focusMarks"))
+    out["modelOverlays"] = _clean_model_overlays(data.get("modelOverlays"))
     return out
 
 
@@ -237,6 +266,7 @@ def load_state(ident):
             base.update(data)
             base["datasetId"] = ident
             base["focusMarks"] = focus_marks.clean_focus_marks(base.get("focusMarks"))
+            base["modelOverlays"] = _clean_model_overlays(base.get("modelOverlays"))
             return base
         legacy = os.path.join(annotations_dir(), ident + ".json")
         if os.path.exists(legacy):
@@ -1905,7 +1935,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(400, {"ok": False, "error": str(e)})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
-        m = re.fullmatch(r"/api/models/([a-z][a-z0-9_-]{2,63})/run", path)
+        m = re.fullmatch(r"/api/models/([a-z][a-z0-9_-]{2,63})/(run|apply)", path)
         if m:
             if not self._require_agent_auth():
                 return
@@ -1920,6 +1950,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         params["threshold"] = body["threshold"]
                     if body.get("cooldown_bars") is not None:
                         params["cooldown_bars"] = body["cooldown_bars"]
+                if m.group(2) == "apply":
+                    res = MODELS.apply_model(m.group(1), dataset_id, params)
+                    AGENT.log_entry("model.apply", modelId=m.group(1), datasetId=dataset_id,
+                                    signals=(res.get("summary") or {}).get("signals"))
+                    return self._json(200, res)
                 res = MODELS.run_model(m.group(1), dataset_id, params)
                 AGENT.log_entry("model.run", modelId=m.group(1), datasetId=dataset_id,
                                 outputDatasetId=res.get("datasetId"))
@@ -1977,6 +2012,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "count": len(out["drawings"]["drawings"]),
                     "volumeProfiles": len(out["volumeProfiles"]),
                     "focusMarks": len(out.get("focusMarks") or []),
+                    "modelOverlays": len(out.get("modelOverlays") or []),
                     "sync": STORAGE.info(),
                 })
             except OverflowError as e:

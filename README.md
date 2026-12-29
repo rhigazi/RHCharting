@@ -110,10 +110,13 @@ reference vectors). Contract: [`docs/rhcharting-model-package-v1.md`](docs/rhcha
   then **Installieren & testen**. Installation creates an isolated `.venv` inside
   `.rhcharting/models/<id>/`, installs `requirements.txt` and runs the smoke test. Models stay
   local (`.rhcharting/models/`, override with `RHCHARTING_MODEL_DIR`).
-- Installed models can be applied to the current dataset (**Im Chart anwenden** — produces a
-  Bundle-v1 dataset with model indicators/metrics), evaluated independently (**Bewerten** —
-  own `swing_high_low` labels, metrics and report under `results/models/`), inspected and
-  removed (with confirmation incl. generated datasets/caches).
+- Installed models can be applied to the current chart (**Im Chart anwenden** — enriches the
+  existing chart in place with model indicator panes and visible signal markers on the price
+  chart, without creating a new dataset; **Aus Chart entfernen** removes them again). Models can
+  be evaluated independently (**Bewerten** — own `swing_high_low` labels, metrics and report
+  under `results/models/`), inspected and removed (with confirmation incl. generated
+  datasets/caches). The API also keeps `POST /api/models/<id>/run` for an optional Bundle-v1
+  dataset export.
 - CLI: `python3 tools/modelctl.py list|validate|add|remove|run|evaluate|compare` (same
   registry/runner logic as `/api/models/*`).
 - First example package: `model_examples/turning_point_baseline_opt/`; analysis report:

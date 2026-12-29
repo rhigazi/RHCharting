@@ -157,3 +157,14 @@ Architektur `hidden_dims`/Dropout in Config vs. Checkpoint, abweichende F1-/Sign
   `app/tests/ + tools/tests/` 2456 passed, 193 skipped, 1 vorbestehender Fehler in
   `tools/tests/test_tagesplan_bestand.py` (Datum 2026-12-14 im Fixture, nicht A24).
   Status: zur Abnahme.
+- **2026-12-29 (PM, Abnahme-Feedback):** „Im Chart anwenden“ ergänzt nun den bestehenden Chart
+  direkt, statt ein neues Dataset/Chart anzulegen: neuer Endpunkt
+  `POST /api/models/<id>/apply` (liefert Indikatoren + Signal-Marker, schreibt kein Dataset und
+  ändert `site/datasets/manifest.json` nicht), `site/model-overlay.mjs` (Laufzeit-Registrierung
+  der Modell-Indikatoren, Canvas-Overlay mit sichtbaren Preis-Chart-Markern rot ▼ „Hoch“ /
+  grün ▲ „Tief“, Anwenden/Entfernen pro Dataset im Workspace-State `modelOverlays`,
+  Wiederherstellung beim Laden), getrennte Panes für Wahrscheinlichkeiten/Werte und Signale
+  (Skala -1..1), Modell-Dialog mit „Im Chart aktualisieren“/„Aus Chart entfernen“; alte
+  `model-package`-Datasets aus `manifest.json`/Loader entfernt. Tests: `tests/test_model_*.py`
+  19 passed; Live-Apply auf `alpaca-stock_aapl_1h` (1874 Bars, 277 Marker, Manifest/Datasets
+  unverändert). Status: zur Abnahme.
