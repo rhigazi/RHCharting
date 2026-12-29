@@ -100,6 +100,25 @@ curl -X POST http://127.0.0.1:8765/api/import/bundle -H 'Content-Type: applicati
 
 A bundle contains OHLCV bars and optionally `indicators` (e.g. model/policy feeds such as `p_long`, `p_short`, `target_position`, regimes, custom indicators), `trades` (long/short round trips), `metrics` (metric cards), and `notes`. The importer validates the bundle, creates `site/datasets/<id>.js`, and updates `site/datasets/manifest.json`; the dataset then appears in the selector and can be analyzed like any other dataset with drawings, volume profiles, and workspace state.
 
+## Model Packages (rhcharting.model v1)
+
+RHCharting can load interchangeable trained models as self-describing ZIP packages (definition
+`model.json`, model artifacts, ready-to-run adapter, pinned dependencies and smoke-test
+reference vectors). Contract: [`docs/rhcharting-model-package-v1.md`](docs/rhcharting-model-package-v1.md).
+
+- Open **🧠 Modelle** in the header: drag & drop or pick a model ZIP, review the staged package,
+  then **Installieren & testen**. Installation creates an isolated `.venv` inside
+  `.rhcharting/models/<id>/`, installs `requirements.txt` and runs the smoke test. Models stay
+  local (`.rhcharting/models/`, override with `RHCHARTING_MODEL_DIR`).
+- Installed models can be applied to the current dataset (**Im Chart anwenden** — produces a
+  Bundle-v1 dataset with model indicators/metrics), evaluated independently (**Bewerten** —
+  own `swing_high_low` labels, metrics and report under `results/models/`), inspected and
+  removed (with confirmation incl. generated datasets/caches).
+- CLI: `python3 tools/modelctl.py list|validate|add|remove|run|evaluate|compare` (same
+  registry/runner logic as `/api/models/*`).
+- First example package: `model_examples/turning_point_baseline_opt/`; analysis report:
+  `results/models/turning_point_baseline_opt/analyse-20261229.md`.
+
 ## Workspace State & Configurable Storage
 
 When a dataset is opened, its state is loaded from the server and saved debounced after every change (drawing, adding/removing/configuring indicators, chart settings, volume profiles):

@@ -42,6 +42,7 @@ import agent_config
 import agent_context
 import data_service
 import focus_marks
+import model_packages
 import pine_files
 import pine_loop
 import pine_sweep
@@ -52,10 +53,12 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(BASE, "site")
 STORAGE = storage.StorageManager(BASE)
 STATE_DIR = STORAGE.local_dir
+MODELS = model_packages.ModelManager(BASE, site_dir=ROOT)
 PORT = int(os.environ.get("LUMEN_PINE_PORT", "8765"))
 MAX_BODY = 8 * 1024 * 1024
 MAX_BUNDLE_BODY = 64 * 1024 * 1024
 MAX_BACKUP_BODY = 256 * 1024 * 1024
+MAX_MODEL_BODY = model_packages.MAX_ZIP_BYTES
 AUTO_SYNC = os.environ.get("LUMEN_AUTO_GITHUB_SYNC", "1").strip().lower() not in ("0", "false", "no", "off")
 SYNC_DEBOUNCE = float(os.environ.get("LUMEN_SYNC_DEBOUNCE", "6"))
 STATE_LOCK = threading.RLock()
@@ -1102,6 +1105,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 })
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/models":
+            if not self._require_agent_auth():
+                return
+            try:
+                return self._json(200, {"ok": True, "models": MODELS.list_models()})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        m = re.fullmatch(r"/api/models/jobs/([a-f0-9]{8,32})", path)
+        if m:
+            if not self._require_agent_auth():
+                return
+            try:
+                return self._json(200, {"ok": True, "job": MODELS.get_job(m.group(1))})
+            except model_packages.ModelError as e:
+                return self._json(404, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
         if path == "/api/storage/backup/export":
             if not self._require_agent_auth():
                 return
@@ -1199,6 +1219,32 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if path == "/api/pine/file":
             return self._handle_pine_file_save()
         return self._json(404, agent_bridge.error_payload("NOT_FOUND", "unknown endpoint", "$"))
+
+    def do_DELETE(self):
+        parsed = urllib.parse.urlsplit(self.path)
+        path = parsed.path
+        m = re.fullmatch(r"/api/models/([a-z][a-z0-9_-]{2,63})", path)
+        if not m:
+            return self._json(404, {"ok": False, "error": "unknown endpoint"})
+        if not self._require_agent_auth():
+            return
+        try:
+            qs = urllib.parse.parse_qs(parsed.query)
+            confirm = (qs.get("confirm") or ["0"])[0].strip().lower() in ("1", "true", "yes")
+            try:
+                body = self._read_json()
+            except Exception:
+                body = {}
+            if isinstance(body, dict) and body.get("confirm") in (True, "true", "1", 1):
+                confirm = True
+            res = MODELS.remove_model(m.group(1), confirm=confirm)
+            AGENT.log_entry("model.remove", modelId=m.group(1),
+                            removedDatasets=res.get("removedDatasets"))
+            return self._json(200, res)
+        except model_packages.ModelError as e:
+            return self._json(400, {"ok": False, "error": str(e)})
+        except Exception as e:
+            return self._json(500, {"ok": False, "error": str(e)})
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
@@ -1815,6 +1861,97 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except OverflowError as e:
                 return self._json(413, {"ok": False, "error": str(e)})
             except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        if path == "/api/models/import":
+            if not self._require_agent_auth():
+                return
+            try:
+                raw = self._read_raw(max_bytes=MAX_MODEL_BODY)
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except ValueError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            try:
+                filename = urllib.parse.unquote(self.headers.get("X-Filename", ""))
+                res = MODELS.stage_zip(raw, filename=filename)
+                AGENT.log_entry("model.stage", modelId=(res.get("model") or {}).get("id"),
+                                bytes=len(raw))
+                return self._json(200, {"ok": True, **res})
+            except model_packages.ModelError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        m = re.fullmatch(r"/api/models/install/([a-f0-9]{8,32})", path)
+        if m:
+            if not self._require_agent_auth():
+                return
+            try:
+                job = MODELS.start_install_job(m.group(1))
+                AGENT.log_entry("model.install", stagedId=m.group(1), modelId=job.get("target"))
+                return self._json(200, {"ok": True, "jobId": job["id"], "job": job})
+            except model_packages.ModelError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        m = re.fullmatch(r"/api/models/discard/([a-f0-9]{8,32})", path)
+        if m:
+            if not self._require_agent_auth():
+                return
+            try:
+                return self._json(200, MODELS.discard_staged(m.group(1)))
+            except model_packages.ModelError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        m = re.fullmatch(r"/api/models/([a-z][a-z0-9_-]{2,63})/run", path)
+        if m:
+            if not self._require_agent_auth():
+                return
+            try:
+                body = self._read_json()
+                if not isinstance(body, dict):
+                    raise model_packages.ModelError("JSON-Objekt erforderlich")
+                dataset_id = body.get("datasetId") or body.get("dataset") or ""
+                params = body.get("params") if isinstance(body.get("params"), dict) else {}
+                if not params:
+                    if body.get("threshold") is not None:
+                        params["threshold"] = body["threshold"]
+                    if body.get("cooldown_bars") is not None:
+                        params["cooldown_bars"] = body["cooldown_bars"]
+                res = MODELS.run_model(m.group(1), dataset_id, params)
+                AGENT.log_entry("model.run", modelId=m.group(1), datasetId=dataset_id,
+                                outputDatasetId=res.get("datasetId"))
+                return self._json(200, res)
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except model_packages.ModelError as e:
+                return self._json(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._json(500, {"ok": False, "error": str(e)})
+        m = re.fullmatch(r"/api/models/([a-z][a-z0-9_-]{2,63})/evaluate", path)
+        if m:
+            if not self._require_agent_auth():
+                return
+            try:
+                body = self._read_json()
+                if not isinstance(body, dict):
+                    raise model_packages.ModelError("JSON-Objekt erforderlich")
+                dataset_id = body.get("datasetId") or body.get("dataset") or ""
+                params = body.get("params") if isinstance(body.get("params"), dict) else {}
+                if not params:
+                    if body.get("threshold") is not None:
+                        params["threshold"] = body["threshold"]
+                    if body.get("cooldown_bars") is not None:
+                        params["cooldown_bars"] = body["cooldown_bars"]
+                report = MODELS.evaluate_model(m.group(1), dataset_id, params)
+                AGENT.log_entry("model.evaluate", modelId=m.group(1), datasetId=dataset_id,
+                                turnF1=(report.get("metrics") or {}).get("turnF1"))
+                return self._json(200, {"ok": True, "report": report})
+            except OverflowError as e:
+                return self._json(413, {"ok": False, "error": str(e)})
+            except model_packages.ModelError as e:
                 return self._json(400, {"ok": False, "error": str(e)})
             except Exception as e:
                 return self._json(500, {"ok": False, "error": str(e)})

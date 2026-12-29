@@ -2,6 +2,9 @@
 
 <!-- Einträge neueste zuerst; Format: ## YYYY-MM-DD (ISO-Datum), darunter Stichpunkte mit **Update**/**Creation**/**Deprecation** -->
 
+## 2026-12-29
+- **Update** A24 (Austauschbare Modell-Plattform) umgesetzt: Contract/Registry/ZIP-Staging/isolierte `.venv`-Installation/Smoke-Test/Adapter-Runner/Entfernen in `model_packages.py`, unabhängige Turn-Point-Bewertung in `model_eval.py`, Endpunkte `/api/models/*` in `serve.py`, CLI `tools/modelctl.py`, Modell-Dialog `site/model-dialog.mjs` + „🧠 Modelle“ in `site/index.html`, Referenzpaket `model_examples/turning_point_baseline_opt` (Adapter + Smoke-Test), Analyse `results/models/turning_point_baseline_opt/analyse-20261229.md`; Tests `tests/` 142 passed (1 skipped); A24 `zur Abnahme`.
+
 ## 2026-12-28
 
 - **Update** A23 (Lokal speichern ohne Cloud) umgesetzt: lokales Backup/Ziel in `storage.py` und Speicher-Dialog (Pfad, Umfang-Checkboxen, „Jetzt lokal sichern“, „Wiederherstellen“ mit Bestätigung/Rollback, Auto/Intervall, Status), ZIP-Export/Import mit Validierung, Data-Sync-Modus `git`/`local` (Opt-in, GitHub unverändert), Secret-Ausschluss, authentifizierte/auditierte Endpunkte; `tests/test_local_backup.py` + `tests/` 128 passed; A23 `zur Abnahme`.

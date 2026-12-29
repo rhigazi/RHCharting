@@ -19,7 +19,7 @@ Alle Aufgaben liegen als eigene Dateien in diesem Verzeichnis. Das Format ist in
 
 # Laufende Aufgaben
 
-- [A24: Austauschbare Modell-Pakete – Registry, ZIP-Upload, Installation, Inferenz, Bewertung und erstes Turning-Point-Modell](/aufgaben/a24-modellplattform.md) — `in Umsetzung`, Phase Umsetzung, Priorität hoch, Freigabe: ja
+- [A24: Austauschbare Modell-Pakete – Registry, ZIP-Upload, Installation, Inferenz, Bewertung und erstes Turning-Point-Modell](/aufgaben/a24-modellplattform.md) — `zur Abnahme`, Phase Abnahme, Priorität hoch, Freigabe: ja
 
 # Abgeschlossene Aufgaben
 

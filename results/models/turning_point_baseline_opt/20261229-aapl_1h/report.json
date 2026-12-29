@@ -1,0 +1,89 @@
+{
+  "schema": "rhcharting.model-eval",
+  "schema_version": 1,
+  "model": {
+    "id": "turning_point_baseline_opt",
+    "name": "Turning Point Baseline (MLP)",
+    "version": "1.0.0",
+    "task": "turning_point"
+  },
+  "params": {
+    "threshold": 0.5,
+    "cooldown_bars": 5
+  },
+  "labelRule": {
+    "type": "swing_high_low",
+    "window_left": 6,
+    "window_right": 6,
+    "min_move_atr": 1.5,
+    "atr_period": 14,
+    "future_horizon_bars": 6
+  },
+  "metrics": {
+    "bars": 1874,
+    "evaluatedBars": 1789,
+    "excludedBars": 85,
+    "signalRate": 0.1548,
+    "validRate": 0.9578,
+    "signals": 277,
+    "labelsTotal": 175,
+    "labelsHigh": 87,
+    "labelsLow": 88,
+    "turnF1": 0.5147,
+    "turnPrecision": 0.4213,
+    "turnRecall": 0.6629,
+    "high": {
+      "tp": 59,
+      "fp": 87,
+      "fn": 28,
+      "precision": 0.4041,
+      "recall": 0.6782,
+      "f1": 0.5064
+    },
+    "low": {
+      "tp": 57,
+      "fp": 73,
+      "fn": 31,
+      "precision": 0.4385,
+      "recall": 0.6477,
+      "f1": 0.5229
+    },
+    "event_precision": 0.6643,
+    "event_recall": 0.8914,
+    "event_f1": 0.7613,
+    "labelEventPrecision": 0.6265,
+    "labelEventRecall": 0.8914,
+    "hits_bull": 76,
+    "misses_bull": 12,
+    "hits_bear": 80,
+    "misses_bear": 7,
+    "hit_rate_bull": 0.8636,
+    "hit_rate_bear": 0.9195,
+    "hit_avg": 0.8916,
+    "extra": 93,
+    "extra_rate": 0.3357,
+    "mean_atr_dist": 2.8835,
+    "atr_quality": 0.2575
+  },
+  "warnings": [
+    "Dataset-Zeitraum überlappt Trainings-Split 'train'; Ergebnis ist keine Out-of-Sample-Bewertung.",
+    "Dataset-Zeitraum überlappt Trainings-Split 'val'; Ergebnis ist keine Out-of-Sample-Bewertung.",
+    "Dataset-Zeitraum überlappt Trainings-Split 'test'; Ergebnis ist keine Out-of-Sample-Bewertung.",
+    "Dataset-Zeitraum überlappt Trainings-Split 'oot' (Symbol im Split); Ergebnis ist keine Out-of-Sample-Bewertung."
+  ],
+  "referenceMetrics": {
+    "val_f1": 0.419,
+    "test_f1": 0.424,
+    "oot_f1": 0.439,
+    "event_f1": 0.143,
+    "hit_avg": 0.837,
+    "signals": 8673,
+    "notes": "Werte aus model_config.json (Run base_05). README/KONZEPT nennen abweichend base_07 mit val_f1=0.411/test_f1=0.412/oot_f1=0.441 und 9335 Referenzsignalen."
+  },
+  "validRate": 0.9578,
+  "signalRate": 0.1548,
+  "modelId": "turning_point_baseline_opt",
+  "modelVersion": "1.0.0",
+  "datasetId": "alpaca-stock_aapl_1h",
+  "evaluatedAt": "2026-12-29T09:09:20Z"
+}

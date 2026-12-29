@@ -2,8 +2,8 @@
 type: Task
 title: "A24: Austauschbare Modell-Pakete – Registry, ZIP-Upload, Installation, Inferenz, Bewertung und erstes Turning-Point-Modell"
 description: "RHCharting erhält eine generische, modellunabhängige Plattform für austauschbare Modellpakete (rhcharting.model v1): ZIP-Upload mit Prüfansicht, isolierte Installation mit Smoke-Test, Aktivieren/Entfernen, Chart-Darstellung, unabhängige Qualitätsbewertung und Vergleich. Erstes Paket ist das gelieferte Turning-Point-Modell (baseline_opt), inkl. Reproduzierbarkeit und Analyse."
-task_status: in Umsetzung
-phase: Umsetzung
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-7-austauschbare-modelle.md
@@ -125,11 +125,35 @@ Architektur `hidden_dims`/Dropout in Config vs. Checkpoint, abweichende F1-/Sign
 - `serve.py` (Model-Endpunkte, Jobs, Auth/Read-only)
 - `tools/modelctl.py` (neu)
 - `site/model-dialog.mjs` (neu), `site/index.html` (Button/Dialog/Styles, Dataset-Anbindung)
-- `tests/test_model_packages.py`, `tests/test_model_eval.py`, `tests/test_model_api.py` (neu)
-- `README.md`, `docs/rhcharting-model-package-v1.md` (bei Bedarf präzisieren)
+- `tests/test_model_packages.py`, `tests/test_model_eval.py`, `tests/test_model_api.py`,
+  `tests/test_model_ui.py` (neu)
+- `model_examples/turning_point_baseline_opt/` (Manifest, Adapter, Artefakte, Smoke-Test)
+- `results/models/turning_point_baseline_opt/` (Analyse-Report + Bewertungen je Dataset)
+- `README.md`, `docs/rhcharting-model-package-v1.md`
 - `wissen/features/modell-plattform.md`, `wissen/projekt/user-stories/us-7-austauschbare-modelle.md`
 
 # Ergebnisse
 
-- **2026-12-29 (PM):** Aufgabe angelegt und durch die Projektleitung im Chat zur Umsetzung
-  freigegeben; Umsetzung beginnt.
+- **2026-12-29 (PM):** Umgesetzt: `model_packages.py` (Contract-Validator, ZIP-Staging mit
+  Pfad-/Größen-/Symlink-Schutz, dynamische Registry `.rhcharting/models`, isolierte
+  `.venv`-Installation mit pip, Smoke-Test, Job-Status, Adapter-Subprozess mit Timeout,
+  Inferenz-Validierung, Bundle-v1-Visualisierung, Entfernen inkl. erzeugter Datasets),
+  `model_eval.py` (unabhängige `swing_high_low`-Labels, Metriken, Splits-Warnungen,
+  JSON/MD-Report, Vergleich), `serve.py` (`GET /api/models`, roher ZIP-Upload
+  `POST /api/models/import`, Install/Discard/Job, Run/Evaluate, `DELETE` mit Bestätigung,
+  Auth/Log), `tools/modelctl.py` (list/validate/add/discard/remove/run/evaluate/compare),
+  Modell-Dialog `site/model-dialog.mjs` + Header-Button „🧠 Modelle“ (Drag&Drop/Datei,
+  Prüfansicht, Installationslog, Modellliste mit Anwenden/Bewerten/Details/Entfernen,
+  Threshold/Cooldown), `docs/rhcharting-model-package-v1.md` um optionales
+  `system_site_packages` und Referenzpaket ergänzt, README-Abschnitt.
+  Erstes Modellpaket `model_examples/turning_point_baseline_opt` mit Adapter (Features selbst
+  aus OHLCV, kein Lookahead) und Smoke-Test; Installation über `modelctl add` erfolgreich
+  (Status `bereit`). Analyse unter `results/models/turning_point_baseline_opt/analyse-20261229.md`:
+  Reproduktion der Beispiel-Referenzsignale exakt (3 Dateien, 2000 Bars, Prob-Abweichung
+  < 3e-8; Warmup 79 Bars `null`), unabhängige Bewertung auf 6 RHCharting-Datasets
+  (Turn-F1 0.375–0.515, Signalrate 13,5–15,5 %, Hit-Ø 0.844–0.892), Liefer-Unstimmigkeiten
+  dokumentiert (`base_05` vs. `base_07`, `hidden_dims` 128/64 vs. 96/48, Pfad/Registry).
+  Tests: neue `tests/test_model_*.py` 15 passed; `tests/` 142 passed, 1 skipped;
+  `app/tests/ + tools/tests/` 2456 passed, 193 skipped, 1 vorbestehender Fehler in
+  `tools/tests/test_tagesplan_bestand.py` (Datum 2026-12-14 im Fixture, nicht A24).
+  Status: zur Abnahme.

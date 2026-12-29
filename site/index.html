@@ -167,6 +167,22 @@
   .pine-sweep-errors ul { margin: 4px 0 0; padding-left: 18px; }
   .pine-empty { font-size: 12px; padding: 6px 2px; }
   .pine-sweep-status { font-size: 12px; color: #94a3b8; overflow-wrap: anywhere; }
+  .model-drop { border: 1.5px dashed #2a3a52; border-radius: 10px; padding: 14px; text-align: center; background: #0c1118; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .model-drop.dragging { border-color: #60a5fa; background: #101c2e; }
+  .model-review-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+  .model-review-meta { font-size: 12px; color: #aab4c5; margin: 3px 0; overflow-wrap: anywhere; }
+  .model-warning { font-size: 12px; color: #fde68a; overflow-wrap: anywhere; margin: 4px 0; }
+  .model-list { display: flex; flex-direction: column; gap: 10px; }
+  .model-card { border: 1px solid #223047; border-radius: 10px; padding: 10px 12px; background: #0c1118; display: flex; flex-direction: column; gap: 7px; }
+  .model-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+  .model-card-meta { font-size: 11.5px; color: #8b95a7; overflow-wrap: anywhere; }
+  .model-card-params { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #cbd5e1; }
+  .model-card-params input { width: 78px; background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 6px; padding: 3px 6px; margin-left: 4px; }
+  .model-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .model-result { font-size: 12px; color: #aab4c5; overflow-wrap: anywhere; }
+  .model-result[hidden] { display: none; }
+  .model-result-pre { margin: 0; white-space: pre-wrap; background: #0c1118; border: 1px solid #1c2431; border-radius: 8px; padding: 8px 10px; font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .model-pill-err { color: #fecaca; border-color: #7f1d1d; }
 </style>
 </head>
 <body>
@@ -183,6 +199,7 @@
       <button type="button" class="btn" id="focus-tool" aria-pressed="false" title="Chart-Fokus-Markierungen: Klick setzt Pin, Ziehen zieht Rechteck (Einmal-Modus danach zurück in den Mausmodus)">📍 Markieren</button>
       <button type="button" class="btn" id="sync-github" title="Konfigurierten Speicher jetzt synchronisieren">☁ Sync</button>
       <button type="button" class="btn" id="storage-btn" title="Speicher-Backend konfigurieren (Lokal, GitHub, Google Drive)">⚙ Speicher</button>
+      <button type="button" class="btn" id="models-btn" title="Modellpakete laden, installieren, anwenden und entfernen">🧠 Modelle</button>
       <button type="button" class="btn" id="chat-btn" title="Agent-Dialog mit Chart-Kontext öffnen">💬 Agent</button>
       <button type="button" class="btn" id="pine-btn" title="Pine-Studio: Pine-Skripte auswählen, bearbeiten, testen und Sweep starten">ƒ Pine</button>
       <button type="button" class="btn" id="data-btn" title="Ticker verwalten und fehlende OHLCV-Daten abrufen">⬇ Daten</button>
@@ -478,6 +495,37 @@
     </div>
   </dialog>
 
+  <dialog id="model-dialog" class="data-dialog model-dialog" aria-label="Modelle">
+    <div class="dhead">
+      <h2>Modelle</h2>
+      <span class="pill" id="model-status" aria-live="polite">Bereit</span>
+      <button type="button" class="btn" id="model-close">Schließen</button>
+    </div>
+    <div class="dbody">
+      <section class="storage-section" id="model-upload-section">
+        <h3>Modellpaket hinzufügen</h3>
+        <div class="model-drop" id="model-drop">
+          <div>ZIP hierher ziehen oder <button type="button" class="btn" id="model-pick">Modell-ZIP auswählen</button></div>
+          <div class="muted" style="font-size:11.5px">Vertrag: <code>rhcharting.model</code> v1 · max. 256 MB · wird vor der Installation geprüft</div>
+          <input type="file" id="model-file" accept=".zip,application/zip" hidden>
+        </div>
+      </section>
+      <section class="storage-section" id="model-review" hidden>
+        <h3>Neues Modell prüfen</h3>
+        <div id="model-review-body"></div>
+        <div class="data-actions" style="margin-top:8px">
+          <button type="button" class="btn" id="model-install">Installieren &amp; testen</button>
+          <button type="button" class="btn" id="model-cancel-stage">Abbrechen</button>
+        </div>
+        <pre class="data-log" id="model-install-log" hidden></pre>
+      </section>
+      <section class="storage-section" id="model-installed-section">
+        <h3>Installierte Modelle</h3>
+        <div id="model-list" class="model-list"></div>
+      </section>
+    </div>
+  </dialog>
+
   <dialog id="chat-dialog" class="data-dialog chat-dialog" aria-label="Agent-Dialog">
     <div class="dhead">
       <h2>Agent-Dialog</h2>
@@ -566,6 +614,7 @@ import { createUndoController } from './agent-actions.mjs';
 import { createWatchlistController, bindWatchlistClicks } from './watchlist-ui.mjs';
 import { createChatPanel, openChatPopout, createKiConfigDialog } from './agent-chat.mjs';
 import { createPineStudioController } from './pine-studio.mjs';
+import { createModelDialogController } from './model-dialog.mjs';
 import { createStorageBackupController, BACKUP_SCOPES } from './storage-backup.mjs';
 import { normalizeFocusMarks } from './focus-marks.mjs';
 const params = new URLSearchParams(location.search);
@@ -1961,6 +2010,28 @@ try {
   });
 } catch (e) {
   console.warn('[pine-studio] init', e);
+}
+
+// Modell-Dialog (A24): Modellpakete per ZIP prüfen, installieren, anwenden, bewerten, entfernen
+try {
+  const modelsDialog = createModelDialogController({
+    fetchImpl: (url, opts) => fetch(url, opts),
+    confirmImpl: (message) => window.confirm(message),
+    getDatasetId: () => (typeof datasetId !== 'undefined' ? datasetId : ''),
+    onOpenDataset: (id) => { window.location.href = '/?set=' + encodeURIComponent(id); },
+    elements: {
+      dialog: $('model-dialog'), status: $('model-status'), closeBtn: $('model-close'),
+      dropZone: $('model-drop'), pickBtn: $('model-pick'), fileInput: $('model-file'),
+      review: $('model-review'), reviewBody: $('model-review-body'),
+      installBtn: $('model-install'), cancelStageBtn: $('model-cancel-stage'),
+      installLog: $('model-install-log'), list: $('model-list'),
+    },
+  });
+  window.rhModelDialog = modelsDialog;
+  $('models-btn').addEventListener('click', () => { modelsDialog.open(); });
+  $('model-close').addEventListener('click', () => { modelsDialog.close(); });
+} catch (e) {
+  console.warn('[model-dialog] init', e);
 }
 </script>
 </body>

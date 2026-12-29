@@ -106,6 +106,7 @@ globale RHCharting-Umgebung installiert.
 | `entrypoint` | bei `python` | relativer Pfad zum Adapter-Skript |
 | `command` | bei `command` | Befehlsliste; Platzhalter `{request}`, `{response}`, `{package}` erlaubt |
 | `timeout_s` | nein | Timeout pro Inferenzlauf, Default `180` |
+| `system_site_packages` | nein | optional `true`: `.venv` darf bereits installierte System-Python-Pakete mitnutzen (Standard `false`); nützlich für schwere Basispakete wie PyTorch, `requirements.txt` bleibt vollständig |
 | `system_packages` | nein | Liste nicht-Python-Abhängigkeiten; siehe unten |
 
 Hinweise:
@@ -743,8 +744,15 @@ muss nichts davon implementieren, aber das Paket muss zu diesem Ablauf passen.
 Dieselben Schritte sind über CLI und HTTP verfügbar (für Tests/Automatisierung):
 
 - `python3 tools/modelctl.py add <zip>` / `list` / `validate <zip>` / `install <id>` /
-  `remove <id>` / `run <id> --dataset <dataset>` / `evaluate <id> --dataset <dataset>`
+  `remove <id>` / `run <id> --dataset <dataset>` / `evaluate <id> --dataset <dataset>` /
+  `compare --models <ids> --dataset <dataset>`
 - HTTP: `GET /api/models`, `POST /api/models/import` (rohes ZIP, Staging),
   `POST /api/models/install/<stagedId>`, `GET /api/models/jobs/<jobId>`,
   `POST /api/models/<id>/run`, `POST /api/models/<id>/evaluate`,
+  `POST /api/models/discard/<stagedId>`,
   `DELETE /api/models/<id>` (mit Bestätigung).
+
+### 11.6 Referenzpaket
+
+Das erste vollständige Paket nach diesem Vertrag liegt als Beispiel unter
+`model_examples/turning_point_baseline_opt/` (Manifest, Adapter, Artefakte, Smoke-Test).
