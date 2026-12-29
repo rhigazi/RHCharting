@@ -2,7 +2,7 @@
 type: Feature
 title: Kursalarme & Regelwerk
 description: Regeln für Preis- und Indikatorgrenzen festlegen; bei Grenzdurchbruch Signale in App, Chart, Ereignislog und optional Telegram erhalten.
-status: offen
+status: in Umsetzung
 priority: hoch
 tags: [feature, alarme, signale, alpaca, chart]
 ---

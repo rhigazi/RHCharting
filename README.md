@@ -122,6 +122,54 @@ reference vectors). Contract: [`docs/rhcharting-model-package-v1.md`](docs/rhcha
 - First example package: `model_examples/turning_point_baseline_opt/`; analysis report:
   `results/models/turning_point_baseline_opt/analyse-20261229.md`.
 
+## Market Alerts & Rule Engine (rhcharting.alerts v1)
+
+A25 provides a persistent, user-definable alert rule engine for US stocks using Alpaca Market
+Data **v2** (default feed `iex`, value from `config/data.json`). Contract and semantics:
+[`docs/rhcharting-alerts-v1.md`](docs/rhcharting-alerts-v1.md).
+
+- **Conditions:** price threshold, percent change, RSI, SMA crossover and volume breakout;
+  combinable with AND (`logic: all`) or OR (`logic: any`). Signals fire only on the
+  false → true transition, with cooldown, `auto`/`manual` re-arm, staleness protection, backoff
+  on 429/network errors and clear `missing_keys`/`no_data` states.
+- **Persistence:** rules, evaluation state and bounded event history (`max. 1000`) are stored
+  atomically in `.rhcharting/alerts/state.json` (override with `RHCHARTING_ALERTS_DIR`). The
+  background worker starts with `serve.py` (disable with `RHCHARTING_ALERTS_WORKER=0`); only one
+  worker per state directory is allowed (lock file).
+- **HTTP API (agent token required):** `GET/POST /api/alerts`, `PUT/DELETE /api/alerts/<id>`,
+  `POST /api/alerts/<id>/arm`, `GET /api/alerts/events?after=<id>`,
+  `GET /api/alerts/status`, plus dry-run `POST /api/alerts/check` / `/api/alerts/<id>/check`.
+  Read-only mode allows reads/checks and rejects writes with `403 READ_ONLY`.
+- **CLI:** `python3 tools/alertctl.py list|validate|add|update|remove|enable|disable|arm|events|check|watch`.
+- **Channels:** `ui`/`chart` via event API (basis for A26), `log` writes `alert.triggered` to
+  `.rhcharting/agent_log.jsonl`, `telegram` is optional via `tools/telegram_send.py` and only
+  active with a local `config.json` (`bot_token`, `chat_id`).
+
+### Alarm Dialog, Live Signals & Chart Markers (A26)
+
+- Open **🔔 Alarme** in the header: the dialog lists rules with name, symbol, timeframe,
+  condition summary, status (`aktiv`/`pausiert`/`ausgelöst`/`Fehler`), last check and last error,
+  with edit, enable/disable, re-arm and delete (confirmed) actions. The editor supports symbol
+  selection from `config/data.json` or a custom ticker, timeframes `5m`–`1w`, poll interval,
+  AND/OR logic, any number of conditions (`price`, `pct_change`, `rsi`, `sma_cross`,
+  `volume_breakout`), cooldown, auto/manual re-arm, channels (`ui`, `chart`, `log`, `telegram`)
+  and an active switch. Validation errors from the API are shown per field in German; in
+  read-only mode write actions are disabled and rejected with a hint.
+- **Regel prüfen** calls `POST /api/alerts/check` (dry run) and shows each condition with its
+  current value and whether the rule would trigger now; missing Alpaca keys or stale data are
+  shown as readable errors. The engine panel shows worker state, last/next check and errors.
+- Live signals are polled via `GET /api/alerts/events?after=<lastId>` (persisted cursor/IDs, so
+  events are processed once and reloads do not duplicate toasts). New events show a toast
+  (symbol, rule, price, time, direction) and a short WebAudio tone with a mute toggle; the
+  browser autoplay block is handled silently. The history lists time, rule, symbol, price and
+  channel status with acknowledge and re-arm actions.
+- The chart overlay draws labelled horizontal threshold lines for active `price` rules of the
+  active symbol (other symbols are hidden) and markers for triggered signals, including an edge
+  hint if the event time lies outside the loaded bars. Deleted/disabled rules are removed from
+  the overlay; datasets, drawings, indicators and model overlays stay untouched.
+- UI modules: `site/alert-dialog.mjs`, `site/alert-overlay.mjs`; tests:
+  `tests/test_alert_ui.py`, `tests/test_alert_overlay.py`.
+
 ## Workspace State & Configurable Storage
 
 When a dataset is opened, its state is loaded from the server and saved debounced after every change (drawing, adding/removing/configuring indicators, chart settings, volume profiles):

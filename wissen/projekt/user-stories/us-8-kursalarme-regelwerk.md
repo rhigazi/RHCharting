@@ -2,7 +2,7 @@
 type: User Story
 title: "US-8: Kursalarme mit Regelwerk"
 description: Regeln für Kurs- und Indikatorbedingungen festlegen und bei Grenzdurchbruch Signale in App, Chart, log und optional Telegram erhalten.
-story_status: offen
+story_status: in Umsetzung
 priority: hoch
 ---
 

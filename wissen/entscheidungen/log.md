@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-29: Alarm-Regelwerk v1 nutzt exakte Vergleiche, abgeschlossene Bars und persistente Durchbruchsemantik
+
+- **Aufgabe:** [A25: Alarm-Regelwerk und Polling-Engine (Alpaca v2/IEX)](/aufgaben/a25-alarm-regelwerk-engine.md)
+- **Kontext:** Das Regelwerk braucht ein eindeutiges Verhalten für Grenzwerte, Neustarts, Cooldown/Re-Arm, Staleness und optionale Telegram-Zustellung, damit A26 und der Agent dieselbe Semantik nutzen.
+- **Entscheidung:** Schema `rhcharting.alerts` v1 mit `logic` (`all`/`any`), Bedingungs-IDs, `trigger.cooldownSeconds`/`rearm`/`maxStalenessSeconds` und `channels`-Liste. Vergleiche sind exakt (kein Epsilon); Indikatoren nutzen nur abgeschlossene Bars, `price` den Alpaca-v2-Snapshot. Signale nur beim Übergang falsch→wahr; `lastTriggerKey` verhindert Doppeltrigger desselben Bars; `rearm: manual` wartet auf `arm`, `auto` schärft bei falscher Bedingung. Zustand/Ereignisse liegen atomar in `.rhcharting/alerts/state.json` (max. 1000 Ereignisse); Trigger-Zustand wird vor der Zustellung gespeichert (kein Doppelversand nach Neustart). Telegram bleibt ohne `config.json` inaktiv (`skipped`).
+- **Begründung:** Deterministische, testbare Auswertung ohne Lookahead; Exklusiv-Lock verhindert Doppel-Worker zwischen `serve.py` und `alertctl watch`; persistenter Vorzustand macht Neustarts sicher und die Ereignis-API direkt für A26 nutzbar.
+- **Auswirkung:** `alerts.py`, `alpaca_poll.py`, `docs/rhcharting-alerts-v1.md`, `/api/alerts*` in `serve.py`, `tools/alertctl.py`; Tests `tests/test_alerts_engine.py`, `tests/test_alerts_api.py`, `tests/test_alerts_cli.py`; A26 baut auf diesem Vertrag auf.
+
 ## 2026-12-29: Kursalarme als definierbares Regelwerk mit Alpaca-v2/IEX-Polling
 
 - **Aufgabe:** [A25: Alarm-Regelwerk und Polling-Engine (Alpaca v2/IEX)](/aufgaben/a25-alarm-regelwerk-engine.md)

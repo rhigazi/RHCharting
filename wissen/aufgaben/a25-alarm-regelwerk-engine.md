@@ -2,12 +2,13 @@
 type: Task
 title: "A25: Alarm-Regelwerk und Polling-Engine (Alpaca v2/IEX)"
 description: Regelwerk für Kurs- und Indikatorbedingungen definieren, validieren und per Alpaca-v2/IEX-Polling auswerten; Signale zuverlässig auslösen, speichern, per API/CLI bereitstellen und zustellen.
-task_status: offen
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-8-kursalarme-regelwerk.md
 feature: /features/kursalarme.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel
@@ -134,3 +135,15 @@ und optional Telegram zugestellt.
 
 - **2026-12-29 (PM):** Aufgabe angelegt; noch nicht freigegeben (`freigabe: false`), keine
   Umsetzung.
+- **2026-12-29 (PM, Umsetzung):** A25 umgesetzt (Freigabe `freigabe: true` durch
+  Projektleitung). Neu: `alerts.py` (Schema-/Regelvalidierung mit deutschen Fehlern und
+  JSON-Pfaden, reine Auswertung aller fünf Bedingungstypen mit UND/ODER und exakter
+  Durchbruchsemantik, Cooldown/Re-Arm/Staleness, atomarer Store mit Lock, Worker-Thread mit
+  Doppel-Worker-Lock und Backoff, Kanäle ui/chart/log/optional Telegram ohne Secrets),
+  `alpaca_poll.py` (Alpaca v2 Snapshot/abgeschlossene Bars, Feed `iex`/`sip`, Fehler- und
+  Backoff-Mapping), `/api/alerts*` + Worker-Start/Stopp in `serve.py`,
+  `tools/alertctl.py` (`list`, `validate`, `add`, `update`, `remove`, `enable`, `disable`,
+  `arm`, `events`, `check`, `watch`), `docs/rhcharting-alerts-v1.md`, README-Abschnitt.
+  Verifikation: `tests/test_alerts_engine.py` (57), `tests/test_alerts_api.py` (2),
+  `tests/test_alerts_cli.py` (2) grün; Live-Smoke mit echtem Alpaca-v2/IEX-Snapshot (AAPL)
+  und ausgelöstem `alert.triggered`-Logeintrag erfolgreich. Status: `zur Abnahme`.

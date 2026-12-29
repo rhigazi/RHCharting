@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 
 from bundle_io import write_dataset as write_bundle_dataset
 import agent_bridge
+import alerts
 import agent_chat
 import agent_config
 import agent_context
@@ -521,6 +522,20 @@ def _data_sync_callback(summary):
 
 SYNCER = GithubSyncer()
 AGENT = agent_bridge.AgentBridge(BASE)
+ALERTS_ENGINE = None
+
+
+def alerts_engine():
+    """Liefert die Alarm-Engine für das aktuelle Zustandsverzeichnis (A25)."""
+    global ALERTS_ENGINE
+    current_dir = alerts.alerts_dir(BASE)
+    if ALERTS_ENGINE is not None and getattr(ALERTS_ENGINE, "store", None) is not None:
+        if ALERTS_ENGINE.store.dir == current_dir:
+            return ALERTS_ENGINE
+    ALERTS_ENGINE = alerts.AlertEngine(
+        alerts.AlertStore(BASE), base_dir=BASE, log_fn=AGENT.log_entry
+    )
+    return ALERTS_ENGINE
 
 
 def _chat_context_provider(dataset=None, focus=False):
@@ -771,6 +786,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        if path in ("/api/alerts", "/api/alerts/events", "/api/alerts/status"):
+            if not self._require_agent_auth():
+                return
+            try:
+                engine = alerts_engine()
+                if path == "/api/alerts":
+                    rules = engine.store.list_rules()
+                    return self._json(200, {
+                        "ok": True, "schema": alerts.SCHEMA,
+                        "schemaVersion": alerts.SCHEMA_VERSION, "rules": rules,
+                    })
+                if path == "/api/alerts/events":
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    after = (qs.get("after") or ["0"])[0]
+                    limit = (qs.get("limit") or ["100"])[0]
+                    rule_id = (qs.get("ruleId") or qs.get("rule") or [None])[0]
+                    out = engine.store.events(after=after, limit=limit, rule_id=rule_id or None)
+                    return self._json(200, {"ok": True, **out})
+                return self._json(200, engine.status())
+            except alerts.AlertError as e:
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, e.path))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload(
+                    "OPERATION_FAILED", str(e), "$"
+                ))
         if path == "/api/agent/config":
             if not self._require_agent_auth():
                 return
@@ -1244,15 +1284,85 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as e:
             return self._json(500, agent_bridge.error_payload("OPERATION_FAILED", str(e), "$"))
 
+    def _alerts_write_denied(self, cmd, rule_id=None):
+        AGENT.log_entry(
+            "alerts", command={"cmd": cmd, "ruleId": rule_id},
+            result={"ok": False, "error": {
+                "code": "READ_ONLY",
+                "message": "Alarm-Regeln sind im Read-only-Modus nicht änderbar",
+            }},
+        )
+        self._json(403, agent_bridge.error_payload(
+            "READ_ONLY", "Alarm-Regeln sind im Read-only-Modus nicht änderbar", "$"
+        ))
+
+    def _handle_alerts_put(self, rule_id):
+        if not self._require_agent_auth():
+            return
+        if AGENT.is_read_only():
+            return self._alerts_write_denied("alerts.update", rule_id)
+        command = {"cmd": "alerts.update", "ruleId": rule_id}
+        try:
+            data = self._read_json()
+            if not isinstance(data, dict):
+                raise ValueError("expected a JSON object")
+            rule = alerts_engine().store.update_rule(rule_id, data)
+            AGENT.log_entry(
+                "alerts", command=command,
+                result={"ok": True, "ruleId": rule["id"], "symbol": rule["symbol"]},
+            )
+            return self._json(200, {"ok": True, "rule": rule})
+        except OverflowError as e:
+            return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+        except ValueError as e:
+            return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+        except alerts.AlertError as e:
+            AGENT.log_entry(
+                "alerts", command=command,
+                result={"ok": False, "error": {"code": e.code, "message": e.message}},
+            )
+            return self._json(e.status, agent_bridge.error_payload(e.code, e.message, e.path))
+        except Exception as e:
+            return self._json(500, agent_bridge.error_payload(
+                "OPERATION_FAILED", str(e), "$"
+            ))
+
     def do_PUT(self):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/api/pine/file":
             return self._handle_pine_file_save()
+        m = re.fullmatch(r"/api/alerts/([a-z0-9][a-z0-9_-]{1,63})", path)
+        if m:
+            return self._handle_alerts_put(m.group(1))
         return self._json(404, agent_bridge.error_payload("NOT_FOUND", "unknown endpoint", "$"))
 
     def do_DELETE(self):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
+        m = re.fullmatch(r"/api/alerts/([a-z0-9][a-z0-9_-]{1,63})", path)
+        if m:
+            if not self._require_agent_auth():
+                return
+            if AGENT.is_read_only():
+                return self._alerts_write_denied("alerts.delete", m.group(1))
+            command = {"cmd": "alerts.delete", "ruleId": m.group(1)}
+            try:
+                removed = alerts_engine().store.remove_rule(m.group(1))
+                AGENT.log_entry(
+                    "alerts", command=command,
+                    result={"ok": True, "ruleId": m.group(1), "name": removed.get("name")},
+                )
+                return self._json(200, {"ok": True, "removed": m.group(1)})
+            except alerts.AlertError as e:
+                AGENT.log_entry(
+                    "alerts", command=command,
+                    result={"ok": False, "error": {"code": e.code, "message": e.message}},
+                )
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, e.path))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload(
+                    "OPERATION_FAILED", str(e), "$"
+                ))
         m = re.fullmatch(r"/api/models/([a-z][a-z0-9_-]{2,63})", path)
         if not m:
             return self._json(404, {"ok": False, "error": "unknown endpoint"})
@@ -1277,7 +1387,118 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(500, {"ok": False, "error": str(e)})
 
     def do_POST(self):
-        path = urllib.parse.urlsplit(self.path).path
+        parsed = urllib.parse.urlsplit(self.path)
+        path = parsed.path
+        if path == "/api/alerts":
+            if not self._require_agent_auth():
+                return
+            if AGENT.is_read_only():
+                return self._alerts_write_denied("alerts.create")
+            command = {"cmd": "alerts.create"}
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                rule = alerts_engine().store.add_rule(data)
+                command.update({"ruleId": rule["id"], "symbol": rule["symbol"],
+                                "name": rule["name"]})
+                AGENT.log_entry(
+                    "alerts", command=command,
+                    result={"ok": True, "ruleId": rule["id"]},
+                )
+                return self._json(200, {"ok": True, "rule": rule})
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except alerts.AlertError as e:
+                AGENT.log_entry(
+                    "alerts", command=command,
+                    result={"ok": False, "error": {"code": e.code, "message": e.message}},
+                )
+                return self._json(e.status, agent_bridge.error_payload(e.code, e.message, e.path))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload(
+                    "OPERATION_FAILED", str(e), "$"
+                ))
+        m = re.fullmatch(r"/api/alerts/([a-z0-9][a-z0-9_-]{1,63})/(arm|check)", path)
+        if m:
+            if not self._require_agent_auth():
+                return
+            rule_id, action = m.group(1), m.group(2)
+            if action == "arm":
+                if AGENT.is_read_only():
+                    return self._alerts_write_denied("alerts.arm", rule_id)
+                try:
+                    rule, state = alerts_engine().store.arm_rule(rule_id)
+                    AGENT.log_entry(
+                        "alerts", command={"cmd": "alerts.arm", "ruleId": rule_id},
+                        result={"ok": True, "ruleId": rule_id, "armed": state.get("armed")},
+                    )
+                    return self._json(200, {"ok": True, "rule": rule, "state": state})
+                except alerts.AlertError as e:
+                    AGENT.log_entry(
+                        "alerts", command={"cmd": "alerts.arm", "ruleId": rule_id},
+                        result={"ok": False, "error": {"code": e.code, "message": e.message}},
+                    )
+                    return self._json(e.status, agent_bridge.error_payload(
+                        e.code, e.message, e.path
+                    ))
+                except Exception as e:
+                    return self._json(500, agent_bridge.error_payload(
+                        "OPERATION_FAILED", str(e), "$"
+                    ))
+            try:
+                result = alerts_engine().check_rule(rule_id)
+                AGENT.log_entry(
+                    "alerts", command={"cmd": "alerts.check", "ruleId": rule_id},
+                    result={"ok": True, "evaluated": result.get("evaluated"),
+                            "matched": result.get("matched"),
+                            "wouldTrigger": result.get("wouldTrigger")},
+                )
+                return self._json(200, result)
+            except alerts.AlertError as e:
+                return self._json(e.status, agent_bridge.error_payload(
+                    e.code, e.message, e.path
+                ))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload(
+                    "OPERATION_FAILED", str(e), "$"
+                ))
+        if path == "/api/alerts/check":
+            if not self._require_agent_auth():
+                return
+            try:
+                data = self._read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("expected a JSON object")
+                target = data.get("rule") if isinstance(data.get("rule"), dict) else data
+                if not target and isinstance(data.get("id"), str):
+                    target = data["id"]
+                elif isinstance(data.get("id"), str) and not target.get("symbol"):
+                    target = data["id"]
+                result = alerts_engine().check_rule(target)
+                AGENT.log_entry(
+                    "alerts", command={"cmd": "alerts.check",
+                                       "ruleId": result.get("ruleId"),
+                                       "symbol": result.get("symbol")},
+                    result={"ok": True, "evaluated": result.get("evaluated"),
+                            "matched": result.get("matched"),
+                            "wouldTrigger": result.get("wouldTrigger")},
+                )
+                return self._json(200, result)
+            except OverflowError as e:
+                return self._json(413, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except ValueError as e:
+                return self._json(400, agent_bridge.error_payload("VALIDATION", str(e), "$"))
+            except alerts.AlertError as e:
+                return self._json(e.status, agent_bridge.error_payload(
+                    e.code, e.message, e.path
+                ))
+            except Exception as e:
+                return self._json(500, agent_bridge.error_payload(
+                    "OPERATION_FAILED", str(e), "$"
+                ))
         if path == "/api/agent/register":
             if not self._require_agent_auth():
                 return
@@ -2049,8 +2270,20 @@ if __name__ == "__main__":
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     os.makedirs(STORAGE.local_dir, exist_ok=True)
     info = STORAGE.info()
+    engine = alerts_engine()
+    alert_worker_line = "off"
+    if alerts.worker_enabled_from_env():
+        try:
+            engine.start()
+            alert_worker_line = f"on · {engine.store.dir}"
+        except alerts.AlertError as e:
+            alert_worker_line = f"off ({e.message})"
     print(f"serving {ROOT} on 0.0.0.0:{PORT} | state -> {STORAGE.local_dir} | "
           f"storage={info.get('backend')} ({info.get('backendLabel')}) · "
-          f"auto-sync={'on' if info.get('autoSync') else 'off'}", flush=True)
-    with socketserver.ThreadingTCPServer(("0.0.0.0", PORT), functools.partial(Handler, directory=ROOT)) as httpd:
-        httpd.serve_forever()
+          f"auto-sync={'on' if info.get('autoSync') else 'off'} · alerts-worker={alert_worker_line}",
+          flush=True)
+    try:
+        with socketserver.ThreadingTCPServer(("0.0.0.0", PORT), functools.partial(Handler, directory=ROOT)) as httpd:
+            httpd.serve_forever()
+    finally:
+        engine.stop()
