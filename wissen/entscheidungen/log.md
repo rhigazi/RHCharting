@@ -12,6 +12,22 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-29: Projektleitung gibt A24 (Austauschbare Modell-Plattform) frei
+
+- **Aufgabe:** [A24: Austauschbare Modell-Pakete – Registry, ZIP-Upload, Installation, Inferenz, Bewertung und erstes Turning-Point-Modell](/aufgaben/a24-modellplattform.md)
+- **Kontext:** Es sollen künftig mehrere trainierte Modelle (zunächst das gelieferte Turning-Point-Modell) testbar, vergleichbar und austauschbar in RHCharting genutzt werden – ohne feste Integration.
+- **Entscheidung:** A24 ist umsetzbar (`freigabe: true`); Plattform, Dialog, Bewertung und erstes Modellpaket werden nach dem Vertrag `docs/rhcharting-model-package-v1.md` umgesetzt.
+- **Begründung:** Ausdrücklicher Auftrag der Projektleitung im Chat („Jetzt die entsprechende Aufgabe anlegen, damit wir mit der Programmierung beginnen“) nach Freigabe des Definitionsdokuments und des Dialog-/Upload-Ablaufs.
+- **Auswirkung:** `wissen/aufgaben/a24-modellplattform.md` auf `freigabe: true`/`in Umsetzung`, Aufgabenindex „Freigabe: ja“, Feature und User Story US-7 angelegt.
+
+## 2026-12-29: Modellpakete als versionierter Vertrag mit isolierter Installation und Smoke-Test
+
+- **Aufgabe:** [A24: Austauschbare Modell-Pakete – Registry, ZIP-Upload, Installation, Inferenz, Bewertung und erstes Turning-Point-Modell](/aufgaben/a24-modellplattform.md)
+- **Kontext:** RHCharting soll beliebige trainierte Modelle aufnehmen, ohne Modellcode in den Server zu importieren oder pro Modell Code zu ändern. Das erste gelieferte Turning-Point-Paket braucht eigene Python-Abhängigkeiten (u. a. PyTorch/TA-Lib) und soll unabhängig überprüft werden.
+- **Entscheidung:** Standard `rhcharting.model` v1 mit Manifest, Artefakt-Hashes, Adapter-Subprozess (`--request`/`--response`), isolierter `.venv` je Modell und Pflicht-Smoke-Test. Modelle liegen dynamisch unter `.rhcharting/models/` (ENV `RHCHARTING_MODEL_DIR`), Aufnahme per rohem ZIP-Upload mit Prüfansicht und erstem separatem Installationsschritt im „Modelle“-Dialog. Ausgaben werden über External Bundle v1 visualisiert, die Qualitätsbewertung (Ground-Truth-Labels `swing_high_low`, Metriken, Splits-Warnung, Vergleich) läuft modellunabhängig in RHCharting. CLI `tools/modelctl.py` und `/api/models/*` nutzen dieselbe Logik.
+- **Begründung:** Hält RHCharting frei von modellspezifischem Code und Abhängigkeitskonflikten, macht Pakete wirklich austauschbar/entfernbar und macht Ergebnisse durch Smoke-Tests und unabhängige Labels reproduzierbar. Die zweistufige Aufnahme verhindert ungewollte Codeausführung/Installation durch bloßes Datei-Auswählen.
+- **Auswirkung:** `docs/rhcharting-model-package-v1.md` ist verbindlicher Liefervertrag; Umsetzung in `model_packages.py`, `model_eval.py`, `serve.py`, `tools/modelctl.py`, `site/model-dialog.mjs` und Tests; Feature [Austauschbare Modell-Plattform](/features/modell-plattform.md) und [US-7](/projekt/user-stories/us-7-austauschbare-modelle.md) angelegt.
+
 ## 2026-12-27: Projektleitung gibt A23 (Lokales Backup/Sync ohne Cloud) frei
 
 - **Aufgabe:** [A23: Lokal speichern ohne Cloud – lokales Backup/Sync für State, Pine, Ergebnisse und Daten](/aufgaben/a23-lokales-backup.md)
