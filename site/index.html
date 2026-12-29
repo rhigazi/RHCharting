@@ -183,6 +183,72 @@
   .model-result[hidden] { display: none; }
   .model-result-pre { margin: 0; white-space: pre-wrap; background: #0c1118; border: 1px solid #1c2431; border-radius: 8px; padding: 8px 10px; font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
   .model-pill-err { color: #fecaca; border-color: #7f1d1d; }
+  .alert-dialog { width: min(860px, 96vw); }
+  .alert-dialog .dbody { gap: 12px; }
+  .alert-engine-detail { font-size: 12px; color: #cbd5e1; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; }
+  .alert-engine-warn { color: #fcd34d; background: #241f0f; border: 1px solid #57461a; border-radius: 8px; padding: 7px 9px; }
+  .alert-engine-error { color: #fecaca; overflow-wrap: anywhere; }
+  .alert-status { font-size: 12px; color: #93c5fd; min-height: 16px; overflow-wrap: anywhere; }
+  .alert-status.err { color: #fca5a5; }
+  .alert-status.ok { color: #86efac; }
+  .alert-readonly-hint { font-size: 12px; color: #fcd34d; background: #241f0f; border: 1px solid #57461a; border-radius: 8px; padding: 7px 9px; margin-bottom: 8px; }
+  .alert-rule-form { display: flex; flex-direction: column; gap: 10px; }
+  .alert-editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 10px; }
+  .alert-rule-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #cbd5e1; min-width: 0; }
+  .alert-rule-form input[type=text], .alert-rule-form input[type=number], .alert-rule-form select { background: #0c1118; border: 1px solid #263449; color: #e6e8ee; border-radius: 6px; padding: 5px 7px; font: inherit; font-size: 12px; min-width: 0; }
+  .alert-rule-form .alert-enabled { flex-direction: row; align-items: center; gap: 6px; align-self: end; padding-bottom: 4px; }
+  .alert-conditions-fieldset, .alert-channels-fieldset { border: 1px solid #1c2431; border-radius: 8px; padding: 8px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  .alert-conditions-fieldset legend, .alert-channels-fieldset legend { font-size: 11.5px; color: #8b95a7; text-transform: uppercase; letter-spacing: .4px; padding: 0 4px; }
+  .alert-conditions { display: flex; flex-direction: column; gap: 8px; }
+  .alert-cond-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; border: 1px solid #1c2431; border-radius: 8px; padding: 8px; background: #0c1118; }
+  .alert-cond-row .alert-cond-type { flex: 0 0 160px; }
+  .alert-cond-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; flex: 1 1 300px; min-width: 0; }
+  .alert-cond-field { flex: 0 1 110px; min-width: 78px; }
+  .alert-cond-remove { align-self: flex-end; background: #2a1215; border-color: #7f1d1d; color: #fecaca; }
+  .alert-channels { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+  .alert-channels .alert-channel { flex-direction: row; align-items: center; gap: 5px; }
+  .alert-field-error { color: #fca5a5; font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
+  .alert-error { border: 1px solid #7f1d1d; background: #2a1215; color: #fecaca; border-radius: 8px; padding: 8px 10px; font-size: 12px; overflow-wrap: anywhere; }
+  .alert-error-list { margin: 5px 0 0; padding-left: 18px; }
+  .alert-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .alert-check-result { margin-top: 6px; border: 1px solid #1c2431; border-radius: 8px; padding: 8px 10px; font-size: 12px; background: #0c1118; color: #cbd5e1; overflow-wrap: anywhere; }
+  .alert-check-result:empty { display: none; }
+  .alert-check-result.err { border-color: #7f1d1d; background: #2a1215; color: #fecaca; }
+  .alert-check-result.would-trigger { border-color: #1f3b2b; background: #102218; color: #bbf7d0; }
+  .alert-check-conditions { margin: 6px 0 0; padding-left: 18px; }
+  .alert-check-conditions .ok { color: #86efac; }
+  .alert-check-conditions .miss { color: #fca5a5; }
+  .alert-list { display: flex; flex-direction: column; gap: 10px; }
+  .alert-card { border: 1px solid #223047; border-radius: 10px; padding: 10px 12px; background: #0c1118; display: flex; flex-direction: column; gap: 6px; }
+  .alert-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+  .alert-status-pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid #263449; color: #cbd5e1; white-space: nowrap; }
+  .alert-status-pill.status-active { color: #86efac; border-color: #1f3b2b; background: #102218; }
+  .alert-status-pill.status-paused { color: #cbd5e1; border-color: #374151; background: #141a24; }
+  .alert-status-pill.status-triggered { color: #fde68a; border-color: #57461a; background: #241f0f; }
+  .alert-status-pill.status-error { color: #fecaca; border-color: #7f1d1d; background: #2a1215; }
+  .alert-card-cond { font-size: 12.5px; color: #dbeafe; overflow-wrap: anywhere; }
+  .alert-logic { display: inline-block; font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: #182131; border: 1px solid #2a3a52; color: #93c5fd; }
+  .alert-card-meta { font-size: 11.5px; overflow-wrap: anywhere; }
+  .alert-card-error { font-size: 12px; color: #fecaca; overflow-wrap: anywhere; }
+  .alert-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .alert-history { display: flex; flex-direction: column; gap: 8px; }
+  .alert-history-item { border: 1px solid #1c2431; border-radius: 8px; padding: 8px 10px; background: #0c1118; display: flex; flex-direction: column; gap: 4px; }
+  .alert-history-item.acked { opacity: .72; }
+  .alert-history-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 12.5px; }
+  .alert-history-time { font-size: 11px; color: #8b95a7; font-variant-numeric: tabular-nums; }
+  .alert-history-price { color: #e6e8ee; font-variant-numeric: tabular-nums; }
+  .alert-direction.dir-up { color: #4ade80; }
+  .alert-direction.dir-down { color: #fb7185; }
+  .alert-history-meta { font-size: 11.5px; overflow-wrap: anywhere; }
+  .alert-history-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .alert-empty { font-size: 12px; margin: 0; }
+  .alert-toasts { position: fixed; right: 16px; bottom: 16px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 24px)); pointer-events: none; }
+  .alert-toast { pointer-events: auto; cursor: pointer; background: #10151d; border: 1px solid #2a3a52; border-left: 4px solid #38bdf8; border-radius: 10px; padding: 9px 11px; box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 12px; color: #e6e8ee; }
+  .alert-toast.alert-toast-up { border-left-color: #4ade80; }
+  .alert-toast.alert-toast-down { border-left-color: #fb7185; }
+  .alert-toast-title { font-weight: 650; margin-bottom: 2px; overflow-wrap: anywhere; }
+  .alert-toast-body { color: #aab4c5; overflow-wrap: anywhere; }
+  @media (max-width: 640px) { .alert-cond-row .alert-cond-type { flex: 1 1 100%; } .alert-cond-fields { flex-basis: 100%; } }
 </style>
 </head>
 <body>
@@ -200,6 +266,7 @@
       <button type="button" class="btn" id="sync-github" title="Konfigurierten Speicher jetzt synchronisieren">☁ Sync</button>
       <button type="button" class="btn" id="storage-btn" title="Speicher-Backend konfigurieren (Lokal, GitHub, Google Drive)">⚙ Speicher</button>
       <button type="button" class="btn" id="models-btn" title="Modellpakete laden, installieren, anwenden und entfernen">🧠 Modelle</button>
+      <button type="button" class="btn" id="alerts-btn" title="Kursalarme: Regeln, Live-Signale und Historie">🔔 Alarme</button>
       <button type="button" class="btn" id="chat-btn" title="Agent-Dialog mit Chart-Kontext öffnen">💬 Agent</button>
       <button type="button" class="btn" id="pine-btn" title="Pine-Studio: Pine-Skripte auswählen, bearbeiten, testen und Sweep starten">ƒ Pine</button>
       <button type="button" class="btn" id="data-btn" title="Ticker verwalten und fehlende OHLCV-Daten abrufen">⬇ Daten</button>
@@ -605,6 +672,35 @@
     </div>
   </dialog>
 
+  <dialog id="alert-dialog" class="data-dialog alert-dialog" aria-label="Alarme">
+    <div class="dhead">
+      <h2>🔔 Alarme</h2>
+      <span class="pill" id="alert-engine-status" aria-live="polite">–</span>
+      <button type="button" class="btn" id="alert-mute" title="Signalton stummschalten" aria-pressed="false">🔊 Ton an</button>
+      <button type="button" class="btn" id="alert-close">Schließen</button>
+    </div>
+    <div class="dbody">
+      <section class="storage-section" id="alert-engine-section">
+        <h3>Engine-Status</h3>
+        <div id="alert-engine-detail" class="alert-engine-detail"></div>
+        <div id="alert-status" class="alert-status" aria-live="polite"></div>
+      </section>
+      <section class="storage-section">
+        <h3>Regelwerk festlegen</h3>
+        <div id="alert-editor"></div>
+      </section>
+      <section class="storage-section">
+        <h3>Regeln</h3>
+        <div id="alert-list" class="alert-list"></div>
+      </section>
+      <section class="storage-section">
+        <h3>Historie</h3>
+        <div id="alert-history" class="alert-history"></div>
+      </section>
+    </div>
+  </dialog>
+  <div id="alert-toasts" class="alert-toasts" aria-live="polite" aria-atomic="false"></div>
+
   <div class="errbox" id="errbox"></div>
   <p class="note">Quellcode: <code>site/index.html</code> · Daten: <code>site/data.js</code> (erzeugt von <code>build_data.py</code>) · Laufzeit: <span id="note-generated">–</span></p>
 </div>
@@ -615,6 +711,7 @@ import { createWatchlistController, bindWatchlistClicks } from './watchlist-ui.m
 import { createChatPanel, openChatPopout, createKiConfigDialog } from './agent-chat.mjs';
 import { createPineStudioController } from './pine-studio.mjs';
 import { createModelDialogController } from './model-dialog.mjs';
+import { createAlertDialogController } from './alert-dialog.mjs';
 import { bundleIndicatorDef, fetchAppliedOverlays, createModelOverlayController, normalizeModelOverlays } from './model-overlay.mjs';
 import { createStorageBackupController, BACKUP_SCOPES } from './storage-backup.mjs';
 import { normalizeFocusMarks } from './focus-marks.mjs';
@@ -634,6 +731,8 @@ try {
   throw e;
 }
 const D = window.LUMEN_PINE;
+const ACTIVE_SYMBOL = String((D.meta && (D.meta.short || D.meta.symbol)) || '')
+  .trim().toUpperCase().split(/[\s·]/)[0].replace(/[^A-Z0-9.\-]/g, '');
 const $ = (id) => document.getElementById(id);
 // Agent-Bridge-Konfiguration (Read-only-Schalter); Fehler = Bridge optional/aus
 let agentConfig = { readOnly: false };
@@ -1866,6 +1965,18 @@ try {
     console.warn('[focus-marks] init', e);
   }
 
+  // Alarm-Overlay (A26): Schwellenlinien und Signal-Marker im bestehenden Chart
+  try {
+    const alertMod = await import('./alert-overlay.mjs');
+    window.rhAlertOverlay = alertMod.installAlertOverlay({
+      chart,
+      container: $('chart'),
+      getSymbol: () => ACTIVE_SYMBOL,
+    });
+  } catch (e) {
+    console.warn('[alert-overlay] init', e);
+  }
+
   // Agent-Bridge: RH-Plugin-Befehle (rh.*) registrieren und Live-Kanal (SSE) öffnen
   let rhExecutor = null;
   try {
@@ -2060,6 +2171,37 @@ try {
   $('model-close').addEventListener('click', () => { modelsDialog.close(); });
 } catch (e) {
   console.warn('[model-dialog] init', e);
+}
+
+// Alarm-Dialog (A26): Regelwerk, Live-Signale (Toast/Ton), Historie, Status + Chart-Overlay
+try {
+  const alertsDialog = createAlertDialogController({
+    fetchImpl: (url, opts) => fetch(url, opts),
+    confirmImpl: (message) => window.confirm(message),
+    isReadOnly: () => !!agentConfig.readOnly,
+    getActiveSymbol: () => ACTIVE_SYMBOL,
+    getSymbols: () => (dataConfig && Array.isArray(dataConfig.symbols) ? dataConfig.symbols : []),
+    elements: {
+      dialog: $('alert-dialog'), status: $('alert-status'),
+      engineStatus: $('alert-engine-status'), engineDetail: $('alert-engine-detail'),
+      editor: $('alert-editor'), list: $('alert-list'), history: $('alert-history'),
+      toasts: $('alert-toasts'), muteBtn: $('alert-mute'), closeBtn: $('alert-close'),
+    },
+    onRulesChange: (rules) => {
+      if (window.rhAlertOverlay) window.rhAlertOverlay.setRules(rules);
+    },
+    onEventsChange: (events) => {
+      if (window.rhAlertOverlay) window.rhAlertOverlay.setEvents(events);
+    },
+    onRuleRemoved: (id) => {
+      if (window.rhAlertOverlay) window.rhAlertOverlay.removeRule(id);
+    },
+  });
+  window.rhAlertDialog = alertsDialog;
+  $('alerts-btn').addEventListener('click', () => { alertsDialog.open(); });
+  alertsDialog.start();
+} catch (e) {
+  console.warn('[alert-dialog] init', e);
 }
 </script>
 </body>

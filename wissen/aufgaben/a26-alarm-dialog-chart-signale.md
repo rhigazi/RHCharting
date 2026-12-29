@@ -2,12 +2,13 @@
 type: Task
 title: "A26: Alarm-Dialog, Live-Signale und Chart-Marker"
 description: UI-Dialog zum Definieren und Verwalten des Alarm-Regelwerks, Live-Signale per Toast/Ton/Historie sowie Schwellenlinien und Signal-Marker im bestehenden Chart.
-task_status: offen
+task_status: zur Abnahme
+phase: Abnahme
 priority: hoch
 assigned_to: ai
 user_story: /projekt/user-stories/us-8-kursalarme-regelwerk.md
 feature: /features/kursalarme.md
-freigabe: false
+freigabe: true
 ---
 
 # Ziel
@@ -104,5 +105,26 @@ oder vorhandene Zeichnungen zu verändern.
 
 # Ergebnisse
 
-- **2026-12-29 (PM):** Aufgabe angelegt; noch nicht freigegeben (`freigabe: false`), keine
-  Umsetzung.
+- **2026-12-29 (PM):** Aufgabe angelegt; noch nicht freigegeben (`freigabe: false`), keine Umsetzung.
+- **2026-12-29 (Umsetzung):** Alarm-UI umgesetzt: `site/alert-dialog.mjs` (Regel-Liste mit Status/
+  letzter Prüfung/Fehler, Editor für alle fünf Bedingungstypen inkl. UND/ODER, Symbol-Datalist
+  aus `/api/data/config` mit freier Eingabe, Timeframe, Intervall, Cooldown, Re-Arm, Kanäle,
+  Aktiv-Schalter, feldbezogene deutsche Validierungsfehler, Read-only-Schutz, „Regel prüfen“
+  gegen `POST /api/alerts/check` mit `{rule}` inkl. Details/aktuellem Wert/`wouldTrigger` und
+  verständlichem `missing_keys`-Hinweis, Engine-Status aus Worker-/Regelstatus samt
+  Alpaca-Key-Hinweis, Event-Polling mit ID-Cursor/Dedupe (auch über Reload) und `after`-Abfrage,
+  Toast mit Symbol/Regel/Preis/Zeit/Richtung, WebAudio-Ton mit Stummschalter und sauberer
+  Autoplay-Blockade-Behandlung, Historie mit Quittieren/Neu-Schärfen). `site/alert-overlay.mjs`
+  zeichnet horizontale Preis-Schwellenlinien nur für aktive Regeln des aktiven Symbols,
+  Signal-Marker inkl. Randhinweis bei Zeitpunkten außerhalb der geladenen Bars und räumt
+  deaktivierte/gelöschte Regeln sauber auf, ohne Dataset/Zeichnungen/Indikatoren zu ändern.
+  `site/index.html` ergänzt Header-Button „🔔 Alarme“, Dialog, Toast-Container, Styles und
+  Modul-/Overlay-/Controller-Einbindung. Tests: `tests/test_alert_ui.py` (10 Node-DOM-Tests für
+  Dialog, CRUD, Validierung, Read-only, Prüfung, Polling/Dedupe, Toast/Ton/Stummschaltung,
+  Historie, Editorfelder, statische Einbindung) und `tests/test_alert_overlay.py` (4 Tests für
+  Symbolfilter, Linien/Marker, Randhinweis, Deaktivieren/Löschen/Dispose, unveränderte
+  Zeichnungen) — 14 passed. Live-HTTP-Smoke gegen `serve.py` mit A25-Endpunkten (Cookie-Auth,
+  Regel anlegen/status/check/events/deaktivieren/arm/löschen, statische Module) erfolgreich;
+  Headless-Browser ist in der Umgebung nicht installiert, der Toast-/Marker-Smoke wurde über die
+  Node-DOM-Harness mit Ereignis-Fixture gefahren. README, Feature, User Story und Log gepflegt;
+  A26 `zur Abnahme`.
