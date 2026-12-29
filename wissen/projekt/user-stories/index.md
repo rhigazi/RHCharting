@@ -11,6 +11,7 @@ Vom Projektmanager aus den Anforderungen abgeleitet. Je Story eine Datei (`type:
 - [US-5: Strategievergleich und Parameter-Sweep](/projekt/user-stories/us-5-strategie-vergleich-sweep.md) — Priorität mittel
 - [US-6: KI-Screener und Watchlist](/projekt/user-stories/us-6-ki-screener-watchlist.md) — Priorität mittel
 - [US-7: Austauschbare Modellpakete](/projekt/user-stories/us-7-austauschbare-modelle.md) — Priorität hoch
+- [US-8: Kursalarme mit Regelwerk](/projekt/user-stories/us-8-kursalarme-regelwerk.md) — Priorität hoch
 
 # Umgesetzte User Stories
 

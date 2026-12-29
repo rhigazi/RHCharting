@@ -3,6 +3,7 @@
 <!-- Einträge neueste zuerst; Format: ## YYYY-MM-DD (ISO-Datum), darunter Stichpunkte mit **Update**/**Creation**/**Deprecation** -->
 
 ## 2026-12-29
+- **Creation** US-8, Feature „Kursalarme & Regelwerk“ sowie A25 (Regelwerk/Polling-Engine) und A26 (Alarm-Dialog/Live-Signale/Chart-Marker) angelegt; Projektleitung legte fest: Alpaca v2/IEX, Polling, Bedingungen inkl. Indikatoren, Signale in App/Chart/Log/optional Telegram; `freigabe: false`, keine Umsetzung.
 - **Update** A24 Abnahme-Feedback umgesetzt: „Im Chart anwenden“ ergänzt den bestehenden Chart per `POST /api/models/<id>/apply` + `site/model-overlay.mjs` (Modell-Indikatoren in getrennten Panes, sichtbare Signal-Marker ▼/▲ im Preis-Chart, `modelOverlays` im Workspace-State, „Aus Chart entfernen“) statt ein neues Dataset anzulegen; alte model-package-Datasets aus dem Manifest entfernt; Tests `tests/test_model_*.py` 19 passed.
 - **Update** A24 (Austauschbare Modell-Plattform) umgesetzt: Contract/Registry/ZIP-Staging/isolierte `.venv`-Installation/Smoke-Test/Adapter-Runner/Entfernen in `model_packages.py`, unabhängige Turn-Point-Bewertung in `model_eval.py`, Endpunkte `/api/models/*` in `serve.py`, CLI `tools/modelctl.py`, Modell-Dialog `site/model-dialog.mjs` + „🧠 Modelle“ in `site/index.html`, Referenzpaket `model_examples/turning_point_baseline_opt` (Adapter + Smoke-Test), Analyse `results/models/turning_point_baseline_opt/analyse-20261229.md`; Tests `tests/` 142 passed (1 skipped); A24 `zur Abnahme`.
 

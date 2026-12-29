@@ -40,6 +40,8 @@ tags: [features, steuerung]
   - Aufgaben: [A10: Chart-Fokus-Markierungen (Pin & Rechteck)](/aufgaben/a10-chart-fokus-markierungen.md), [A11: Fokus-Kontext und Ausschnitt-Screenshot](/aufgaben/a11-fokus-kontext-screenshot.md), [A13: Fokus-Referenzen & Kontextqualität](/aufgaben/a13-fokus-referenzen-kontext.md), [A14: Screenshot-Anhang & Live-Fokusbild im Agenten-Dialog](/aufgaben/a14-screenshot-agent-anhang.md), [A19: Tool-first Agentenkontext – Fokus-Metadaten statt Daten-Dumps, Daten per Tools abrufen](/aufgaben/a19-tool-first-kontext.md)
 - [Austauschbare Modell-Plattform](/features/modell-plattform.md) — Modellpakete per ZIP laden, isoliert installieren, im Chart anwenden, unabhängig bewerten, vergleichen und entfernen · **in Umsetzung** · Priorität **hoch**
   - Aufgaben: [A24: Austauschbare Modell-Pakete – Registry, ZIP-Upload, Installation, Inferenz, Bewertung und erstes Turning-Point-Modell](/aufgaben/a24-modellplattform.md)
+- [Kursalarme & Regelwerk](/features/kursalarme.md) — Regeln für Preis- und Indikatorgrenzen festlegen; bei Grenzdurchbruch Signale in App, Chart, Ereignislog und optional Telegram · **offen** · Priorität **hoch**
+  - Aufgaben: [A25: Alarm-Regelwerk und Polling-Engine (Alpaca v2/IEX)](/aufgaben/a25-alarm-regelwerk-engine.md), [A26: Alarm-Dialog, Live-Signale und Chart-Marker](/aufgaben/a26-alarm-dialog-chart-signale.md)
 
 # Umgesetzte Features
 

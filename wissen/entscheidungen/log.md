@@ -12,6 +12,14 @@ Alle Projektentscheidungen, neueste zuerst. `tools/log_schema.py` prüft dieses 
 - **Begründung:** Warum es so entschieden wurde (`Begruendung` wird ebenfalls akzeptiert).
 - **Auswirkung:** Was sich ändert, welche Dateien und Aufgaben betroffen sind.
 
+## 2026-12-29: Kursalarme als definierbares Regelwerk mit Alpaca-v2/IEX-Polling
+
+- **Aufgabe:** [A25: Alarm-Regelwerk und Polling-Engine (Alpaca v2/IEX)](/aufgaben/a25-alarm-regelwerk-engine.md)
+- **Kontext:** Die Projektleitung möchte ein Tool, das in regelmäßigen Abständen Kurse prüft und ein Signal auslöst, sobald eine Grenze durchbrochen wird; das Regelwerk (wann ausgelöst wird) soll ausdrücklich definierbar sein. Alpaca bietet dafür u. a. Polling über v2/v3-Bars, Snapshots/Latest Trade oder WebSocket-Streams.
+- **Entscheidung:** Erste Ausbaustufe nutzt US-Aktien über Alpaca Market Data v2 mit Feed `iex` (wie die bestehende Pipeline) und Polling in konfigurierten Intervallen. Der verlinkte v3-Bars-Endpoint (internationale Börsen, `TICKER:MIC`, Abo) ist nicht Teil der Aufgabe. Bedingungen: Kursgrenze über/unter, Prozentänderung, RSI, SMA-Crossover, Volumen-Ausbruch; UND/ODER verknüpfbar, Auslösung nur beim Grenzdurchbruch mit Cooldown und Re-Arm. Signale an In-App (Dialog, Toast, Ton), Chart (Linie/Marker), Ereignis-/Agentenlog und optional Telegram. Regelwerk über UI-Dialog, HTTP-API und CLI `tools/alertctl.py`.
+- **Begründung:** Ausdrückliche Festlegungen der Projektleitung im Chat (2026-12-29) nach Rückfrage; Polling ist mit den vorhandenen Keys robust und ohne Dauer-WebSocket/Verbindungslimit umsetzbar, v2/IEX passt zur bestehenden Datenpipeline. Die Trennung in Backend (A25) und UI/Chart (A26) hält Engine und Auswertung unabhängig testbar.
+- **Auswirkung:** Neue Dateien `wissen/projekt/user-stories/us-8-kursalarme-regelwerk.md`, `wissen/features/kursalarme.md`, `wissen/aufgaben/a25-alarm-regelwerk-engine.md`, `wissen/aufgaben/a26-alarm-dialog-chart-signale.md`; Index-/Feature-/Log-Einträge; `freigabe: false`, keine Umsetzung.
+
 ## 2026-12-29: Projektleitung gibt A24 (Austauschbare Modell-Plattform) frei
 
 - **Aufgabe:** [A24: Austauschbare Modell-Pakete – Registry, ZIP-Upload, Installation, Inferenz, Bewertung und erstes Turning-Point-Modell](/aufgaben/a24-modellplattform.md)
