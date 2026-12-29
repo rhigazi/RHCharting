@@ -1,0 +1,92 @@
+{
+  "schema": "rhcharting.model-eval",
+  "schema_version": 1,
+  "model": {
+    "id": "turning_point_baseline_opt",
+    "name": "Turning Point Baseline (MLP)",
+    "version": "1.0.0",
+    "task": "turning_point"
+  },
+  "params": {
+    "threshold": 0.1,
+    "cooldown_bars": 40
+  },
+  "labelRule": {
+    "type": "swing_high_low",
+    "window_left": 6,
+    "window_right": 6,
+    "min_move_atr": 1.5,
+    "atr_period": 14,
+    "future_horizon_bars": 6,
+    "conflict_resolution": "larger ATR counter-move wins; tie -> neutral"
+  },
+  "metrics": {
+    "bars": 4000,
+    "evaluatedBars": 3915,
+    "excludedBars": 85,
+    "signalRate": 0.035,
+    "validRate": 0.9802,
+    "signals": 137,
+    "labelsTotal": 347,
+    "labelsHigh": 187,
+    "labelsLow": 160,
+    "turnF1": 0.2351,
+    "turnPrecision": 0.4191,
+    "turnRecall": 0.1637,
+    "high": {
+      "tp": 32,
+      "fp": 36,
+      "fn": 155,
+      "precision": 0.4706,
+      "recall": 0.1711,
+      "f1": 0.251
+    },
+    "low": {
+      "tp": 25,
+      "fp": 43,
+      "fn": 135,
+      "precision": 0.3676,
+      "recall": 0.1562,
+      "f1": 0.2193
+    },
+    "event_precision": 0.7299,
+    "event_recall": 0.2911,
+    "event_f1": 0.4162,
+    "labelEventPrecision": 0.7319,
+    "labelEventRecall": 0.2911,
+    "hits_bull": 49,
+    "misses_bull": 111,
+    "hits_bear": 52,
+    "misses_bear": 135,
+    "hit_rate_bull": 0.3063,
+    "hit_rate_bear": 0.2781,
+    "hit_avg": 0.2922,
+    "extra": 37,
+    "extra_rate": 0.2701,
+    "mean_atr_dist": 4.5763,
+    "atr_quality": 0.1793
+  },
+  "warnings": [
+    "Dataset-Zeitraum überlappt Trainings-Split 'train'; Ergebnis ist keine Out-of-Sample-Bewertung.",
+    "Dataset-Zeitraum überlappt Trainings-Split 'val'; Ergebnis ist keine Out-of-Sample-Bewertung.",
+    "Dataset-Zeitraum überlappt Trainings-Split 'test'; Ergebnis ist keine Out-of-Sample-Bewertung.",
+    "Dataset-Zeitraum überlappt Trainings-Split 'oot' (Symbol nicht in Split-Symbolen, Zeitraum überlappt); Ergebnis ist keine Out-of-Sample-Bewertung."
+  ],
+  "referenceMetrics": {
+    "val_f1": 0.411,
+    "test_f1": 0.412,
+    "oot_f1": 0.441,
+    "threshold": 0.5,
+    "cooldown_bars": 5,
+    "hit_avg": 0.8474033706060555,
+    "extra_rate": 0.910337439742903,
+    "signals": 9335,
+    "notes": "Referenzlauf base_07 (baseline_opt) mit Threshold 0.50 / Cooldown 5."
+  },
+  "validRate": 0.9802,
+  "signalRate": 0.035,
+  "modelId": "turning_point_baseline_opt",
+  "modelVersion": "1.0.0",
+  "datasetId": "alpaca-stock_goog_5m",
+  "evaluatedAt": "2026-12-29T15:33:40Z"
+}
