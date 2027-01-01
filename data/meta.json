@@ -7,12 +7,12 @@
   "source": "Alpaca IEX · GOOG · 5m · reguläre Handelszeit",
   "display": "GOOG · 5m · Alpaca IEX",
   "bars": 4000,
-  "from": "2026-10-12T18:55:00Z",
-  "to": "2026-12-24T18:20:00Z",
-  "lastClose": 287.94,
+  "from": "2026-10-16T18:55:00Z",
+  "to": "2026-12-31T20:55:00Z",
+  "lastClose": 277.8,
   "pages": 0,
   "fast": 38,
   "slow": 80,
   "rsi": 21,
-  "generatedAt": "2026-12-25 11:25 UTC"
+  "generatedAt": "2027-01-01 08:55 UTC"
 }

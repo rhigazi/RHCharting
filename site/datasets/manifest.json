@@ -7,9 +7,9 @@
     "label": "AAPL · 5m · Alpaca IEX",
     "source": "Alpaca IEX · AAPL · 5m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-10-12T18:50:00Z",
-    "to": "2026-12-24T18:05:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "from": "2026-10-16T18:50:00Z",
+    "to": "2026-12-31T20:55:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_aapl_15m",
@@ -19,9 +19,9 @@
     "label": "AAPL · 15m · Alpaca IEX",
     "source": "Alpaca IEX · AAPL · 15m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-05-15T15:30:00Z",
-    "to": "2026-12-24T18:00:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "from": "2026-05-21T15:30:00Z",
+    "to": "2026-12-31T20:45:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_aapl_1h",
@@ -30,10 +30,10 @@
     "provider": "alpaca-stock",
     "label": "AAPL · 1h · Alpaca IEX",
     "source": "Alpaca IEX · AAPL · 1h · reguläre Handelszeit",
-    "bars": 1874,
+    "bars": 1902,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T17:30:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "to": "2026-12-31T20:30:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_aapl_4h",
@@ -42,10 +42,10 @@
     "provider": "alpaca-stock",
     "label": "AAPL · 4h · Alpaca IEX",
     "source": "Alpaca IEX · AAPL · 4h · reguläre Handelszeit",
-    "bars": 535,
+    "bars": 543,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T14:30:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "to": "2026-12-31T18:30:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_aapl_1d",
@@ -55,9 +55,9 @@
     "label": "AAPL · 1d · Alpaca IEX",
     "source": "Alpaca IEX · AAPL · 1d",
     "bars": 1600,
-    "from": "2020-08-13T04:00:00Z",
-    "to": "2026-12-24T05:00:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "from": "2020-08-19T04:00:00Z",
+    "to": "2026-12-31T05:00:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_aapl_1w",
@@ -66,10 +66,10 @@
     "provider": "alpaca-stock",
     "label": "AAPL · 1w · Alpaca IEX",
     "source": "Alpaca IEX · AAPL · 1w",
-    "bars": 335,
+    "bars": 336,
     "from": "2020-07-27T04:00:00Z",
-    "to": "2026-12-21T05:00:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "to": "2026-12-28T05:00:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_amzn_5m",
@@ -79,9 +79,9 @@
     "label": "AMZN · 5m · Alpaca IEX",
     "source": "Alpaca IEX · AMZN · 5m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-10-12T19:05:00Z",
-    "to": "2026-12-24T18:40:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "from": "2026-10-16T19:05:00Z",
+    "to": "2026-12-31T20:55:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_amzn_15m",
@@ -91,9 +91,9 @@
     "label": "AMZN · 15m · Alpaca IEX",
     "source": "Alpaca IEX · AMZN · 15m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-05-15T16:00:00Z",
-    "to": "2026-12-24T18:30:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "from": "2026-05-21T16:00:00Z",
+    "to": "2026-12-31T20:45:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_amzn_1h",
@@ -102,10 +102,10 @@
     "provider": "alpaca-stock",
     "label": "AMZN · 1h · Alpaca IEX",
     "source": "Alpaca IEX · AMZN · 1h · reguläre Handelszeit",
-    "bars": 1876,
+    "bars": 1904,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T18:30:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "to": "2026-12-31T20:30:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_amzn_4h",
@@ -114,10 +114,10 @@
     "provider": "alpaca-stock",
     "label": "AMZN · 4h · Alpaca IEX",
     "source": "Alpaca IEX · AMZN · 4h · reguläre Handelszeit",
-    "bars": 537,
+    "bars": 545,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T18:30:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "to": "2026-12-31T18:30:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_amzn_1d",
@@ -127,9 +127,9 @@
     "label": "AMZN · 1d · Alpaca IEX",
     "source": "Alpaca IEX · AMZN · 1d",
     "bars": 1600,
-    "from": "2020-08-13T04:00:00Z",
-    "to": "2026-12-24T05:00:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "from": "2020-08-19T04:00:00Z",
+    "to": "2026-12-31T05:00:00Z",
+    "generatedAt": "2027-01-01 08:51 UTC"
   },
   {
     "id": "alpaca-stock_amzn_1w",
@@ -138,10 +138,10 @@
     "provider": "alpaca-stock",
     "label": "AMZN · 1w · Alpaca IEX",
     "source": "Alpaca IEX · AMZN · 1w",
-    "bars": 335,
+    "bars": 336,
     "from": "2020-07-27T04:00:00Z",
-    "to": "2026-12-21T05:00:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "to": "2026-12-28T05:00:00Z",
+    "generatedAt": "2027-01-01 08:52 UTC"
   },
   {
     "id": "alpaca-stock_dia_5m",
@@ -151,9 +151,9 @@
     "label": "DIA · 5m · Alpaca IEX",
     "source": "Alpaca IEX · DIA · 5m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-10-06T18:25:00Z",
-    "to": "2026-12-24T17:55:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "from": "2026-10-09T19:45:00Z",
+    "to": "2026-12-31T20:55:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_dia_15m",
@@ -163,9 +163,9 @@
     "label": "DIA · 15m · Alpaca IEX",
     "source": "Alpaca IEX · DIA · 15m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-05-14T17:45:00Z",
-    "to": "2026-12-24T17:45:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "from": "2026-05-20T17:15:00Z",
+    "to": "2026-12-31T20:45:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_dia_1h",
@@ -174,10 +174,10 @@
     "provider": "alpaca-stock",
     "label": "DIA · 1h · Alpaca IEX",
     "source": "Alpaca IEX · DIA · 1h · reguläre Handelszeit",
-    "bars": 1875,
+    "bars": 1903,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T17:30:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "to": "2026-12-31T20:30:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_dia_4h",
@@ -186,10 +186,10 @@
     "provider": "alpaca-stock",
     "label": "DIA · 4h · Alpaca IEX",
     "source": "Alpaca IEX · DIA · 4h · reguläre Handelszeit",
-    "bars": 536,
+    "bars": 544,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T14:30:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "to": "2026-12-31T18:30:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_dia_1d",
@@ -199,9 +199,9 @@
     "label": "DIA · 1d · Alpaca IEX",
     "source": "Alpaca IEX · DIA · 1d",
     "bars": 1600,
-    "from": "2020-08-13T04:00:00Z",
-    "to": "2026-12-24T05:00:00Z",
-    "generatedAt": "2026-12-25 11:25 UTC"
+    "from": "2020-08-19T04:00:00Z",
+    "to": "2026-12-31T05:00:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_dia_1w",
@@ -210,10 +210,10 @@
     "provider": "alpaca-stock",
     "label": "DIA · 1w · Alpaca IEX",
     "source": "Alpaca IEX · DIA · 1w",
-    "bars": 335,
+    "bars": 336,
     "from": "2020-07-27T04:00:00Z",
-    "to": "2026-12-21T05:00:00Z",
-    "generatedAt": "2026-12-25 11:25 UTC"
+    "to": "2026-12-28T05:00:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_goog_5m",
@@ -223,9 +223,9 @@
     "label": "GOOG · 5m · Alpaca IEX",
     "source": "Alpaca IEX · GOOG · 5m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-10-12T18:55:00Z",
-    "to": "2026-12-24T18:20:00Z",
-    "generatedAt": "2026-12-25 11:25 UTC"
+    "from": "2026-10-16T18:55:00Z",
+    "to": "2026-12-31T20:55:00Z",
+    "generatedAt": "2027-01-01 08:55 UTC"
   },
   {
     "id": "alpaca-stock_goog_15m",
@@ -235,9 +235,9 @@
     "label": "GOOG · 15m · Alpaca IEX",
     "source": "Alpaca IEX · GOOG · 15m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-05-15T15:30:00Z",
-    "to": "2026-12-24T18:15:00Z",
-    "generatedAt": "2026-12-25 11:21 UTC"
+    "from": "2026-05-21T15:30:00Z",
+    "to": "2026-12-31T20:45:00Z",
+    "generatedAt": "2027-01-01 08:50 UTC"
   },
   {
     "id": "alpaca-stock_goog_1h",
@@ -246,10 +246,10 @@
     "provider": "alpaca-stock",
     "label": "GOOG · 1h · Alpaca IEX",
     "source": "Alpaca IEX · GOOG · 1h · reguläre Handelszeit",
-    "bars": 1874,
+    "bars": 1902,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T17:30:00Z",
-    "generatedAt": "2026-12-25 11:21 UTC"
+    "to": "2026-12-31T20:30:00Z",
+    "generatedAt": "2027-01-01 08:50 UTC"
   },
   {
     "id": "alpaca-stock_goog_4h",
@@ -258,10 +258,10 @@
     "provider": "alpaca-stock",
     "label": "GOOG · 4h · Alpaca IEX",
     "source": "Alpaca IEX · GOOG · 4h · reguläre Handelszeit",
-    "bars": 535,
+    "bars": 543,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T14:30:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "to": "2026-12-31T18:30:00Z",
+    "generatedAt": "2027-01-01 08:50 UTC"
   },
   {
     "id": "alpaca-stock_goog_1d",
@@ -271,9 +271,9 @@
     "label": "GOOG · 1d · Alpaca IEX",
     "source": "Alpaca IEX · GOOG · 1d",
     "bars": 1600,
-    "from": "2020-08-13T04:00:00Z",
-    "to": "2026-12-24T05:00:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "from": "2020-08-19T04:00:00Z",
+    "to": "2026-12-31T05:00:00Z",
+    "generatedAt": "2027-01-01 08:50 UTC"
   },
   {
     "id": "alpaca-stock_goog_1w",
@@ -282,10 +282,10 @@
     "provider": "alpaca-stock",
     "label": "GOOG · 1w · Alpaca IEX",
     "source": "Alpaca IEX · GOOG · 1w",
-    "bars": 335,
+    "bars": 336,
     "from": "2020-07-27T04:00:00Z",
-    "to": "2026-12-21T05:00:00Z",
-    "generatedAt": "2026-12-25 11:22 UTC"
+    "to": "2026-12-28T05:00:00Z",
+    "generatedAt": "2027-01-01 08:50 UTC"
   },
   {
     "id": "alpaca-stock_jpm_5m",
@@ -295,9 +295,9 @@
     "label": "JPM · 5m · Alpaca IEX",
     "source": "Alpaca IEX · JPM · 5m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-10-12T18:30:00Z",
-    "to": "2026-12-24T17:55:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "from": "2026-10-16T18:15:00Z",
+    "to": "2026-12-31T20:55:00Z",
+    "generatedAt": "2027-01-01 08:52 UTC"
   },
   {
     "id": "alpaca-stock_jpm_15m",
@@ -307,9 +307,9 @@
     "label": "JPM · 15m · Alpaca IEX",
     "source": "Alpaca IEX · JPM · 15m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-05-15T15:00:00Z",
-    "to": "2026-12-24T17:45:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "from": "2026-05-21T15:00:00Z",
+    "to": "2026-12-31T20:45:00Z",
+    "generatedAt": "2027-01-01 08:52 UTC"
   },
   {
     "id": "alpaca-stock_jpm_1h",
@@ -318,10 +318,10 @@
     "provider": "alpaca-stock",
     "label": "JPM · 1h · Alpaca IEX",
     "source": "Alpaca IEX · JPM · 1h · reguläre Handelszeit",
-    "bars": 1874,
+    "bars": 1902,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T17:30:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "to": "2026-12-31T20:30:00Z",
+    "generatedAt": "2027-01-01 08:52 UTC"
   },
   {
     "id": "alpaca-stock_jpm_4h",
@@ -330,10 +330,10 @@
     "provider": "alpaca-stock",
     "label": "JPM · 4h · Alpaca IEX",
     "source": "Alpaca IEX · JPM · 4h · reguläre Handelszeit",
-    "bars": 535,
+    "bars": 543,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T14:30:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "to": "2026-12-31T18:30:00Z",
+    "generatedAt": "2027-01-01 08:52 UTC"
   },
   {
     "id": "alpaca-stock_jpm_1d",
@@ -343,9 +343,9 @@
     "label": "JPM · 1d · Alpaca IEX",
     "source": "Alpaca IEX · JPM · 1d",
     "bars": 1600,
-    "from": "2020-08-13T04:00:00Z",
-    "to": "2026-12-24T05:00:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "from": "2020-08-19T04:00:00Z",
+    "to": "2026-12-31T05:00:00Z",
+    "generatedAt": "2027-01-01 08:52 UTC"
   },
   {
     "id": "alpaca-stock_jpm_1w",
@@ -354,10 +354,10 @@
     "provider": "alpaca-stock",
     "label": "JPM · 1w · Alpaca IEX",
     "source": "Alpaca IEX · JPM · 1w",
-    "bars": 335,
+    "bars": 336,
     "from": "2020-07-27T04:00:00Z",
-    "to": "2026-12-21T05:00:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "to": "2026-12-28T05:00:00Z",
+    "generatedAt": "2027-01-01 08:52 UTC"
   },
   {
     "id": "alpaca-stock_msft_5m",
@@ -367,9 +367,9 @@
     "label": "MSFT · 5m · Alpaca IEX",
     "source": "Alpaca IEX · MSFT · 5m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-10-12T18:45:00Z",
-    "to": "2026-12-24T17:55:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "from": "2026-10-16T18:45:00Z",
+    "to": "2026-12-31T20:55:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   },
   {
     "id": "alpaca-stock_msft_15m",
@@ -379,9 +379,9 @@
     "label": "MSFT · 15m · Alpaca IEX",
     "source": "Alpaca IEX · MSFT · 15m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-05-15T15:15:00Z",
-    "to": "2026-12-24T17:45:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "from": "2026-05-21T15:15:00Z",
+    "to": "2026-12-31T20:45:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_msft_1h",
@@ -390,10 +390,10 @@
     "provider": "alpaca-stock",
     "label": "MSFT · 1h · Alpaca IEX",
     "source": "Alpaca IEX · MSFT · 1h · reguläre Handelszeit",
-    "bars": 1874,
+    "bars": 1902,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T17:30:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "to": "2026-12-31T20:30:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_msft_4h",
@@ -402,10 +402,10 @@
     "provider": "alpaca-stock",
     "label": "MSFT · 4h · Alpaca IEX",
     "source": "Alpaca IEX · MSFT · 4h · reguläre Handelszeit",
-    "bars": 535,
+    "bars": 543,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T14:30:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "to": "2026-12-31T18:30:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_msft_1d",
@@ -415,9 +415,9 @@
     "label": "MSFT · 1d · Alpaca IEX",
     "source": "Alpaca IEX · MSFT · 1d",
     "bars": 1600,
-    "from": "2020-08-13T04:00:00Z",
-    "to": "2026-12-24T05:00:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "from": "2020-08-19T04:00:00Z",
+    "to": "2026-12-31T05:00:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_msft_1w",
@@ -426,10 +426,10 @@
     "provider": "alpaca-stock",
     "label": "MSFT · 1w · Alpaca IEX",
     "source": "Alpaca IEX · MSFT · 1w",
-    "bars": 335,
+    "bars": 336,
     "from": "2020-07-27T04:00:00Z",
-    "to": "2026-12-21T05:00:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "to": "2026-12-28T05:00:00Z",
+    "generatedAt": "2027-01-01 08:54 UTC"
   },
   {
     "id": "alpaca-stock_nvda_5m",
@@ -439,9 +439,9 @@
     "label": "NVDA · 5m · Alpaca IEX",
     "source": "Alpaca IEX · NVDA · 5m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-10-12T19:00:00Z",
-    "to": "2026-12-24T18:45:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "from": "2026-10-16T19:00:00Z",
+    "to": "2026-12-31T20:55:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   },
   {
     "id": "alpaca-stock_nvda_15m",
@@ -451,9 +451,9 @@
     "label": "NVDA · 15m · Alpaca IEX",
     "source": "Alpaca IEX · NVDA · 15m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-05-15T16:00:00Z",
-    "to": "2026-12-24T18:45:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "from": "2026-05-21T16:00:00Z",
+    "to": "2026-12-31T20:45:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   },
   {
     "id": "alpaca-stock_nvda_1h",
@@ -462,10 +462,10 @@
     "provider": "alpaca-stock",
     "label": "NVDA · 1h · Alpaca IEX",
     "source": "Alpaca IEX · NVDA · 1h · reguläre Handelszeit",
-    "bars": 1876,
+    "bars": 1904,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T18:30:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "to": "2026-12-31T20:30:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   },
   {
     "id": "alpaca-stock_nvda_4h",
@@ -474,10 +474,10 @@
     "provider": "alpaca-stock",
     "label": "NVDA · 4h · Alpaca IEX",
     "source": "Alpaca IEX · NVDA · 4h · reguläre Handelszeit",
-    "bars": 537,
+    "bars": 545,
     "from": "2025-12-01T14:30:00Z",
-    "to": "2026-12-24T18:30:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "to": "2026-12-31T18:30:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   },
   {
     "id": "alpaca-stock_nvda_1d",
@@ -487,9 +487,9 @@
     "label": "NVDA · 1d · Alpaca IEX",
     "source": "Alpaca IEX · NVDA · 1d",
     "bars": 1600,
-    "from": "2020-08-13T04:00:00Z",
-    "to": "2026-12-24T05:00:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "from": "2020-08-19T04:00:00Z",
+    "to": "2026-12-31T05:00:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   },
   {
     "id": "alpaca-stock_nvda_1w",
@@ -498,10 +498,10 @@
     "provider": "alpaca-stock",
     "label": "NVDA · 1w · Alpaca IEX",
     "source": "Alpaca IEX · NVDA · 1w",
-    "bars": 335,
+    "bars": 336,
     "from": "2020-07-27T04:00:00Z",
-    "to": "2026-12-21T05:00:00Z",
-    "generatedAt": "2026-12-25 11:24 UTC"
+    "to": "2026-12-28T05:00:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   },
   {
     "id": "alpaca-stock_spcx_5m",
@@ -511,9 +511,9 @@
     "label": "SPCX · 5m · Alpaca IEX",
     "source": "Alpaca IEX · SPCX · 5m · reguläre Handelszeit",
     "bars": 4000,
-    "from": "2026-10-12T19:10:00Z",
-    "to": "2026-12-24T17:55:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "from": "2026-10-16T19:10:00Z",
+    "to": "2026-12-31T20:55:00Z",
+    "generatedAt": "2027-01-01 08:52 UTC"
   },
   {
     "id": "alpaca-stock_spcx_15m",
@@ -522,10 +522,10 @@
     "provider": "alpaca-stock",
     "label": "SPCX · 15m · Alpaca IEX",
     "source": "Alpaca IEX · SPCX · 15m · reguläre Handelszeit",
-    "bars": 3506,
+    "bars": 3610,
     "from": "2026-06-12T15:45:00Z",
-    "to": "2026-12-24T17:45:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "to": "2026-12-31T20:45:00Z",
+    "generatedAt": "2027-01-01 08:52 UTC"
   },
   {
     "id": "alpaca-stock_spcx_1h",
@@ -534,10 +534,10 @@
     "provider": "alpaca-stock",
     "label": "SPCX · 1h · Alpaca IEX",
     "source": "Alpaca IEX · SPCX · 1h · reguläre Handelszeit",
-    "bars": 945,
+    "bars": 973,
     "from": "2026-06-12T15:30:00Z",
-    "to": "2026-12-24T17:30:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "to": "2026-12-31T20:30:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   },
   {
     "id": "alpaca-stock_spcx_4h",
@@ -546,10 +546,10 @@
     "provider": "alpaca-stock",
     "label": "SPCX · 4h · Alpaca IEX",
     "source": "Alpaca IEX · SPCX · 4h · reguläre Handelszeit",
-    "bars": 271,
+    "bars": 279,
     "from": "2026-06-12T13:30:00Z",
-    "to": "2026-12-24T14:30:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "to": "2026-12-31T18:30:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   },
   {
     "id": "alpaca-stock_spcx_1d",
@@ -558,10 +558,10 @@
     "provider": "alpaca-stock",
     "label": "SPCX · 1d · Alpaca IEX",
     "source": "Alpaca IEX · SPCX · 1d",
-    "bars": 136,
+    "bars": 140,
     "from": "2026-06-12T04:00:00Z",
-    "to": "2026-12-24T05:00:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "to": "2026-12-31T05:00:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   },
   {
     "id": "alpaca-stock_spcx_1w",
@@ -570,9 +570,9 @@
     "provider": "alpaca-stock",
     "label": "SPCX · 1w · Alpaca IEX",
     "source": "Alpaca IEX · SPCX · 1w",
-    "bars": 29,
+    "bars": 30,
     "from": "2026-06-08T04:00:00Z",
-    "to": "2026-12-21T05:00:00Z",
-    "generatedAt": "2026-12-25 11:23 UTC"
+    "to": "2026-12-28T05:00:00Z",
+    "generatedAt": "2027-01-01 08:53 UTC"
   }
 ]
