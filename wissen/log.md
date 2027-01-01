@@ -2,6 +2,9 @@
 
 <!-- Einträge neueste zuerst; Format: ## YYYY-MM-DD (ISO-Datum), darunter Stichpunkte mit **Update**/**Creation**/**Deprecation** -->
 
+## 2027-01-01
+- **Update** Fehler beim „Fehlende Daten abrufen“ behoben: `openpinescript` fehlte in der Laufzeitumgebung (jetzt 1.0.0 nachinstalliert); `batch_stocks.py` meldet ein fehlendes Paket jetzt verständlich mit Installationshinweis statt Traceback (Regressionstest `tests/test_batch_stocks.py`), voller Batch-Smoke mit 8 Symbolen × 6 Timeframes erfolgreich (48 Datensätze).
+
 ## 2026-12-29
 - **Update** A26 (Alarm-Dialog, Live-Signale und Chart-Marker) umgesetzt: `site/alert-dialog.mjs` (Regel-Liste/Editor für alle fünf Bedingungstypen, UND/ODER, Symbol-Datalist, Cooldown/Re-Arm/Kanäle, feldbezogene deutsche Validierungsfehler, Read-only, „Regel prüfen“, Engine-Status mit Alpaca-Key-Hinweis, Event-Polling mit Cursor/Dedupe, Toast/Ton mit Stummschalter, Historie mit Quittieren/Re-Arm), `site/alert-overlay.mjs` (Schwellenlinien nur für aktives Symbol, Signal-Marker inkl. Randhinweis, Cleanup bei Deaktivieren/Löschen ohne Eingriff in Zeichnungen), `site/index.html` (Header-Button „🔔 Alarme“, Dialog/Styles/Modul-Einbindung); Tests `tests/test_alert_ui.py` (10), `tests/test_alert_overlay.py` (4) grün, Live-HTTP-/Controller-Smoke gegen A25-Endpunkte; A26 `zur Abnahme`.
 - **Update** A25 (Alarm-Regelwerk und Polling-Engine) umgesetzt: `alerts.py` (Validierung, Auswertung, Store/Worker/Backoff/Kanäle), `alpaca_poll.py` (Alpaca v2/IEX Snapshot + abgeschlossene Bars), `/api/alerts*` inkl. Worker in `serve.py`, `tools/alertctl.py`, `docs/rhcharting-alerts-v1.md`, README; Tests `tests/test_alerts_engine.py` (57), `tests/test_alerts_api.py` (2), `tests/test_alerts_cli.py` (2) grün, Live-Snapshot-Smoke AAPL mit `alert.triggered`-Log; A25 `zur Abnahme`, Feature/User Story `in Umsetzung`.
