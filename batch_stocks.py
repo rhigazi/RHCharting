@@ -17,7 +17,16 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-import openpinescript as ops
+
+try:
+    import openpinescript as ops
+except ModuleNotFoundError as exc:
+    if exc.name != "openpinescript":
+        raise
+    print("FEHLER: openpinescript ist nicht installiert. "
+          "Bitte ausführen: python3 check_openpinescript_version.py --install",
+          file=sys.stderr, flush=True)
+    raise SystemExit(1)
 
 from fetch_data import fetch_alpaca, save
 
