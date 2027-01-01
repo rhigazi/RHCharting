@@ -9,7 +9,7 @@
     "bars": 4000,
     "from": "2026-10-16T18:50:00Z",
     "to": "2026-12-31T20:55:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:05 UTC"
   },
   {
     "id": "alpaca-stock_aapl_15m",
@@ -21,7 +21,7 @@
     "bars": 4000,
     "from": "2026-05-21T15:30:00Z",
     "to": "2026-12-31T20:45:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:05 UTC"
   },
   {
     "id": "alpaca-stock_aapl_1h",
@@ -33,7 +33,7 @@
     "bars": 1902,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T20:30:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:05 UTC"
   },
   {
     "id": "alpaca-stock_aapl_4h",
@@ -45,7 +45,7 @@
     "bars": 543,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T18:30:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:05 UTC"
   },
   {
     "id": "alpaca-stock_aapl_1d",
@@ -57,7 +57,7 @@
     "bars": 1600,
     "from": "2020-08-19T04:00:00Z",
     "to": "2026-12-31T05:00:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:06 UTC"
   },
   {
     "id": "alpaca-stock_aapl_1w",
@@ -69,7 +69,7 @@
     "bars": 336,
     "from": "2020-07-27T04:00:00Z",
     "to": "2026-12-28T05:00:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:06 UTC"
   },
   {
     "id": "alpaca-stock_amzn_5m",
@@ -81,7 +81,7 @@
     "bars": 4000,
     "from": "2026-10-16T19:05:00Z",
     "to": "2026-12-31T20:55:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:06 UTC"
   },
   {
     "id": "alpaca-stock_amzn_15m",
@@ -93,7 +93,7 @@
     "bars": 4000,
     "from": "2026-05-21T16:00:00Z",
     "to": "2026-12-31T20:45:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:06 UTC"
   },
   {
     "id": "alpaca-stock_amzn_1h",
@@ -105,7 +105,7 @@
     "bars": 1904,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T20:30:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:06 UTC"
   },
   {
     "id": "alpaca-stock_amzn_4h",
@@ -117,7 +117,7 @@
     "bars": 545,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T18:30:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:06 UTC"
   },
   {
     "id": "alpaca-stock_amzn_1d",
@@ -129,7 +129,7 @@
     "bars": 1600,
     "from": "2020-08-19T04:00:00Z",
     "to": "2026-12-31T05:00:00Z",
-    "generatedAt": "2027-01-01 08:51 UTC"
+    "generatedAt": "2027-01-01 09:06 UTC"
   },
   {
     "id": "alpaca-stock_amzn_1w",
@@ -141,7 +141,7 @@
     "bars": 336,
     "from": "2020-07-27T04:00:00Z",
     "to": "2026-12-28T05:00:00Z",
-    "generatedAt": "2027-01-01 08:52 UTC"
+    "generatedAt": "2027-01-01 09:06 UTC"
   },
   {
     "id": "alpaca-stock_dia_5m",
@@ -153,7 +153,7 @@
     "bars": 4000,
     "from": "2026-10-09T19:45:00Z",
     "to": "2026-12-31T20:55:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_dia_15m",
@@ -165,7 +165,7 @@
     "bars": 4000,
     "from": "2026-05-20T17:15:00Z",
     "to": "2026-12-31T20:45:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_dia_1h",
@@ -177,7 +177,7 @@
     "bars": 1903,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T20:30:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_dia_4h",
@@ -189,7 +189,7 @@
     "bars": 544,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T18:30:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_dia_1d",
@@ -201,7 +201,7 @@
     "bars": 1600,
     "from": "2020-08-19T04:00:00Z",
     "to": "2026-12-31T05:00:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_dia_1w",
@@ -213,7 +213,7 @@
     "bars": 336,
     "from": "2020-07-27T04:00:00Z",
     "to": "2026-12-28T05:00:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_goog_5m",
@@ -225,7 +225,7 @@
     "bars": 4000,
     "from": "2026-10-16T18:55:00Z",
     "to": "2026-12-31T20:55:00Z",
-    "generatedAt": "2027-01-01 08:55 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_goog_15m",
@@ -237,7 +237,7 @@
     "bars": 4000,
     "from": "2026-05-21T15:30:00Z",
     "to": "2026-12-31T20:45:00Z",
-    "generatedAt": "2027-01-01 08:50 UTC"
+    "generatedAt": "2027-01-01 09:05 UTC"
   },
   {
     "id": "alpaca-stock_goog_1h",
@@ -249,7 +249,7 @@
     "bars": 1902,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T20:30:00Z",
-    "generatedAt": "2027-01-01 08:50 UTC"
+    "generatedAt": "2027-01-01 09:05 UTC"
   },
   {
     "id": "alpaca-stock_goog_4h",
@@ -261,7 +261,7 @@
     "bars": 543,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T18:30:00Z",
-    "generatedAt": "2027-01-01 08:50 UTC"
+    "generatedAt": "2027-01-01 09:05 UTC"
   },
   {
     "id": "alpaca-stock_goog_1d",
@@ -273,7 +273,7 @@
     "bars": 1600,
     "from": "2020-08-19T04:00:00Z",
     "to": "2026-12-31T05:00:00Z",
-    "generatedAt": "2027-01-01 08:50 UTC"
+    "generatedAt": "2027-01-01 09:05 UTC"
   },
   {
     "id": "alpaca-stock_goog_1w",
@@ -285,7 +285,7 @@
     "bars": 336,
     "from": "2020-07-27T04:00:00Z",
     "to": "2026-12-28T05:00:00Z",
-    "generatedAt": "2027-01-01 08:50 UTC"
+    "generatedAt": "2027-01-01 09:05 UTC"
   },
   {
     "id": "alpaca-stock_jpm_5m",
@@ -297,7 +297,7 @@
     "bars": 4000,
     "from": "2026-10-16T18:15:00Z",
     "to": "2026-12-31T20:55:00Z",
-    "generatedAt": "2027-01-01 08:52 UTC"
+    "generatedAt": "2027-01-01 09:06 UTC"
   },
   {
     "id": "alpaca-stock_jpm_15m",
@@ -309,7 +309,7 @@
     "bars": 4000,
     "from": "2026-05-21T15:00:00Z",
     "to": "2026-12-31T20:45:00Z",
-    "generatedAt": "2027-01-01 08:52 UTC"
+    "generatedAt": "2027-01-01 09:07 UTC"
   },
   {
     "id": "alpaca-stock_jpm_1h",
@@ -321,7 +321,7 @@
     "bars": 1902,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T20:30:00Z",
-    "generatedAt": "2027-01-01 08:52 UTC"
+    "generatedAt": "2027-01-01 09:07 UTC"
   },
   {
     "id": "alpaca-stock_jpm_4h",
@@ -333,7 +333,7 @@
     "bars": 543,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T18:30:00Z",
-    "generatedAt": "2027-01-01 08:52 UTC"
+    "generatedAt": "2027-01-01 09:07 UTC"
   },
   {
     "id": "alpaca-stock_jpm_1d",
@@ -345,7 +345,7 @@
     "bars": 1600,
     "from": "2020-08-19T04:00:00Z",
     "to": "2026-12-31T05:00:00Z",
-    "generatedAt": "2027-01-01 08:52 UTC"
+    "generatedAt": "2027-01-01 09:07 UTC"
   },
   {
     "id": "alpaca-stock_jpm_1w",
@@ -357,7 +357,7 @@
     "bars": 336,
     "from": "2020-07-27T04:00:00Z",
     "to": "2026-12-28T05:00:00Z",
-    "generatedAt": "2027-01-01 08:52 UTC"
+    "generatedAt": "2027-01-01 09:07 UTC"
   },
   {
     "id": "alpaca-stock_msft_5m",
@@ -369,7 +369,7 @@
     "bars": 4000,
     "from": "2026-10-16T18:45:00Z",
     "to": "2026-12-31T20:55:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:08 UTC"
   },
   {
     "id": "alpaca-stock_msft_15m",
@@ -381,7 +381,7 @@
     "bars": 4000,
     "from": "2026-05-21T15:15:00Z",
     "to": "2026-12-31T20:45:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:08 UTC"
   },
   {
     "id": "alpaca-stock_msft_1h",
@@ -393,7 +393,7 @@
     "bars": 1902,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T20:30:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_msft_4h",
@@ -405,7 +405,7 @@
     "bars": 543,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T18:30:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_msft_1d",
@@ -417,7 +417,7 @@
     "bars": 1600,
     "from": "2020-08-19T04:00:00Z",
     "to": "2026-12-31T05:00:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_msft_1w",
@@ -429,7 +429,7 @@
     "bars": 336,
     "from": "2020-07-27T04:00:00Z",
     "to": "2026-12-28T05:00:00Z",
-    "generatedAt": "2027-01-01 08:54 UTC"
+    "generatedAt": "2027-01-01 09:09 UTC"
   },
   {
     "id": "alpaca-stock_nvda_5m",
@@ -441,7 +441,7 @@
     "bars": 4000,
     "from": "2026-10-16T19:00:00Z",
     "to": "2026-12-31T20:55:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:08 UTC"
   },
   {
     "id": "alpaca-stock_nvda_15m",
@@ -453,7 +453,7 @@
     "bars": 4000,
     "from": "2026-05-21T16:00:00Z",
     "to": "2026-12-31T20:45:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:08 UTC"
   },
   {
     "id": "alpaca-stock_nvda_1h",
@@ -465,7 +465,7 @@
     "bars": 1904,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T20:30:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:08 UTC"
   },
   {
     "id": "alpaca-stock_nvda_4h",
@@ -477,7 +477,7 @@
     "bars": 545,
     "from": "2025-12-01T14:30:00Z",
     "to": "2026-12-31T18:30:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:08 UTC"
   },
   {
     "id": "alpaca-stock_nvda_1d",
@@ -489,7 +489,7 @@
     "bars": 1600,
     "from": "2020-08-19T04:00:00Z",
     "to": "2026-12-31T05:00:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:08 UTC"
   },
   {
     "id": "alpaca-stock_nvda_1w",
@@ -501,7 +501,7 @@
     "bars": 336,
     "from": "2020-07-27T04:00:00Z",
     "to": "2026-12-28T05:00:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:08 UTC"
   },
   {
     "id": "alpaca-stock_spcx_5m",
@@ -513,7 +513,7 @@
     "bars": 4000,
     "from": "2026-10-16T19:10:00Z",
     "to": "2026-12-31T20:55:00Z",
-    "generatedAt": "2027-01-01 08:52 UTC"
+    "generatedAt": "2027-01-01 09:07 UTC"
   },
   {
     "id": "alpaca-stock_spcx_15m",
@@ -525,7 +525,7 @@
     "bars": 3610,
     "from": "2026-06-12T15:45:00Z",
     "to": "2026-12-31T20:45:00Z",
-    "generatedAt": "2027-01-01 08:52 UTC"
+    "generatedAt": "2027-01-01 09:07 UTC"
   },
   {
     "id": "alpaca-stock_spcx_1h",
@@ -537,7 +537,7 @@
     "bars": 973,
     "from": "2026-06-12T15:30:00Z",
     "to": "2026-12-31T20:30:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:07 UTC"
   },
   {
     "id": "alpaca-stock_spcx_4h",
@@ -549,7 +549,7 @@
     "bars": 279,
     "from": "2026-06-12T13:30:00Z",
     "to": "2026-12-31T18:30:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:07 UTC"
   },
   {
     "id": "alpaca-stock_spcx_1d",
@@ -561,7 +561,7 @@
     "bars": 140,
     "from": "2026-06-12T04:00:00Z",
     "to": "2026-12-31T05:00:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:07 UTC"
   },
   {
     "id": "alpaca-stock_spcx_1w",
@@ -573,6 +573,6 @@
     "bars": 30,
     "from": "2026-06-08T04:00:00Z",
     "to": "2026-12-28T05:00:00Z",
-    "generatedAt": "2027-01-01 08:53 UTC"
+    "generatedAt": "2027-01-01 09:08 UTC"
   }
 ]
