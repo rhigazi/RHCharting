@@ -84,7 +84,7 @@ python3 batch_stocks.py          # cache data + build 42 datasets + backtests (f
 python3 serve.py                 # http://127.0.0.1:8765  (port via LUMEN_PINE_PORT)
 ```
 
-`serve.py` serves `site/` and provides the state API. Without Alpaca keys, startup works from the existing caches under `cache/`; the data button requires Alpaca keys.
+`serve.py` serves `site/` and provides the state API. At startup it checks whether `openpinescript` is importable and installs it automatically via `pip install openpinescript` if it is missing (disable with `RHCHARTING_AUTO_INSTALL=0`); `python3 check_openpinescript_version.py --install` remains the way to update to the latest PyPI version. Without Alpaca keys, startup works from the existing caches under `cache/`; the data button requires Alpaca keys.
 
 ## External Bundles (prepareTraining / Third-Party Strategies)
 

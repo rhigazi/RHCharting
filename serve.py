@@ -24,12 +24,14 @@ Mit LUMEN_AUTO_GITHUB_SYNC=0 lässt er sich deaktivieren.
 """
 import functools
 import http.server
+import importlib
 import json
 import math
 import os
 import re
 import socketserver
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -63,6 +65,44 @@ MAX_MODEL_BODY = model_packages.MAX_ZIP_BYTES
 AUTO_SYNC = os.environ.get("LUMEN_AUTO_GITHUB_SYNC", "1").strip().lower() not in ("0", "false", "no", "off")
 SYNC_DEBOUNCE = float(os.environ.get("LUMEN_SYNC_DEBOUNCE", "6"))
 STATE_LOCK = threading.RLock()
+
+
+def ensure_openpinescript(log=print):
+    """Installiert openpinescript beim Serverstart automatisch, wenn es fehlt.
+
+    Rückgabe True, wenn das Paket importierbar ist (ggf. nachinstalliert).
+    Abschaltbar per RHCHARTING_AUTO_INSTALL=0 (z. B. offline/CI).
+    """
+    enabled = os.environ.get("RHCHARTING_AUTO_INSTALL", "1").strip().lower() not in ("0", "false", "no", "off")
+    try:
+        importlib.import_module("openpinescript")
+        return True
+    except Exception:
+        pass
+    if not enabled:
+        return False
+    log("openpinescript fehlt – installiere automatisch (pip install openpinescript) …")
+    try:
+        r = subprocess.run(
+            [sys.executable, "-m", "pip", "install", "-q", "openpinescript"],
+            capture_output=True, text=True, timeout=300,
+        )
+    except Exception as exc:
+        log(f"Automatische openpinescript-Installation fehlgeschlagen: {exc}")
+        return False
+    if r.returncode != 0:
+        lines = (r.stderr or r.stdout or "").strip().splitlines()
+        tail = lines[-1] if lines else f"Exit-Code {r.returncode}"
+        log(f"Automatische openpinescript-Installation fehlgeschlagen: {tail[:200]}")
+        return False
+    try:
+        importlib.invalidate_caches()
+        importlib.import_module("openpinescript")
+    except Exception as exc:
+        log(f"Automatische openpinescript-Installation fehlgeschlagen: {exc}")
+        return False
+    log("openpinescript automatisch installiert.")
+    return True
 
 
 def now_iso():
@@ -2268,6 +2308,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     socketserver.ThreadingTCPServer.allow_reuse_address = True
+    ensure_openpinescript()
     os.makedirs(STORAGE.local_dir, exist_ok=True)
     info = STORAGE.info()
     engine = alerts_engine()
